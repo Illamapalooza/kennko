@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 107,
-    "versionName": "0.1.7",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261130-132554/kennko-pos.apk",
-    "notes": "Cat & meme sound effects on POS and Wall"
+    "versionCode": 108,
+    "versionName": "0.1.8",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261130-142738/kennko-pos.apk",
+    "notes": "Add Cat Derby trigger button to POS rail"
   },
   "wall": {
     "versionCode": 6,
