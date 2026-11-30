@@ -96,7 +96,8 @@ export function createDerbyEngine(opts = {}) {
     if (phase === "idle") {
       raceId = idGen();
       racers = [];
-      enterPhase("lobby", LOBBY_MS, t);
+      // Lobby waits indefinitely until full (6/6) or explicitly started from POS.
+      enterPhase("lobby", 0, t);
     }
 
     if (racers.length >= MAX_LANES) {
@@ -120,7 +121,20 @@ export function createDerbyEngine(opts = {}) {
       boostUntil: 0,
       finishedMs: null,
     });
-    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0 };
+
+    // Auto-start countdown as soon as all 6 lanes are filled.
+    let autoStarted = false;
+    if (racers.length >= MAX_LANES) {
+      startCountdownNow(t);
+      autoStarted = true;
+    }
+    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
+  }
+
+  function startCountdownNow(t) {
+    fillBots();
+    lastCountdownNum = 3;
+    enterPhase("countdown", COUNTDOWN_MS, t);
   }
 
   function input({ customerId, taps = 0, boost = false }) {
@@ -223,12 +237,7 @@ export function createDerbyEngine(opts = {}) {
     const events = [];
 
     if (phase === "lobby") {
-      if (t >= phaseEndsAt) {
-        fillBots();
-        lastCountdownNum = 3;
-        enterPhase("countdown", COUNTDOWN_MS, t);
-        events.push({ type: "countdown", value: 3 });
-      }
+      // Lobby waits until 6/6 humans join or POS explicitly calls startRace().
       return events;
     }
 
@@ -336,8 +345,21 @@ export function createDerbyEngine(opts = {}) {
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
     racers = [];
-    enterPhase("lobby", LOBBY_MS, t);
+    enterPhase("lobby", 0, t);
     return { ok: true, raceId, alreadyOpen: false };
+  }
+
+  function startRace() {
+    const t = now();
+    if (phase === "countdown" || phase === "racing" || phase === "podium") {
+      return { ok: false, reason: "IN_PROGRESS" };
+    }
+    if (phase === "idle" || phase === "cooldown") {
+      raceId = idGen();
+      racers = [];
+    }
+    startCountdownNow(t);
+    return { ok: true, raceId };
   }
 
   function reset() {
@@ -349,5 +371,5 @@ export function createDerbyEngine(opts = {}) {
     raceStartedAt = 0;
   }
 
-  return { join, openLobby, input, tick, snapshot, reset };
+  return { join, openLobby, startRace, input, tick, snapshot, reset };
 }

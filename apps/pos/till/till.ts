@@ -97,13 +97,13 @@ export function createTill(host: TillHost) {
     sync: sync.status(),
   }))
 
-  let derbyTrigger: number | null = null
+  let derbyCommand: { id: number; action: 'open' | 'start' | 'cancel' } | null = null
 
   async function wallSnapshot(): Promise<string> {
     const t = now()
     let checkin = null
     try { checkin = await currentCheckin(store, t) } catch { log('  The wall check-in QR could not be made; the wall runs without it.') }
-    return JSON.stringify(wallFeed(store, menu(), t, checkin, derbyTrigger))
+    return JSON.stringify(wallFeed(store, menu(), t, checkin, derbyCommand))
   }
 
   const wallFailed = (err: any) => log(`  The wall feed failed: ${err?.message ?? err}`)
@@ -602,9 +602,11 @@ export function createTill(host: TillHost) {
     }
 
     if (route === '/api/wall/derby') {
-      derbyTrigger = Math.max(t, (derbyTrigger ?? 0) + 1)
+      const action = body?.action === 'start' || body?.action === 'cancel' ? body.action : 'open'
+      const nextId = Math.max(t, (derbyCommand?.id ?? 0) + 1)
+      derbyCommand = { id: nextId, action }
       sendWall()
-      return { status: 200, body: { ok: true, derbyTrigger } }
+      return { status: 200, body: { ok: true, derbyCommand } }
     }
 
     return { status: 404, body: { error: 'Not found.' } }

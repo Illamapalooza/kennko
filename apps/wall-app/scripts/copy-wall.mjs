@@ -25,4 +25,33 @@ function copyDir(src, dst) {
 }
 
 copyDir(wallPub, outDir)
+
+// Bundle public Supabase Realtime + API URLs for Cat Derby on the projector (never secret keys).
+function readEnvFile(filePath) {
+  const out = {}
+  if (!fs.existsSync(filePath)) return out
+  for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line)
+    if (!m) continue
+    out[m[1]] = m[2].replace(/^['"]|['"]$/g, '')
+  }
+  return out
+}
+
+const webEnv = readEnvFile(path.resolve(appDir, '../web/.env.local'))
+const supabaseUrl = process.env.KENNKO_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || webEnv.NEXT_PUBLIC_SUPABASE_URL || null
+const supabaseAnonKey =
+  process.env.KENNKO_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || webEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY || null
+const apiUrl = process.env.KENNKO_API_URL || webEnv.KENNKO_API_URL || 'https://kennko-api.vercel.app'
+
+if (supabaseUrl && supabaseAnonKey) {
+  fs.writeFileSync(
+    path.join(outDir, 'derby-config.json'),
+    JSON.stringify({ supabaseUrl, supabaseAnonKey, apiUrl }, null, 2),
+  )
+  console.log('Wrote apps/wall-app/www/derby-config.json (Realtime enabled)')
+} else {
+  console.log('Skipped derby-config.json (missing NEXT_PUBLIC_SUPABASE_URL / ANON_KEY)')
+}
+
 console.log('Copied wall/public to apps/wall-app/www')

@@ -15,6 +15,7 @@ import { isSfxMuted, playCatSound, playChime, setSfxMuted } from './chime.ts'
 import { clockWarning, offlineBadge, syncProblem } from './syncText.ts'
 import { UpdateBanner } from './app/UpdateBanner.tsx'
 import { BaristasModal } from './components/BaristasModal.tsx'
+import { DerbyModal } from './components/DerbyModal.tsx'
 import { WalkCatModal } from './components/WalkCatModal.tsx'
 import { openProjectorWall } from './app/wall-control.ts'
 
@@ -59,6 +60,7 @@ export function App() {
   const [freshBanner, setFreshBanner] = useState<string[]>([])
   const [showBaristas, setShowBaristas] = useState(false)
   const [showCatQr, setShowCatQr] = useState(false)
+  const [showDerby, setShowDerby] = useState(false)
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted())
 
   const toggleSfx = useCallback(() => {
@@ -257,13 +259,8 @@ export function App() {
         <button
           type="button"
           className="rail-btn"
-          onClick={() =>
-            api
-              .startDerby()
-              .then(() => notify('Cat Derby lobby opened on the wall! (15s)'))
-              .catch(() => notify('Could not trigger Cat Derby.'))
-          }
-          title="Start a Cat Derby race on the Kennko Wall"
+          onClick={() => setShowDerby(true)}
+          title="Open Cat Derby controls for the Kennko Wall"
         >
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 21V4" />
@@ -320,6 +317,7 @@ export function App() {
         <BaristasModal onDuty={live?.onDuty ?? []} notify={notify} onClose={() => setShowBaristas(false)} />
       ) : null}
       {showCatQr ? <WalkCatModal onClose={() => setShowCatQr(false)} /> : null}
+      {showDerby ? <DerbyModal notify={notify} onClose={() => setShowDerby(false)} /> : null}
       {toast ? <div className="toast" role="alert" onClick={() => setToast('')}>{toast}</div> : null}
     </div>
   )

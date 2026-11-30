@@ -5,8 +5,13 @@ import { handleWallUpdate } from "./update.mjs";
 
 const SAVED_KEY = "kennko-wall-last-till";
 
-export function bootApp({ apply, setBoot, setSfxMuted, setLink }) {
-  setBoot({ ambient: false, pos: true, boardSize: 5 });
+export async function bootApp({ apply, setBoot, setSfxMuted, setLink }) {
+  let derby = null;
+  try {
+    const res = await fetch("/derby-config.json");
+    if (res.ok) derby = await res.json();
+  } catch { /* optional */ }
+  setBoot({ ambient: false, pos: true, boardSize: 5, derby });
   setSfxMuted(!loadSfxEnabled());
 
   const follower = createFollower({

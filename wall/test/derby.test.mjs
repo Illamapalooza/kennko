@@ -11,7 +11,7 @@ import {
   PODIUM_MS,
 } from "../public/scene/derby.mjs";
 
-test("solo human triggers lobby, gets padded to 4 racers with house bots, and can win by tapping + boosting", () => {
+test("lobby waits indefinitely until explicitly started (or full 6/6), pads bots to 4, and lets human win", () => {
   let clock = 1_000_000;
   const eng = createDerbyEngine({ now: () => clock, idGen: () => "11111111-1111-4111-8111-111111111111" });
 
@@ -20,9 +20,14 @@ test("solo human triggers lobby, gets padded to 4 racers with house bots, and ca
   assert.equal(joined.lane, 0);
   assert.equal(eng.snapshot().phase, "lobby");
 
-  // Advance through 15s lobby -> enters countdown with 4 racers (1 human + 3 house bots)
-  clock += LOBBY_MS;
+  // Even after 60s, lobby stays open waiting for more players or explicit POS start.
+  clock += 60_000;
   eng.tick(100);
+  assert.equal(eng.snapshot().phase, "lobby");
+
+  // POS explicitly starts the race -> pads to 4 racers and enters countdown.
+  const started = eng.startRace();
+  assert.equal(started.ok, true);
   const cdSnap = eng.snapshot();
   assert.equal(cdSnap.phase, "countdown");
   assert.equal(cdSnap.racers.length, MIN_RACERS);
@@ -65,13 +70,28 @@ test("solo human triggers lobby, gets padded to 4 racers with house bots, and ca
   assert.equal(eng.snapshot().phase, "idle");
 });
 
+test("auto-starts countdown immediately when 6/6 human racers join", () => {
+  let clock = 1_500_000;
+  const eng = createDerbyEngine({ now: () => clock, idGen: () => "33333333-3333-4333-8333-333333333333" });
+
+  for (let i = 1; i <= 5; i++) {
+    const r = eng.join({ customerId: `c-${i}`, name: `Cat${i}`, look: { coat: "ginger" } });
+    assert.equal(r.ok, true);
+    assert.equal(eng.snapshot().phase, "lobby");
+  }
+  const sixth = eng.join({ customerId: "c-6", name: "Cat6", look: { coat: "tuxedo" } });
+  assert.equal(sixth.ok, true);
+  assert.equal(sixth.autoStarted, true);
+  assert.equal(eng.snapshot().phase, "countdown");
+  assert.equal(eng.snapshot().racers.length, 6);
+});
+
 test("enforces 10 taps/sec cap and single-use Espresso Boost", () => {
   let clock = 2_000_000;
   const eng = createDerbyEngine({ now: () => clock, idGen: () => "22222222-2222-4222-8222-222222222222" });
 
   eng.join({ customerId: "cust-1", name: "FastCat", look: { coat: "tuxedo" } });
-  clock += LOBBY_MS;
-  eng.tick(100);
+  eng.startRace();
   clock += COUNTDOWN_MS;
   eng.tick(100);
 

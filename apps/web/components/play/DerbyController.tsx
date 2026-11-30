@@ -88,6 +88,7 @@ export function DerbyController({
   const [lastAward, setLastAward] = useState<number | null>(null)
   const [localTaps, setLocalTaps] = useState(0)
   const [boostSent, setBoostSent] = useState(false)
+  const [joining, setJoining] = useState(false)
 
   const pendingTapsRef = useRef(0)
   const pendingBoostRef = useRef(false)
@@ -95,6 +96,10 @@ export function DerbyController({
 
   const me = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
   const inRace = Boolean(me)
+
+  useEffect(() => {
+    if (inRace) setJoining(false)
+  }, [inRace])
 
   // Reset local per-race counters when a new race starts or returns to idle.
   useEffect(() => {
@@ -176,16 +181,26 @@ export function DerbyController({
 
   function handleJoin() {
     if (!connected) return
+    setJoining(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15)
-    void channelRef.current?.send({
-      type: 'broadcast',
-      event: 'derby_join',
-      payload: {
-        customerId: cat.customerId,
-        name: cat.name,
-        look: cat.look,
-      },
-    })
+    const sendJoin = () =>
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'derby_join',
+        payload: {
+          customerId: cat.customerId,
+          name: cat.name,
+          look: cat.look,
+        },
+      })
+    sendJoin()
+    // Retry once after 1.5s if the wall hasn't confirmed yet
+    setTimeout(() => {
+      setJoining((still) => {
+        if (still) sendJoin()
+        return still
+      })
+    }, 1500)
   }
 
   function handleTap() {
@@ -207,14 +222,18 @@ export function DerbyController({
   const canTap = connected && wallState.phase === 'racing' && inRace && me?.finishedMs === null
   const canBoost = canTap && !boostSent && !me?.usedBoost
 
-  let padTitle = 'Start Cat Derby'
-  let padSub = connected ? 'Tap to line your cat up on the wall!' : 'Connecting to Kennko Wall…'
+  let padTitle = joining ? 'Joining Wall…' : 'Join Cat Derby'
+  let padSub = connected
+    ? joining
+      ? 'Connecting your cat to the Kennko Wall…'
+      : 'Tap to line your cat up on the wall!'
+    : 'Connecting to Kennko Wall…'
   if (wallState.phase === 'lobby' && inRace) {
     padTitle = `Lane ${(me?.lane ?? 0) + 1} Ready!`
-    padSub = `Race starts in ${secondsLeft}s — look up at the wall`
+    padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
   } else if (wallState.phase === 'lobby' && !inRace) {
-    padTitle = 'Join Race!'
-    padSub = `Starts in ${secondsLeft}s · ${wallState.racers.length}/6 cats lined up`
+    padTitle = joining ? 'Joining Wall…' : 'Join Race!'
+    padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
   } else if (wallState.phase === 'countdown') {
     padTitle = `${Math.max(1, secondsLeft)}…`
     padSub = inRace ? 'Get your thumb ready!' : 'Race starting on the wall…'

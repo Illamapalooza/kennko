@@ -150,17 +150,19 @@ function setCheckin(checkin) {
 addEventListener("resize", renderQr);
 
 let prevScene = null;
-let lastDerbyTrigger = null;
+let lastDerbyCmdId = null;
 function apply(state, visit) {
   tillOffset = clockOffset(visit?.tillNow, Date.now());
-  const trigger = state?.derbyTrigger ?? visit?.derbyTrigger ?? null;
-  if (typeof trigger === "number" && trigger > 0) {
-    if (lastDerbyTrigger === null) {
-      lastDerbyTrigger = trigger;
-    } else if (trigger > lastDerbyTrigger) {
-      lastDerbyTrigger = trigger;
+  const cmd = state?.derbyCommand ?? null;
+  if (cmd && typeof cmd.id === "number" && cmd.id > 0) {
+    if (lastDerbyCmdId === null) {
+      lastDerbyCmdId = cmd.id;
+    } else if (cmd.id > lastDerbyCmdId) {
+      lastDerbyCmdId = cmd.id;
       initDerby();
-      derby?.openLobbyFromPos();
+      if (cmd.action === "open") derby?.openLobbyFromPos();
+      else if (cmd.action === "start") derby?.startRaceFromPos();
+      else if (cmd.action === "cancel") derby?.cancelFromPos();
     }
   }
   const fresh = new Set();

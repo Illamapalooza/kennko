@@ -264,7 +264,7 @@ export function createDerbyHost({ canvas, boardEl, sfx, config }) {
     ctx.textAlign = "left";
     const headerText =
       snap.phase === "lobby"
-        ? `CAT DERBY · SCAN QR TO JOIN! (${Math.ceil(snap.remainingMs / 1000)}s)`
+        ? `CAT DERBY · SCAN QR TO JOIN! (${snap.racers.length}/6)`
         : snap.phase === "countdown"
           ? `GET READY... ${Math.max(1, Math.ceil(snap.remainingMs / 1000))}!`
           : snap.phase === "racing"
@@ -413,11 +413,26 @@ export function createDerbyHost({ canvas, boardEl, sfx, config }) {
   }
 
   return {
-    /** Called when a barista taps "Derby" on the POS tablet: opens the 15s lobby on the wall. */
+    /** Barista tapped "Open Lobby" on POS: waits until 6/6 join or barista taps "Start Race". */
     openLobbyFromPos() {
       stopDemoSim();
       const res = engine.openLobby();
       if (res.ok && !res.alreadyOpen) sfx?.play("join");
+      broadcastState(true);
+      renderLeaderboardCard();
+    },
+    /** Barista tapped "Start Race" on POS: launches 3-2-1-GO countdown immediately. */
+    startRaceFromPos() {
+      stopDemoSim();
+      const res = engine.startRace();
+      if (res.ok) sfx?.play("preparing");
+      broadcastState(true);
+      renderLeaderboardCard();
+    },
+    /** Barista tapped "Close Derby" on POS: returns wall to normal cat cafe. */
+    cancelFromPos() {
+      stopDemoSim();
+      engine.reset();
       broadcastState(true);
       renderLeaderboardCard();
     },
@@ -427,6 +442,7 @@ export function createDerbyHost({ canvas, boardEl, sfx, config }) {
       engine.reset();
       engine.join({ customerId: "demo-1", name: "Mochi", look: { coat: "ginger", neck: "checkered-scarf" } });
       engine.join({ customerId: "demo-2", name: "Biko", look: { coat: "tuxedo", hat: "beanie" } });
+      engine.startRace();
       demoActive = true;
       let ticks = 0;
       demoTickTimer = setInterval(() => {
