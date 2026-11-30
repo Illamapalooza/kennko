@@ -5,6 +5,20 @@ import { Modal } from '../components/Modal.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { maskCode, onlineCardLabel, stampButtonLabel } from '../loyaltyText.ts'
 import { deliveryText, onlineAction, onlineColumn, onlineStage, onlineWhen } from '../onlineText.ts'
+import { playCatSound, type PosSound } from '../chime.ts'
+
+const COUNTER_ADVANCE_SOUND: Partial<Record<OrderStatus, PosSound>> = {
+  queued: 'preparing',
+  preparing: 'serving',
+  serving: 'done',
+}
+
+function onlineAdvanceSound(prepStatus: OnlineQueueOrder['prepStatus']): PosSound | null {
+  if (prepStatus === 'placed') return 'preparing'
+  if (prepStatus === 'preparing') return 'serving'
+  if (prepStatus === 'ready' || prepStatus === 'out_for_delivery') return 'done'
+  return null
+}
 
 const COLUMNS: { status: OrderStatus; title: string; action: string }[] = [
   { status: 'queued', title: 'Queued', action: 'Start' },
@@ -152,7 +166,11 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
                     now={now}
                     busy={busy === `w:${card.order.id}`}
                     onOpen={() => { setSelected({ kind: 'w', id: card.order.id }); setVoidStep('none') }}
-                    onAdvance={() => act(`w:${card.order.id}`, () => api.advanceOnline(card.order.id, card.order.prepStatus))}
+                    onAdvance={() => act(`w:${card.order.id}`, async () => {
+                      await api.advanceOnline(card.order.id, card.order.prepStatus)
+                      const sound = onlineAdvanceSound(card.order.prepStatus)
+                      if (sound) playCatSound(sound)
+                    })}
                     onStamp={() => act(`w:${card.order.id}`, () => api.stampOnline(card.order.id))}
                   />
                 )
@@ -191,7 +209,16 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
                     {column.status !== 'queued' ? (
                       <button type="button" className="btn btn-quiet" disabled={busy === key} onClick={() => act(key, () => api.undo(order.id))}>Back</button>
                     ) : null}
-                    <button type="button" className="btn btn-primary" disabled={busy === key} onClick={() => act(key, () => api.advance(order.id))}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy === key}
+                      onClick={() => act(key, async () => {
+                        await api.advance(order.id)
+                        const sound = COUNTER_ADVANCE_SOUND[column.status]
+                        if (sound) playCatSound(sound)
+                      })}
+                    >
                       {column.action}
                     </button>
                   </footer>

@@ -3,6 +3,7 @@ import { PAYMENT_LABELS, formatPesos, quickCash, type Order, type PaymentMethod 
 import { customerLine, maskCode, stampButtonLabel } from '../loyaltyText.ts'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { api, type Bootstrap } from '../api.ts'
+import { playCatSound } from '../chime.ts'
 import type { Cart, CartCustomer } from '../App.tsx'
 import { Keypad } from '../components/Keypad.tsx'
 import { Modal } from '../components/Modal.tsx'
@@ -63,6 +64,7 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
     })
     setCard(cart.customer)
     setOrder(saved)
+    playCatSound('join')
     onPaid()
   }
 

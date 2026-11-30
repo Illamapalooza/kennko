@@ -85,12 +85,14 @@ export function sceneEvents(prev, next) {
   let hasJoin = false;
   let hasPreparing = false;
   let hasReady = false;
+  let hasDone = false;
   for (const o of next.orders ?? []) {
     if (o.status === "cancelled") continue;
     const before = prevOrders.get(o.id);
     if (!before && o.status === "queued") hasJoin = true;
     else if (before === "queued" && o.status === "preparing") hasPreparing = true;
     else if (before !== "serving" && o.status === "serving") hasReady = true;
+    else if (before === "serving" && o.status === "done" && !o.auto) hasDone = true;
   }
 
   let hasCatIn = false;
@@ -105,6 +107,7 @@ export function sceneEvents(prev, next) {
   if (hasJoin) events.push("join");
   if (hasPreparing) events.push("preparing");
   if (hasReady) events.push("ready");
+  if (hasDone) events.push("done");
   if (hasCatIn) events.push("catIn");
   if (hasCatOut) events.push("catOut");
   return events;

@@ -27,6 +27,12 @@ test("-> serving gives ['ready']", () => {
   assert.deepEqual(sceneEvents(prev, next), ["ready"]);
 });
 
+test("serving -> done gives ['done'], except when auto-cleared", () => {
+  const prev = { orders: [order(1, "serving")], visitors: [] };
+  assert.deepEqual(sceneEvents(prev, { orders: [order(1, "done")], visitors: [] }), ["done"]);
+  assert.deepEqual(sceneEvents(prev, { orders: [{ id: 1, status: "done", auto: true }], visitors: [] }), []);
+});
+
 test("a new visitor key gives ['catIn']", () => {
   const prev = { orders: [], visitors: [visitor("v1")] };
   const next = { orders: [], visitors: [visitor("v1"), visitor("v2")] };

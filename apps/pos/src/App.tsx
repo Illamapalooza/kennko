@@ -11,7 +11,7 @@ import { History } from './screens/History.tsx'
 import { Till } from './screens/Till.tsx'
 import { MenuScreen } from './screens/MenuScreen.tsx'
 import { bannerText, loadAlertMemory, nextOnlineAlerts, saveAlertMemory } from './onlineAlerts.ts'
-import { playChime } from './chime.ts'
+import { isSfxMuted, playCatSound, playChime, setSfxMuted } from './chime.ts'
 import { clockWarning, offlineBadge, syncProblem } from './syncText.ts'
 import { UpdateBanner } from './app/UpdateBanner.tsx'
 import { BaristasModal } from './components/BaristasModal.tsx'
@@ -59,6 +59,14 @@ export function App() {
   const [freshBanner, setFreshBanner] = useState<string[]>([])
   const [showBaristas, setShowBaristas] = useState(false)
   const [showCatQr, setShowCatQr] = useState(false)
+  const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted())
+
+  const toggleSfx = useCallback(() => {
+    const next = !sfxMuted
+    setSfxMuted(next)
+    setSfxMutedState(next)
+    if (!next) playCatSound('join')
+  }, [sfxMuted])
 
   const notify = useCallback((message: string) => setToast(message), [])
   useEffect(() => {
@@ -209,6 +217,29 @@ export function App() {
           </button>
         ))}
         <span className="rail-gap" />
+        <button
+          type="button"
+          className="rail-btn"
+          aria-pressed={!sfxMuted}
+          onClick={toggleSfx}
+          title={sfxMuted ? 'Unmute cat sound effects' : 'Mute cat sound effects'}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            {sfxMuted ? (
+              <>
+                <line x1="22" y1="9" x2="16" y2="15" />
+                <line x1="16" y1="9" x2="22" y2="15" />
+              </>
+            ) : (
+              <>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </>
+            )}
+          </svg>
+          <span>{sfxMuted ? 'Muted' : 'Sound'}</span>
+        </button>
         <button
           type="button"
           className="rail-btn"
