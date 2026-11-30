@@ -136,20 +136,20 @@ test('existing ledger rows are kept and pass the new checks', async () => {
 
 // The catalogue
 
-test('the catalogue matches the art: 22 rows, 4 free starter coats, every key drawn in its slot', async () => {
+test('the catalogue matches the art: 23 rows (22 shop + 1 Derby unlock), 4 free starter coats, every key drawn in its slot', async () => {
   const rows = await db.sql<{ key: string; slot: string; price_points: number; is_starter: boolean; is_active: boolean }[]>`
     select key, slot, price_points, is_starter, is_active from cosmetics order by sort_order`
-  expect(rows).toHaveLength(22)
+  expect(rows).toHaveLength(23)
   for (const r of rows) {
     expect(COSMETIC_SLOTS).toContain(r.slot)
     if (r.slot === 'coat') expect(COAT_COLOURS[r.key], r.key).toBeDefined()
     else expect(COSMETICS[r.key]?.slot, r.key).toBe(r.slot)
-    expect(r.is_active).toBe(true)
+    expect(r.is_active).toBe(r.key !== 'checkered-scarf')
   }
   const starters = rows.filter((r) => r.is_starter)
   expect(starters.map((r) => r.key)).toEqual(STARTER_COATS)
   expect(starters.every((r) => r.slot === 'coat' && r.price_points === 0)).toBe(true)
-  expect(rows.filter((r) => !r.is_starter).every((r) => r.price_points > 0)).toBe(true)
+  expect(rows.filter((r) => !r.is_starter && r.is_active).every((r) => r.price_points > 0)).toBe(true)
 })
 
 test('the catalogue rows, slots and prices are Ruling 3, in table order', async () => {
@@ -161,6 +161,7 @@ test('the catalogue rows, slots and prices are Ruling 3, in table order', async 
     'face:blush:30', 'face:round-glasses:40', 'face:sunnies:60',
     'neck:bandana:30', 'neck:bow-tie:40', 'neck:bell-collar:50',
     'held:kennko-cup:30', 'held:croissant:40', 'held:fish:50',
+    'neck:checkered-scarf:0',
   ])
   const names = await db.sql`select name from cosmetics where char_length(name) not between 1 and 40`
   expect(names).toEqual([])
