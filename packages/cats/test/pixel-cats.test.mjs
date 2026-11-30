@@ -48,9 +48,9 @@ test("the 8 coats and the 5 slots", () => {
   assert.equal(CAT_H, 16);
 });
 
-test("there are 14 non-coat cosmetics (the 18 for sale include 4 shop coats), each in one of the four non-coat slots, with rectangular rows", () => {
+test("there are 15 non-coat cosmetics (including Derby checkered-scarf), each in one of the four non-coat slots, with rectangular rows", () => {
   const keys = Object.keys(COSMETICS);
-  assert.equal(keys.length, 14);
+  assert.equal(keys.length, 15);
   for (const k of keys) {
     const c = COSMETICS[k];
     assert.ok(["hat", "face", "neck", "held"].includes(c.slot), `${k} slot`);
@@ -63,7 +63,7 @@ test("there are 14 non-coat cosmetics (the 18 for sale include 4 shop coats), ea
   const bySlot = (s) => keys.filter((k) => COSMETICS[k].slot === s).sort();
   assert.deepEqual(bySlot("hat"), ["beanie", "crown", "flower-crown", "party-hat", "visor"]);
   assert.deepEqual(bySlot("face"), ["blush", "round-glasses", "sunnies"]);
-  assert.deepEqual(bySlot("neck"), ["bandana", "bell-collar", "bow-tie"]);
+  assert.deepEqual(bySlot("neck"), ["bandana", "bell-collar", "bow-tie", "checkered-scarf"]);
   assert.deepEqual(bySlot("held"), ["croissant", "fish", "kennko-cup"]);
 });
 

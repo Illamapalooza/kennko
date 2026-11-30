@@ -8,6 +8,7 @@ import { attentionRoutes } from './routes/attention.js'
 import { checkinRoutes } from './routes/checkin.js'
 import { cosmeticRoutes } from './routes/cosmetics.js'
 import { customerRoutes, stampCardRoutes, stampRoutes } from './routes/customers.js'
+import { derbyRoutes } from './routes/derby.js'
 import { deviceRoutes } from './routes/devices.js'
 import { meRoutes } from './routes/me.js'
 import { menuRoutes } from './routes/menu.js'
@@ -69,6 +70,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/v1/checkin', checkinRoutes(deps))
   app.route('/v1/cosmetics', cosmeticRoutes(deps))
   app.route('/v1/customers', customerRoutes(deps))
+  app.route('/v1/derby', derbyRoutes(deps))
   app.route('/v1/devices', deviceRoutes(deps))
   app.route('/v1/me', meRoutes(deps))
   app.route('/v1/menu', menuRoutes(deps))

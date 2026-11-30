@@ -53,6 +53,7 @@ export function fromPosFeed(feed, baristas) {
     orders,
     visitors: cleanVisitors(feed.visitors), checkin: cleanCheckin(feed.checkin),
     tillNow: Number.isFinite(feed.now) ? feed.now : null,
+    ...(Number.isFinite(feed.derbyTrigger) && feed.derbyTrigger > 0 ? { derbyTrigger: Math.floor(feed.derbyTrigger) } : {}),
   };
 }
 

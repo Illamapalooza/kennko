@@ -138,3 +138,18 @@ body.ambient .board, body.ambient .banner { display: none; }
 .checkin-card { position: fixed; left: 1.6vw; bottom: 1.4vh; z-index: 4; background: #fff; border: var(--outline) solid var(--ink); border-radius: 2vh; box-shadow: 0 .7vh 0 var(--ink); padding: .8vh .8vh .9vh; display: grid; justify-items: center; gap: .5vh; }
 .checkin-card canvas { display: block; image-rendering: pixelated; }
 .checkin-card p { font-size: 1.6vh; color: var(--ink); text-align: center; max-width: 13em; line-height: 1.2; }
+
+/* Kennko Cat Derby track overlay & rotating leaderboard card */
+.derby-canvas { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.derby-board {
+  position: fixed; left: 1.6vw; top: 7.6vh; z-index: 4;
+  background: rgba(255, 255, 255, .95); border: var(--outline) solid var(--ink); border-radius: 2vh;
+  box-shadow: 0 .55vh 0 var(--ink); padding: .9vh 1.2vw; min-width: 18vw; max-width: 24vw;
+}
+.derby-board h3 { margin: 0 0 .55vh; font-size: 1.65vh; text-transform: uppercase; letter-spacing: .06em; color: var(--blue); }
+.derby-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .35vh; }
+.derby-board li { display: flex; align-items: baseline; gap: .6vw; font-size: 1.75vh; font-weight: 700; }
+.derby-board li strong { color: var(--blue); min-width: 2.2em; }
+.derby-board li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.derby-board li em { font-style: normal; background: var(--amber); color: var(--ink); border-radius: 99px; padding: .05vh .55vw; font-size: 1.45vh; font-variant-numeric: tabular-nums; }
+body.ambient .derby-board { display: none; }

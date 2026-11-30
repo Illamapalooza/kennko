@@ -112,7 +112,7 @@ export type WallFeedVisitor = { key: string; name: string; look: CatLook; endsAt
  * field by field. A visit's end is the server's time; `endsAt` is turned to the till's clock (minus the skew) so the
  * wall walks a cat out on time, and an ended visit is dropped here even while the till is offline.
  */
-export function wallSnapshot(store: Store, menu: Menu, now: number, checkin: WallCheckin | null) {
+export function wallSnapshot(store: Store, menu: Menu, now: number, checkin: WallCheckin | null, derbyTrigger: number | null = null) {
   const since = now - WALL_LINGER_MS
   const activeSince = now - WALL_ACTIVE_MAX_MS
   const skew = storedSkew(store) ?? 0
@@ -155,6 +155,7 @@ export function wallSnapshot(store: Store, menu: Menu, now: number, checkin: Wal
       : [],
     checkin: checkin ? { url: checkin.url, modules: checkin.modules } : null,
     visitors,
+    ...(derbyTrigger ? { derbyTrigger } : {}),
   }
 }
 

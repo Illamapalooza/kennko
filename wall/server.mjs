@@ -308,8 +308,15 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" || req.method === "HEAD") {
       if (route === "/api/bootstrap") {
+        const derby = {
+          supabaseUrl: process.env.KENNKO_SUPABASE_URL ?? config.derby?.supabaseUrl ?? null,
+          supabaseAnonKey: process.env.KENNKO_SUPABASE_ANON_KEY ?? config.derby?.supabaseAnonKey ?? null,
+          apiUrl: process.env.KENNKO_API_URL ?? config.derby?.apiUrl ?? null,
+          deviceToken: process.env.KENNKO_WALL_DEVICE_TOKEN ?? config.derby?.deviceToken ?? null,
+        };
         return json(res, 200, {
           menu, ambient: VISUALS_ONLY, pos: POS, volume: config.volume, boardSize: config.boardSize, pinRequired: Boolean(config.pin),
+          derby,
           padUrls: AMBIENT ? [] : lanAddresses().map((a) => `http://${a}:${config.port}/pad`),
         });
       }

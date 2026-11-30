@@ -1,0 +1,290 @@
+import { manilaDay, type CatLook } from '@kennko/core'
+import type postgres from 'postgres'
+import { ensureCat, NOT_JOINED, type Failure } from '../loyalty/cats.js'
+import { lockCustomer } from '../loyalty/customers.js'
+
+export const DERBY_CHANNEL = 'derby:shop'
+export const DERBY_DAILY_POINT_CAP = 5
+export const DERBY_PLAY_POINTS = 1
+export const DERBY_WIN_BONUS_POINTS = 2
+export const DERBY_MIN_TAPS_FOR_REWARD = 10
+export const DERBY_SCARF_WINS_REQUIRED = 3
+export const DERBY_SCARF_KEY = 'checkered-scarf'
+
+type Sql = postgres.Sql | postgres.TransactionSql
+
+export type DerbyJoinView =
+  | { eligible: false; reason: 'NOT_CHECKED_IN' | 'HIDDEN' }
+  | {
+      eligible: true
+      channel: string
+      visitEndsAt: string
+      cat: { customerId: string; name: string; look: CatLook }
+      todayPointsEarned: number
+      dailyPointCap: number
+      derbyWins: number
+      scarfWinsRequired: number
+      unlockedScarf: boolean
+    }
+
+export type DerbyEntryInput = {
+  customerId: string
+  rank: number
+  finishTimeMs: number
+  tapCount: number
+  usedBoost: boolean
+}
+
+export type DerbyRaceInput = {
+  raceId: string
+  startedAt: Date
+  endedAt: Date
+  totalRacers: number
+  winnerName: string
+  winnerTimeMs: number
+  winnerCustomerId: string | null
+  entries: DerbyEntryInput[]
+}
+
+export type DerbyRewardResult = {
+  customerId: string
+  rank: number
+  pointsAwarded: number
+  todayPointsEarned: number
+  derbyWins: number
+  unlockedScarfNow: boolean
+}
+
+export type DerbyLeaderboardRow = {
+  catName: string
+  look: CatLook
+  bestTimeMs?: number
+  wins?: number
+}
+
+export type DerbyLeaderboard = {
+  day: string
+  weekStart: string
+  todayFastest: DerbyLeaderboardRow[]
+  weeklyChamps: DerbyLeaderboardRow[]
+}
+
+/** Computes the Monday (ISO week start) YYYY-MM-DD for a given YYYY-MM-DD Manila date. */
+export function manilaWeekStart(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  const utc = new Date(Date.UTC(y!, m! - 1, d!))
+  const dow = utc.getUTCDay() // 0 = Sun, 1 = Mon, ...
+  const diff = dow === 0 ? 6 : dow - 1
+  utc.setUTCDate(utc.getUTCDate() - diff)
+  return utc.toISOString().slice(0, 10)
+}
+
+async function todayDerbyPoints(sql: Sql, customerId: string, day: string): Promise<number> {
+  const [row] = await sql<{ total: number }[]>`
+    select coalesce(sum(delta), 0)::int as total
+    from points_ledger
+    where customer_id = ${customerId}
+      and reason = 'derby_reward'
+      and (created_at at time zone 'Asia/Manila')::date = ${day}::date`
+  return row?.total ?? 0
+}
+
+async function totalDerbyWins(sql: Sql, customerId: string): Promise<number> {
+  const [row] = await sql<{ wins: number }[]>`
+    select count(*)::int as wins
+    from derby_entries
+    where customer_id = ${customerId} and rank = 1`
+  return row?.wins ?? 0
+}
+
+async function ownsScarf(sql: Sql, customerId: string): Promise<boolean> {
+  const [row] = await sql`
+    select 1
+    from customer_cosmetics cc
+    join cosmetics c on c.id = cc.cosmetic_id
+    where cc.customer_id = ${customerId} and c.key = ${DERBY_SCARF_KEY}`
+  return Boolean(row)
+}
+
+export async function joinDerby(
+  sql: postgres.Sql,
+  userId: string,
+  now: Date,
+): Promise<{ ok: true; view: DerbyJoinView } | Failure> {
+  const [customer] = await sql`select 1 from customers where id = ${userId}`
+  if (!customer) return NOT_JOINED
+
+  const day = manilaDay(now.getTime())
+  const view = await sql.begin(async (tx): Promise<DerbyJoinView | null> => {
+    if (!(await lockCustomer(tx, userId))) return null
+    await ensureCat(tx, userId, now)
+    type Row = { name: string; equipped: CatLook; hidden_by_admin: boolean; ends_at: Date | null }
+    const [r] = await tx<Row[]>`
+      select c.name, c.equipped, c.hidden_by_admin, v.ends_at
+      from cats c
+      left join visits v on v.customer_id = c.customer_id
+      where c.customer_id = ${userId}`
+    if (!r) return null
+    if (r.hidden_by_admin) return { eligible: false, reason: 'HIDDEN' }
+    if (!r.ends_at || r.ends_at.getTime() <= now.getTime()) {
+      return { eligible: false, reason: 'NOT_CHECKED_IN' }
+    }
+    const [earned, wins, scarf] = await Promise.all([
+      todayDerbyPoints(tx, userId, day),
+      totalDerbyWins(tx, userId),
+      ownsScarf(tx, userId),
+    ])
+    return {
+      eligible: true,
+      channel: DERBY_CHANNEL,
+      visitEndsAt: r.ends_at.toISOString(),
+      cat: { customerId: userId, name: r.name, look: r.equipped },
+      todayPointsEarned: earned,
+      dailyPointCap: DERBY_DAILY_POINT_CAP,
+      derbyWins: wins,
+      scarfWinsRequired: DERBY_SCARF_WINS_REQUIRED,
+      unlockedScarf: scarf,
+    }
+  })
+
+  if (!view) return NOT_JOINED
+  return { ok: true, view }
+}
+
+export async function recordDerbyRace(
+  sql: postgres.Sql,
+  input: DerbyRaceInput,
+  now: Date,
+): Promise<{ recorded: boolean; duplicate: boolean; rewards: DerbyRewardResult[]; leaderboard: DerbyLeaderboard }> {
+  const day = manilaDay(now.getTime())
+
+  const result = await sql.begin(async (tx) => {
+    const [existing] = await tx`select 1 from derby_races where id = ${input.raceId}`
+    if (existing) {
+      return { recorded: false, duplicate: true, rewards: [] as DerbyRewardResult[] }
+    }
+
+    // Lock participating customers in deterministic UUID order to prevent deadlocks.
+    const sortedEntries = [...input.entries].sort((a, b) => a.customerId.localeCompare(b.customerId))
+    const validIds = new Set<string>()
+    for (const e of sortedEntries) {
+      if (await lockCustomer(tx, e.customerId)) validIds.add(e.customerId)
+    }
+
+    const validEntries = sortedEntries.filter((e) => validIds.has(e.customerId))
+    if (validEntries.length === 0) {
+      return { recorded: false, duplicate: false, rewards: [] as DerbyRewardResult[] }
+    }
+
+    const winnerCustomerId =
+      input.winnerCustomerId && validIds.has(input.winnerCustomerId) ? input.winnerCustomerId : null
+
+    await tx`
+      insert into derby_races (
+        id, shop_day, started_at, ended_at, human_count, total_racers,
+        winner_customer_id, winner_name, winner_time_ms
+      )
+      values (
+        ${input.raceId}, ${day}, ${input.startedAt}, ${input.endedAt},
+        ${validEntries.length}, ${Math.max(validEntries.length, input.totalRacers)},
+        ${winnerCustomerId}, ${input.winnerName.slice(0, 16)}, ${input.winnerTimeMs}
+      )`
+
+    const [scarfRow] = await tx<{ id: string }[]>`select id from cosmetics where key = ${DERBY_SCARF_KEY}`
+    const rewards: DerbyRewardResult[] = []
+
+    for (const entry of validEntries) {
+      const earnedBefore = await todayDerbyPoints(tx, entry.customerId, day)
+      const eligibleForPts = entry.tapCount >= DERBY_MIN_TAPS_FOR_REWARD
+      const rawPoints = eligibleForPts
+        ? DERBY_PLAY_POINTS + (entry.rank === 1 ? DERBY_WIN_BONUS_POINTS : 0)
+        : 0
+      const pointsAwarded = Math.max(0, Math.min(rawPoints, DERBY_DAILY_POINT_CAP - earnedBefore))
+
+      await tx`
+        insert into derby_entries (
+          race_id, customer_id, rank, finish_time_ms, tap_count, used_boost, points_awarded
+        )
+        values (
+          ${input.raceId}, ${entry.customerId}, ${entry.rank},
+          ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}
+        )`
+
+      if (pointsAwarded > 0) {
+        const note = entry.rank === 1 ? 'Cat Derby 1st place' : 'Cat Derby race'
+        await tx`
+          insert into points_ledger (customer_id, delta, reason, note, created_at)
+          values (${entry.customerId}, ${pointsAwarded}, 'derby_reward', ${note}, ${now})`
+      }
+
+      const wins = await totalDerbyWins(tx, entry.customerId)
+      let unlockedScarfNow = false
+      if (wins >= DERBY_SCARF_WINS_REQUIRED && scarfRow) {
+        const inserted = await tx`
+          insert into customer_cosmetics (customer_id, cosmetic_id, acquired_at)
+          values (${entry.customerId}, ${scarfRow.id}, ${now})
+          on conflict do nothing
+          returning cosmetic_id`
+        unlockedScarfNow = inserted.length > 0
+      }
+
+      rewards.push({
+        customerId: entry.customerId,
+        rank: entry.rank,
+        pointsAwarded,
+        todayPointsEarned: earnedBefore + pointsAwarded,
+        derbyWins: wins,
+        unlockedScarfNow,
+      })
+    }
+
+    return { recorded: true, duplicate: false, rewards }
+  })
+
+  const leaderboard = await readDerbyLeaderboard(sql, now)
+  return { ...result, leaderboard }
+}
+
+export async function readDerbyLeaderboard(sql: postgres.Sql, now: Date): Promise<DerbyLeaderboard> {
+  const day = manilaDay(now.getTime())
+  const weekStart = manilaWeekStart(day)
+
+  type FastRow = { cat_name: string; equipped: CatLook; best_time_ms: number }
+  const fastRows = await sql<FastRow[]>`
+    select
+      c.name as cat_name,
+      c.equipped,
+      min(e.finish_time_ms)::int as best_time_ms
+    from derby_entries e
+    join derby_races r on r.id = e.race_id
+    join cats c on c.customer_id = e.customer_id
+    where r.shop_day = ${day}::date
+      and not c.hidden_by_admin
+    group by c.customer_id, c.name, c.equipped
+    order by best_time_ms asc, c.name asc
+    limit 3`
+
+  type ChampRow = { cat_name: string; equipped: CatLook; wins: number; best_time_ms: number }
+  const champRows = await sql<ChampRow[]>`
+    select
+      c.name as cat_name,
+      c.equipped,
+      count(*)::int as wins,
+      min(e.finish_time_ms)::int as best_time_ms
+    from derby_entries e
+    join derby_races r on r.id = e.race_id
+    join cats c on c.customer_id = e.customer_id
+    where r.shop_day >= ${weekStart}::date
+      and e.rank = 1
+      and not c.hidden_by_admin
+    group by c.customer_id, c.name, c.equipped
+    order by wins desc, best_time_ms asc, c.name asc
+    limit 3`
+
+  return {
+    day,
+    weekStart,
+    todayFastest: fastRows.map((r) => ({ catName: r.cat_name, look: r.equipped, bestTimeMs: r.best_time_ms })),
+    weeklyChamps: champRows.map((r) => ({ catName: r.cat_name, look: r.equipped, wins: r.wins, bestTimeMs: r.best_time_ms })),
+  }
+}

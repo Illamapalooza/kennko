@@ -42,6 +42,11 @@ export function HereCheckin({ code, name, look, hidden = false }: { code: string
           {message.link ? <p><Link href={message.link.href}>{message.link.label}</Link></p> : null}
         </div>
       ) : null}
+      {done && !hidden ? (
+        <Link className="btn btn-primary here-go" href="/play">
+          Race on the Wall (Cat Derby)
+        </Link>
+      ) : null}
     </>
   )
 }

@@ -1,0 +1,353 @@
+// Pure Kennko Cat Derby race engine (zero DOM/network dependencies; unit tested in wall/test/derby.test.mjs).
+
+export const LOBBY_MS = 15_000;
+export const COUNTDOWN_MS = 3_000;
+export const RACE_MAX_MS = 25_000;
+export const PODIUM_MS = 8_000;
+export const COOLDOWN_MS = 60_000;
+export const MAX_LANES = 6;
+export const MIN_RACERS = 4;
+export const TRACK_LENGTH = 100;
+export const MAX_TAPS_PER_SEC = 10;
+export const BOOST_DURATION_MS = 2_500;
+export const BOOST_MULTIPLIER = 1.45;
+
+// Physics tuned so ~7-9 taps/sec + 1 Espresso Boost finishes 100m in ~13-16s,
+// and an active solo human reliably beats the house NPC cats (~16-19s).
+const BASE_SPEED = 1.6;        // units/sec idle trot
+const TAP_IMPULSE = 0.85;      // velocity added per accepted tap
+const MAX_SPEED = 9.2;         // units/sec before boost
+const FRICTION_PER_SEC = 4.6;  // velocity decay per second
+
+export const HOUSE_CATS = [
+  { id: "bot-kopi", name: "Kopi", look: { coat: "ginger", hat: "visor" }, pace: 5.55 },
+  { id: "bot-matcha", name: "Matcha", look: { coat: "white", neck: "bow-tie" }, pace: 5.25 },
+  { id: "bot-oat", name: "Oat", look: { coat: "cream", face: "round-glasses" }, pace: 4.95 },
+];
+
+function defaultId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+function cleanLook(raw) {
+  if (!raw || typeof raw.coat !== "string") return { coat: "ginger" };
+  const out = { coat: raw.coat };
+  for (const slot of ["hat", "face", "neck", "held"]) {
+    if (typeof raw[slot] === "string" && raw[slot]) out[slot] = raw[slot];
+  }
+  return out;
+}
+
+/**
+ * Authoritative Cat Derby state machine & simulation.
+ * @param {{ now?: () => number, idGen?: () => string }} [opts]
+ */
+export function createDerbyEngine(opts = {}) {
+  const now = opts.now ?? (() => Date.now());
+  const idGen = opts.idGen ?? defaultId;
+
+  let phase = "idle"; // idle | lobby | countdown | racing | podium | cooldown
+  let raceId = null;
+  let phaseStartedAt = 0;
+  let phaseEndsAt = 0;
+  let raceStartedAt = 0;
+  let lastCountdownNum = 0;
+  let racers = [];
+  let lastWinner = null; // { id, name, look, isBot, finishTimeMs }
+
+  function rankRacers() {
+    const ordered = [...racers].sort((a, b) => {
+      if (a.finishedMs !== null && b.finishedMs !== null) return a.finishedMs - b.finishedMs;
+      if (a.finishedMs !== null) return -1;
+      if (b.finishedMs !== null) return 1;
+      return b.progress - a.progress || a.lane - b.lane;
+    });
+    ordered.forEach((r, idx) => { r.rank = idx + 1; });
+    return ordered;
+  }
+
+  function enterPhase(next, durationMs, t) {
+    phase = next;
+    phaseStartedAt = t;
+    phaseEndsAt = durationMs > 0 ? t + durationMs : 0;
+  }
+
+  function join(player) {
+    const t = now();
+    if (!player || typeof player.customerId !== "string" || !player.customerId) {
+      return { ok: false, reason: "INVALID_PLAYER" };
+    }
+    if (phase === "cooldown") {
+      return { ok: false, reason: "COOLDOWN", remainingMs: Math.max(0, phaseEndsAt - t) };
+    }
+    if (phase === "countdown" || phase === "racing" || phase === "podium") {
+      return { ok: false, reason: "IN_PROGRESS", remainingMs: Math.max(0, phaseEndsAt - t) };
+    }
+
+    const existing = racers.find((r) => !r.isBot && r.id === player.customerId);
+    if (existing) {
+      return { ok: true, raceId, lane: existing.lane, alreadyJoined: true };
+    }
+
+    if (phase === "idle") {
+      raceId = idGen();
+      racers = [];
+      enterPhase("lobby", LOBBY_MS, t);
+    }
+
+    if (racers.length >= MAX_LANES) {
+      return { ok: false, reason: "FULL" };
+    }
+
+    const lane = racers.length;
+    const name = typeof player.name === "string" && player.name.trim() ? player.name.trim().slice(0, 16) : "Cat";
+    racers.push({
+      id: player.customerId,
+      name,
+      look: cleanLook(player.look),
+      isBot: false,
+      lane,
+      progress: 0,
+      speed: 0,
+      rank: lane + 1,
+      tapCount: 0,
+      tapTimestamps: [],
+      usedBoost: false,
+      boostUntil: 0,
+      finishedMs: null,
+    });
+    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0 };
+  }
+
+  function input({ customerId, taps = 0, boost = false }) {
+    if (phase !== "racing") return { acceptedTaps: 0, boostActivated: false };
+    const racer = racers.find((r) => !r.isBot && r.id === customerId);
+    if (!racer || racer.finishedMs !== null) return { acceptedTaps: 0, boostActivated: false };
+
+    const t = now();
+    // Rolling 1-second window cap at MAX_TAPS_PER_SEC.
+    racer.tapTimestamps = racer.tapTimestamps.filter((ts) => t - ts < 1000);
+    const room = Math.max(0, MAX_TAPS_PER_SEC - racer.tapTimestamps.length);
+    const wanted = Math.max(0, Math.min(20, Math.floor(Number(taps) || 0)));
+    const acceptedTaps = Math.min(room, wanted);
+
+    for (let i = 0; i < acceptedTaps; i++) racer.tapTimestamps.push(t);
+    if (acceptedTaps > 0) {
+      racer.tapCount += acceptedTaps;
+      racer.speed = Math.min(MAX_SPEED, racer.speed + acceptedTaps * TAP_IMPULSE);
+    }
+
+    let boostActivated = false;
+    if (boost && !racer.usedBoost) {
+      racer.usedBoost = true;
+      racer.boostUntil = t + BOOST_DURATION_MS;
+      boostActivated = true;
+    }
+
+    return { acceptedTaps, boostActivated };
+  }
+
+  function fillBots() {
+    let botIdx = 0;
+    while (racers.length < MIN_RACERS && botIdx < HOUSE_CATS.length) {
+      const bot = HOUSE_CATS[botIdx++];
+      const lane = racers.length;
+      racers.push({
+        id: bot.id,
+        name: bot.name,
+        look: bot.look,
+        isBot: true,
+        pace: bot.pace,
+        lane,
+        progress: 0,
+        speed: 0,
+        rank: lane + 1,
+        tapCount: 0,
+        tapTimestamps: [],
+        usedBoost: false,
+        boostUntil: 0,
+        finishedMs: null,
+      });
+    }
+  }
+
+  function finalizeRace(t) {
+    const elapsed = Math.max(5000, Math.round(t - raceStartedAt));
+    for (const r of racers) {
+      if (r.finishedMs === null) r.finishedMs = elapsed;
+    }
+    const ordered = rankRacers();
+    const winner = ordered[0];
+    lastWinner = {
+      id: winner.id,
+      name: winner.name,
+      look: winner.look,
+      isBot: winner.isBot,
+      finishTimeMs: winner.finishedMs,
+    };
+
+    const humanEntries = ordered
+      .filter((r) => !r.isBot)
+      .map((r) => ({
+        customerId: r.id,
+        rank: r.rank,
+        finishTimeMs: Math.max(5000, Math.round(r.finishedMs)),
+        tapCount: Math.min(300, r.tapCount),
+        usedBoost: r.usedBoost,
+      }));
+
+    const payload =
+      humanEntries.length > 0
+        ? {
+            raceId,
+            startedAt: new Date(raceStartedAt).toISOString(),
+            endedAt: new Date(t).toISOString(),
+            totalRacers: racers.length,
+            winnerName: winner.name,
+            winnerTimeMs: Math.max(5000, Math.round(winner.finishedMs)),
+            winnerCustomerId: winner.isBot ? null : winner.id,
+            entries: humanEntries,
+          }
+        : null;
+
+    enterPhase("podium", PODIUM_MS, t);
+    return payload;
+  }
+
+  function tick(dtMs) {
+    const t = now();
+    const events = [];
+
+    if (phase === "lobby") {
+      if (t >= phaseEndsAt) {
+        fillBots();
+        lastCountdownNum = 3;
+        enterPhase("countdown", COUNTDOWN_MS, t);
+        events.push({ type: "countdown", value: 3 });
+      }
+      return events;
+    }
+
+    if (phase === "countdown") {
+      const rem = Math.max(0, phaseEndsAt - t);
+      const num = Math.ceil(rem / 1000);
+      if (num > 0 && num < lastCountdownNum) {
+        lastCountdownNum = num;
+        events.push({ type: "countdown", value: num });
+      }
+      if (t >= phaseEndsAt) {
+        raceStartedAt = t;
+        enterPhase("racing", RACE_MAX_MS, t);
+        events.push({ type: "raceStarted", raceId });
+      }
+      return events;
+    }
+
+    if (phase === "racing") {
+      const dt = Math.max(0, Math.min(0.15, dtMs / 1000));
+      const elapsed = Math.max(0, t - raceStartedAt);
+      let allFinished = true;
+
+      for (const r of racers) {
+        if (r.finishedMs !== null) continue;
+
+        if (r.isBot) {
+          // Organic gentle wave around bot's base pace.
+          const wave = Math.sin(elapsed / 900 + r.lane * 1.7) * 0.75;
+          r.speed = Math.max(2.5, r.pace + wave);
+          r.progress = Math.min(TRACK_LENGTH, r.progress + r.speed * dt);
+        } else {
+          r.speed = Math.max(0, r.speed - FRICTION_PER_SEC * dt);
+          const mult = t < r.boostUntil ? BOOST_MULTIPLIER : 1;
+          const stepSpeed = (BASE_SPEED + r.speed) * mult;
+          r.progress = Math.min(TRACK_LENGTH, r.progress + stepSpeed * dt);
+        }
+
+        if (r.progress >= TRACK_LENGTH) {
+          r.finishedMs = Math.max(5000, Math.round(elapsed));
+        } else {
+          allFinished = false;
+        }
+      }
+
+      rankRacers();
+
+      if (allFinished || t >= phaseEndsAt) {
+        const payload = finalizeRace(t);
+        events.push({ type: "raceFinished", payload, winner: lastWinner });
+      }
+      return events;
+    }
+
+    if (phase === "podium") {
+      if (t >= phaseEndsAt) {
+        enterPhase("cooldown", COOLDOWN_MS, t);
+        events.push({ type: "cooldownStarted" });
+      }
+      return events;
+    }
+
+    if (phase === "cooldown") {
+      if (t >= phaseEndsAt) {
+        phase = "idle";
+        raceId = null;
+        racers = [];
+        phaseStartedAt = 0;
+        phaseEndsAt = 0;
+        events.push({ type: "idle" });
+      }
+      return events;
+    }
+
+    return events;
+  }
+
+  function snapshot() {
+    const t = now();
+    return {
+      phase,
+      raceId,
+      remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
+      winner: lastWinner,
+      racers: racers.map((r) => ({
+        id: r.id,
+        name: r.name,
+        look: r.look,
+        isBot: r.isBot,
+        lane: r.lane,
+        progress: Number(r.progress.toFixed(2)),
+        rank: r.rank,
+        boosted: phase === "racing" && t < r.boostUntil,
+        usedBoost: r.usedBoost,
+        finishedMs: r.finishedMs,
+      })),
+    };
+  }
+
+  function openLobby() {
+    const t = now();
+    if (phase === "countdown" || phase === "racing" || phase === "podium") {
+      return { ok: false, reason: "IN_PROGRESS" };
+    }
+    if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
+    raceId = idGen();
+    racers = [];
+    enterPhase("lobby", LOBBY_MS, t);
+    return { ok: true, raceId, alreadyOpen: false };
+  }
+
+  function reset() {
+    phase = "idle";
+    raceId = null;
+    racers = [];
+    phaseStartedAt = 0;
+    phaseEndsAt = 0;
+    raceStartedAt = 0;
+  }
+
+  return { join, openLobby, input, tick, snapshot, reset };
+}

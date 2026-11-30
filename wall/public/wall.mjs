@@ -1,6 +1,7 @@
 // The wall: listens for order changes, drives the scene and the board, plays sound effects.
 import { createScene, W, H } from "./scene/scene.mjs";
 import { boardView, deliveryView, itemsLabel, clockOffset, qrCell, sceneEvents } from "./scene/logic.mjs";
+import { createDerbyHost } from "./derby-overlay.mjs";
 import { createSfx } from "./sfx.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,19 @@ setInterval(tickClock, 5000);
 // ---------- sound ----------
 let actx = null;
 let sfx = createSfx(null);
+let derby = null;
+
+function initDerby() {
+  if (derby || boot.ambient) return;
+  const canvas = $("derby-canvas");
+  if (!canvas) return;
+  derby = createDerbyHost({
+    canvas,
+    boardEl: $("derby-board"),
+    sfx: { play: (k) => sfx.play(k) },
+    config: boot.derby ?? null,
+  });
+}
 
 function bell() {
   sfx.play("ready");
@@ -136,8 +150,19 @@ function setCheckin(checkin) {
 addEventListener("resize", renderQr);
 
 let prevScene = null;
+let lastDerbyTrigger = null;
 function apply(state, visit) {
   tillOffset = clockOffset(visit?.tillNow, Date.now());
+  const trigger = state?.derbyTrigger ?? visit?.derbyTrigger ?? null;
+  if (typeof trigger === "number" && trigger > 0) {
+    if (lastDerbyTrigger === null) {
+      lastDerbyTrigger = trigger;
+    } else if (trigger > lastDerbyTrigger) {
+      lastDerbyTrigger = trigger;
+      initDerby();
+      derby?.openLobbyFromPos();
+    }
+  }
   const fresh = new Set();
   if (known && !boot.ambient) {
     for (const o of state.orders) {
@@ -185,6 +210,7 @@ addEventListener("keydown", (e) => {
   if (!opened || e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if (key === "m") { sfx.muted = !sfx.muted; }
+  else if (key === "d") { initDerby(); derby?.startDemo(); }
   else if (key === "f") {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});
@@ -201,6 +227,7 @@ async function start() {
         boot = { ...boot, ...next };
         document.body.classList.toggle("ambient", Boolean(boot.ambient));
         scene.setAmbient(boot.ambient);
+        initDerby();
         fit();
       },
       setSfxMuted: (m) => { sfx.muted = Boolean(m); },
@@ -215,6 +242,7 @@ async function start() {
   try { boot = { ...boot, ...(await (await fetch("/api/bootstrap")).json()) }; } catch { /* keep defaults; events will retry */ }
   document.body.classList.toggle("ambient", Boolean(boot.ambient));
   scene.setAmbient(boot.ambient);
+  initDerby();
   fit();
   const hint = $("pad-hint");
   if (boot.ambient) { /* no pad in visuals-only mode */ } else if (boot.pos) {

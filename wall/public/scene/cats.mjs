@@ -72,6 +72,8 @@ export const COSMETICS = {
     rows: ["bbbobbb", ".bbobb."] },
   "bell-collar": { slot: "neck", dx: 2, dy: 9, colours: { b: BLUE, a: AMBER, d: "#c77d00" },
     rows: ["bbbbbbbbb", "....a....", "....d...."] },
+  "checkered-scarf": { slot: "neck", dx: 2, dy: 9, colours: { b: BLUE, w: WHITE, a: AMBER },
+    rows: ["bwbwbwbwb", "wbwbwbwbw", "..bwa....", "..wab...."] },
   // held: in the paw on the cat's right
   "kennko-cup": { slot: "held", dx: 11, dy: 9, colours: { o: INK, w: WHITE, b: BLUE },
     rows: ["wwww", "owwo", "obbo", "obbo", "owwo", "oooo"] },

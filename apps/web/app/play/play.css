@@ -1,0 +1,214 @@
+/* Kennko Cat Derby — mobile phone controller (bright Kennko sticker theme) */
+.play-wrap {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+  margin: 0 auto;
+  width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.play-hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  border: 2.5px solid #0d1b3d;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #0d1b3d;
+  padding: 10px 14px;
+}
+
+.play-hud-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.play-hud-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.play-cat-name {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #0d1b3d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play-rank-pill {
+  background: #ffb830;
+  color: #0d1b3d;
+  border: 2px solid #0d1b3d;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.play-bar-track {
+  height: 12px;
+  background: #eef4ff;
+  border: 2px solid #0d1b3d;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.play-bar-fill {
+  height: 100%;
+  background: #0055ff;
+  transition: width 120ms linear;
+}
+
+.play-bar-fill.is-boosted {
+  background: #ffb830;
+}
+
+.play-pad {
+  width: 100%;
+  min-height: 220px;
+  border-radius: 24px;
+  border: 3px solid #0d1b3d;
+  background: #0055ff;
+  color: #ffffff;
+  box-shadow: 0 8px 0 #0d1b3d;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 60ms ease, box-shadow 60ms ease;
+}
+
+.play-pad:active,
+.play-pad.is-pressed {
+  transform: translateY(5px);
+  box-shadow: 0 3px 0 #0d1b3d;
+}
+
+.play-pad:disabled {
+  background: #9bb8ff;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 4px 0 #0d1b3d;
+}
+
+.play-pad-title {
+  font-size: 2rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: block;
+}
+
+.play-pad-sub {
+  font-size: 0.95rem;
+  opacity: 0.92;
+  margin-top: 6px;
+  display: block;
+}
+
+.play-boost {
+  width: 100%;
+  min-height: 58px;
+  border-radius: 18px;
+  border: 2.5px solid #0d1b3d;
+  background: #ffb830;
+  color: #0d1b3d;
+  box-shadow: 0 5px 0 #0d1b3d;
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.play-boost:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #0d1b3d;
+}
+
+.play-boost:disabled {
+  background: #e9edf5;
+  color: #6b7694;
+  box-shadow: 0 2px 0 #0d1b3d;
+  cursor: not-allowed;
+}
+
+.play-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.play-stat {
+  background: #ffffff;
+  border: 2px solid #0d1b3d;
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.play-stat strong {
+  display: block;
+  font-size: 1.15rem;
+  color: #0055ff;
+}
+
+.play-stat span {
+  font-size: 0.8rem;
+  color: #36415c;
+}
+
+.play-lb {
+  background: #ffffff;
+  border: 2px solid #0d1b3d;
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.play-lb h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #0055ff;
+}
+
+.play-lb ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.play-lb li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.play-banner {
+  background: #fff5f0;
+  border: 2px solid #0d1b3d;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: center;
+}
