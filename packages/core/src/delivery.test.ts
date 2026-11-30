@@ -38,44 +38,42 @@ describe('ridingDistanceKm', () => {
 })
 
 describe('deliveryFeeCentavos', () => {
-  it('is free in the home barangay, whatever the distance', () => {
-    expect(deliveryFeeCentavos(0, true)).toBe(0)
-    expect(deliveryFeeCentavos(3.2, true)).toBe(0)
+  it('charges the base fare plus buffer within the initial 0.22 km', () => {
+    expect(deliveryFeeCentavos(0)).toBe(2000)
+    expect(deliveryFeeCentavos(0.22)).toBe(2000)
   })
 
-  it('charges one band for anything just outside', () => {
-    expect(deliveryFeeCentavos(0.4, false)).toBe(2000)
-    expect(deliveryFeeCentavos(3.9, false)).toBe(2000)
+  it('matches Maxim Bike Delivery (Butuan) + ₱10 buffer rounded up to ₱5', () => {
+    expect(deliveryFeeCentavos(0.5)).toBe(3000)
+    expect(deliveryFeeCentavos(1)).toBe(4000)
+    expect(deliveryFeeCentavos(2)).toBe(5000)
+    expect(deliveryFeeCentavos(3)).toBe(6000)
+    expect(deliveryFeeCentavos(5)).toBe(8000)
+    expect(deliveryFeeCentavos(6)).toBe(9000)
+    expect(deliveryFeeCentavos(8)).toBe(11000)
+    expect(deliveryFeeCentavos(10)).toBe(12500)
   })
 
-  it('charges by started band, not pro rata', () => {
-    expect(deliveryFeeCentavos(4, false)).toBe(2000)
-    expect(deliveryFeeCentavos(4.1, false)).toBe(4000)
-    expect(deliveryFeeCentavos(8, false)).toBe(4000)
-    expect(deliveryFeeCentavos(8.1, false)).toBe(6000)
-    expect(deliveryFeeCentavos(12, false)).toBe(6000)
-  })
-
-  it('never returns a fraction of a centavo', () => {
-    for (const km of [0.1, 1, 3.7, 4.4, 9.9, 15.2]) {
-      const fee = deliveryFeeCentavos(km, false)
+  it('always returns a whole multiple of ₱5 in integer centavos and never decreases with distance', () => {
+    let prev = 0
+    for (const km of [0, 0.1, 0.22, 0.5, 1, 2.3, 3.7, 4.4, 6, 9.9, 15.2]) {
+      const fee = deliveryFeeCentavos(km)
       expect(Number.isInteger(fee)).toBe(true)
-      expect(fee % 100).toBe(0)
+      expect(fee % 500).toBe(0)
+      expect(fee).toBeGreaterThanOrEqual(prev)
+      prev = fee
     }
   })
 
   it('rejects a nonsense distance rather than charging for it', () => {
-    expect(() => deliveryFeeCentavos(-1, false)).toThrow('non-negative')
-    expect(() => deliveryFeeCentavos(Number.NaN, false)).toThrow('non-negative')
+    expect(() => deliveryFeeCentavos(-1)).toThrow('non-negative')
+    expect(() => deliveryFeeCentavos(Number.NaN)).toThrow('non-negative')
   })
 })
 
 describe('describeFee', () => {
-  it('explains a free delivery', () => {
-    expect(describeFee(2, true)).toBe('Free — you are in our barangay')
-  })
-  it('shows the distance and the bands charged', () => {
-    expect(describeFee(5.2, false)).toBe('5.2km · 2 × ₱20')
+  it('shows the distance and Maxim bike rate label', () => {
+    expect(describeFee(5.2)).toBe('5.2km · Maxim bike rate')
   })
 })
 

@@ -135,7 +135,7 @@ describe('POST /v1/orders', () => {
     ...over,
   })
 
-  const libertadFee = () => deliveryFeeCentavos(ridingDistanceKm({ lat: 8.942, lng: 125.529 }), false)
+  const libertadFee = () => deliveryFeeCentavos(ridingDistanceKm({ lat: 8.942, lng: 125.529 }))
   const delivery = (over: Record<string, unknown> = {}) =>
     pickup({ fulfilment: 'delivery', address: '1 Gate St', barangay: 'Libertad', claimedTotalCentavos: 30000 + libertadFee(), ...over })
 

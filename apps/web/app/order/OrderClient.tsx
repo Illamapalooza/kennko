@@ -37,7 +37,6 @@ export type ModifierGroup = {
 export type Zone = {
   barangay: string
   feeCentavos: number
-  isHome: boolean
   distanceKm: number
 }
 
@@ -203,14 +202,12 @@ export function OrderClient({
   // Quoted with the same functions the server charges with. When a pin is
   // shared the distance comes from it; otherwise from the barangay centre.
   const deliveryKm =
-    zone && pin && !zone.isHome ? ridingDistanceKm(pin) : (zone?.distanceKm ?? 0)
+    zone && pin ? ridingDistanceKm(pin) : (zone?.distanceKm ?? 0)
   const fee =
     fulfilment === 'delivery' && zone
-      ? zone.isHome
-        ? 0
-        : pin
-          ? deliveryFeeCentavos(deliveryKm, false)
-          : zone.feeCentavos
+      ? pin
+        ? deliveryFeeCentavos(deliveryKm)
+        : zone.feeCentavos
       : 0
   const total = subtotal + fee
 
@@ -522,11 +519,9 @@ function CheckoutStep({
   const zoneChosen = Boolean(form.barangay)
   const zone = zones.find((z) => z.barangay === form.barangay)
   const feeBasis = zone
-    ? zone.isHome
-      ? 'Free — our own barangay'
-      : pin
-        ? `${describeFee(deliveryKm, false)} · from your pin`
-        : `${describeFee(zone.distanceKm, false)} · from your barangay`
+    ? pin
+      ? `${describeFee(deliveryKm)} · from your pin`
+      : `${describeFee(zone.distanceKm)} · from your barangay`
     : ''
 
   return (
@@ -605,7 +600,7 @@ function CheckoutStep({
                   <option value="">Choose your barangay…</option>
                   {zones.map((z) => (
                     <option key={z.barangay} value={z.barangay}>
-                      {z.barangay} — {z.isHome ? 'free' : formatPesos(z.feeCentavos)}
+                      {z.barangay} — {formatPesos(z.feeCentavos)}
                     </option>
                   ))}
                 </select>

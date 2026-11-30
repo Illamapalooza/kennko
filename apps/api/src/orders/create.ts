@@ -94,12 +94,11 @@ async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promis
     {
       id: string
       is_active: boolean
-      is_home: boolean
       latitude: string | null
       longitude: string | null
       fee_override_centavos: number | null
     }[]
-  >`select id, is_active, is_home, latitude, longitude, fee_override_centavos
+  >`select id, is_active, latitude, longitude, fee_override_centavos
     from delivery_zones where barangay = ${order.barangay.trim()}`
 
   if (!zone || !zone.is_active) {
@@ -127,7 +126,7 @@ async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promis
   const target = check.ok ? check.pin : centre
   const distanceKm = ridingDistanceKm(target)
   return {
-    feeCentavos: deliveryFeeCentavos(distanceKm, zone.is_home),
+    feeCentavos: deliveryFeeCentavos(distanceKm),
     zoneId: zone.id,
     distanceKm,
     pin: check.ok ? { ...check.pin, accuracyM: order.pin?.accuracyM ?? null } : null,

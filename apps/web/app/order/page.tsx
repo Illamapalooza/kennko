@@ -53,7 +53,7 @@ export default async function OrderPage() {
 
   const { data: zones } = await db
     .from('delivery_zones')
-    .select('barangay, is_home, latitude, longitude, fee_override_centavos')
+    .select('barangay, latitude, longitude, fee_override_centavos')
     .eq('is_active', true)
     .order('sort_order')
 
@@ -61,7 +61,7 @@ export default async function OrderPage() {
   // before payment is the price recomputed after it.
   const deliveryZones: Zone[] = (zones ?? []).map(
     (z: {
-      barangay: string; is_home: boolean
+      barangay: string
       latitude: string | null; longitude: string | null
       fee_override_centavos: number | null
     }) => {
@@ -71,10 +71,9 @@ export default async function OrderPage() {
           : 0
       return {
         barangay: z.barangay,
-        isHome: z.is_home,
         distanceKm: km,
         feeCentavos:
-          z.fee_override_centavos ?? deliveryFeeCentavos(km, z.is_home),
+          z.fee_override_centavos ?? deliveryFeeCentavos(km),
       }
     },
   )

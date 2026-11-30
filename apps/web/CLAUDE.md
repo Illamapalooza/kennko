@@ -135,9 +135,9 @@ QR, `public/gcash-qr.png` (cropped from the GCash app's QR screen).
 `google.com/maps?...&output=embed` iframe, which is not metered. Delivery fees
 are computed, not looked up:
 
-- Free inside **Villa Kananga** (the cafe's own barangay, `is_home`).
-- Otherwise **₱20 per started 4km band**, measured from the cafe pin to the
-  barangay centre with the haversine formula in `packages/core/src/delivery.ts`.
+- Based on **Maxim Bike Delivery (Butuan City)** tariff + **₱10 buffer**, rounded up to the nearest **₱5**, measured from the cafe pin to the customer pin or barangay centre with the haversine formula in `packages/core/src/delivery.ts`:
+  - Base **₱10** (includes first 0.22 km), **₱23/km** from 0.22–1 km, **₱10/km** from 1–6 km, **₱9/km** beyond 6 km.
+  - Applies to all barangays, including **Villa Kananga**.
 - Straight-line distance is multiplied by `ROAD_FACTOR` (1.3), because riders
   follow streets. Without it every fee is systematically under-charged.
 - A zone can be pinned to a fixed price with `fee_override_centavos`.

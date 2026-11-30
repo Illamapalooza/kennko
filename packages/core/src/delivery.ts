@@ -3,9 +3,21 @@ export type LatLng = { lat: number; lng: number }
 /** Kennko, CT. Montalban St., Villa Kananga — the pin on the site. */
 export const CAFE_ORIGIN: LatLng = { lat: 8.9268972, lng: 125.5321737 }
 
-/** ₱20 per 4km band, charged per started band. Free inside the home barangay. */
-export const KM_PER_BAND = 4
-export const BAND_FEE_CENTAVOS = 2000
+/**
+ * Maxim Bike Delivery (Butuan City) tariff + ₱10 surge/tip buffer, rounded up to ₱5.
+ *   - Base: ₱10 (includes first 0.22 km)
+ *   - 0.22–1 km: ₱23/km
+ *   - 1–6 km: ₱10/km
+ *   - 6 km+: ₱9/km
+ */
+export const MAXIM_BASE_CENTAVOS = 1000
+export const MAXIM_BASE_KM = 0.22
+export const MAXIM_UNDER_1KM_RATE_CENTAVOS = 2300
+export const MAXIM_MID_KM_CAP = 6
+export const MAXIM_MID_RATE_CENTAVOS = 1000
+export const MAXIM_FAR_RATE_CENTAVOS = 900
+export const DELIVERY_BUFFER_CENTAVOS = 1000
+export const DELIVERY_ROUND_CENTAVOS = 500
 
 const EARTH_RADIUS_KM = 6371
 
@@ -38,22 +50,35 @@ export function ridingDistanceKm(destination: LatLng, origin: LatLng = CAFE_ORIG
 }
 
 /**
- * ₱0 inside the home barangay; otherwise ₱20 for each started 4km band, so any
- * delivery beyond Villa Kananga costs at least one band.
+ * Maxim Bike Delivery (Butuan City) distance tariff plus a ₱10 surge/rider-tip
+ * buffer, rounded up to the nearest ₱5. Applies to all barangays including
+ * Villa Kananga.
  */
-export function deliveryFeeCentavos(distanceKm: number, isHomeZone: boolean): number {
-  if (isHomeZone) return 0
+export function deliveryFeeCentavos(distanceKm: number): number {
   if (!Number.isFinite(distanceKm) || distanceKm < 0) {
     throw new Error('distance must be a non-negative number')
   }
-  const bands = Math.max(1, Math.ceil(distanceKm / KM_PER_BAND))
-  return bands * BAND_FEE_CENTAVOS
+
+  let raw = MAXIM_BASE_CENTAVOS
+  if (distanceKm > MAXIM_BASE_KM) {
+    const shortKm = Math.min(distanceKm, 1) - MAXIM_BASE_KM
+    raw += shortKm * MAXIM_UNDER_1KM_RATE_CENTAVOS
+  }
+  if (distanceKm > 1) {
+    const midKm = Math.min(distanceKm, MAXIM_MID_KM_CAP) - 1
+    raw += midKm * MAXIM_MID_RATE_CENTAVOS
+  }
+  if (distanceKm > MAXIM_MID_KM_CAP) {
+    const farKm = distanceKm - MAXIM_MID_KM_CAP
+    raw += farKm * MAXIM_FAR_RATE_CENTAVOS
+  }
+
+  const buffered = Math.round(raw + DELIVERY_BUFFER_CENTAVOS)
+  return Math.ceil(buffered / DELIVERY_ROUND_CENTAVOS) * DELIVERY_ROUND_CENTAVOS
 }
 
-export function describeFee(distanceKm: number, isHomeZone: boolean): string {
-  if (isHomeZone) return 'Free — you are in our barangay'
-  const bands = Math.max(1, Math.ceil(distanceKm / KM_PER_BAND))
-  return `${distanceKm.toFixed(1)}km · ${bands} × ₱20`
+export function describeFee(distanceKm: number): string {
+  return `${distanceKm.toFixed(1)}km · Maxim bike rate`
 }
 
 /**

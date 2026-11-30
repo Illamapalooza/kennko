@@ -334,8 +334,8 @@ export const TOPICS: GuideTopic[] = [
           'If it says "No pin shared — call the customer for directions", call them.',
         ],
         tips: [
-          'Delivery is free inside Villa Kananga. Elsewhere it is ₱20 for each started 4 km, worked out by Kennko.',
-          'Everyone in a barangay pays the same fee.',
+          'Delivery fees follow Maxim Bike Delivery rates for Butuan (base ₱10 for 0.22 km, ₱23/km up to 1 km, ₱10/km for 1–6 km, ₱9/km beyond 6 km) plus a ₱10 surge/tip buffer, rounded up to ₱5.',
+          'This applies to all barangays including Villa Kananga.',
         ],
       },
       {
