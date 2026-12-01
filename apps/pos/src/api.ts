@@ -87,6 +87,7 @@ export const api = {
   menu: () => call<Menu>('GET', '/api/menu'),
   visitors: () => call<WallVisitor[]>('GET', '/api/visitors'),
   orders: (day: string) => call<Order[]>('GET', `/api/orders?day=${day}`),
+  onlineOrders: (day: string) => call<OnlineQueueOrder[]>('GET', `/api/online-orders?day=${day}`),
   createOrder: (body: unknown) => call<Order>('POST', '/api/orders', body),
   /** `from` is the step on screen, so a double tap or a second tablet cannot move the order twice. */
   advanceOnline: (id: string, from: PrepStatus) => call<OnlineQueueOrder>('POST', `/api/online/${id}/advance`, { from }),

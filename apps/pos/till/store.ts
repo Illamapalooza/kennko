@@ -861,6 +861,13 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return onlineRows("where prep_status = 'completed' and updated_at >= ?", since)
     },
 
+    /** Synced online orders for a given business day, newest first, for the History screen. */
+    onlineOrdersForDay(day: string): OnlineQueueOrder[] {
+      return onlineRows('')
+        .filter((o) => o.businessDay === day)
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.ticketNumber - a.ticketNumber)
+    },
+
     /**
      * Takes the pulled list, then re-applies this till's unsent online steps in the order they were made, each only
      * while it is still the next step, so a step Kennko has not heard about yet is not undone by the pull (Plan 5

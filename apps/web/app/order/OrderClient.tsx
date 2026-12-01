@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatPesos } from '@/lib/money'
 import { withManilaOffset } from '@/lib/format/time'
 import { lineTotal, cartSubtotal } from '@/lib/cart/total'
-import { validateCheckout, describeFee, ridingDistanceKm, deliveryFeeCentavos } from '@kennko/core'
+import { validateCheckout, courierBookingFeeCentavos, MAXIM_BOOKING_FEE_CENTAVOS, type CourierBookedBy } from '@kennko/core'
 import type { CartLine, Fulfilment } from '@/lib/cart/types'
 import { DrinkCard } from '@/components/order/DrinkCard'
 import { CustomiseSheet, type SheetResult } from '@/components/order/CustomiseSheet'
@@ -68,6 +68,7 @@ export function OrderClient({
   const [step, setStepState] = useState<Step>('menu')
 
   const [fulfilment, setFulfilment] = useState<Fulfilment>('pickup')
+  const [courierBookedBy, setCourierBookedBy] = useState<CourierBookedBy>('customer')
   const [scheduled, setScheduled] = useState(false)
   const [form, setForm] = useState({
     // Prefilled for a signed-in customer, still editable: the account name is
@@ -197,18 +198,7 @@ export function OrderClient({
     cartCountRef.current = lines.length
     if (lines.length > 0) setNotice(null)
   }, [lines.length])
-  const zone = zones.find((z) => z.barangay === form.barangay)
-
-  // Quoted with the same functions the server charges with. When a pin is
-  // shared the distance comes from it; otherwise from the barangay centre.
-  const deliveryKm =
-    zone && pin ? ridingDistanceKm(pin) : (zone?.distanceKm ?? 0)
-  const fee =
-    fulfilment === 'delivery' && zone
-      ? pin
-        ? deliveryFeeCentavos(deliveryKm)
-        : zone.feeCentavos
-      : 0
+  const fee = fulfilment === 'delivery' ? courierBookingFeeCentavos(courierBookedBy) : 0
   const total = subtotal + fee
 
   const set = (patch: Partial<typeof form>) => {
@@ -292,7 +282,9 @@ export function OrderClient({
     const body = new FormData()
     body.set('order', JSON.stringify({
       name: form.name, email: form.email, phone: form.phone,
-      fulfilment, address: form.address, barangay: form.barangay,
+      fulfilment,
+      ...(fulfilment === 'delivery' ? { courierBookedBy } : {}),
+      address: form.address, barangay: form.barangay,
       fulfilAt: scheduled ? withManilaOffset(form.fulfilAt) : effectiveFulfilAt, gcashReference: form.gcashReference,
       note: form.note,
       claimedTotalCentavos: total,
@@ -452,9 +444,10 @@ export function OrderClient({
         <CheckoutStep
           lines={lines} subtotal={subtotal} fee={fee} total={total}
           fulfilment={fulfilment} setFulfilment={(f) => { setFulfilment(f); setErrors([]) }}
+          courierBookedBy={courierBookedBy} setCourierBookedBy={(c) => { setCourierBookedBy(c); setErrors([]) }}
           scheduled={scheduled} setScheduled={(v) => { setScheduled(v); if (!v) set({ fulfilAt: '' }); setErrors([]) }}
           zones={zones} form={form} set={set} errors={errors}
-          pin={pin} setPin={setPin} deliveryKm={deliveryKm}
+          pin={pin} setPin={setPin}
           onBack={() => { setErrors([]); setStep('menu') }}
           onNext={continueToPayment}
           onRemove={(id) => setLines((c) => c.filter((l) => l.lineId !== id))}
@@ -497,13 +490,15 @@ export function OrderClient({
 }
 
 function CheckoutStep({
-  lines, subtotal, fee, total, fulfilment, setFulfilment, scheduled, setScheduled, zones, form, set, errors,
-  pin, setPin, deliveryKm, onBack, onNext, onRemove,
+  lines, subtotal, fee, total, fulfilment, setFulfilment, courierBookedBy, setCourierBookedBy, scheduled, setScheduled, zones, form, set, errors,
+  pin, setPin, onBack, onNext, onRemove,
 }: {
   lines: CartLine[]
   subtotal: number; fee: number; total: number
   fulfilment: Fulfilment
   setFulfilment: (f: Fulfilment) => void
+  courierBookedBy: CourierBookedBy
+  setCourierBookedBy: (c: CourierBookedBy) => void
   scheduled: boolean
   setScheduled: (v: boolean) => void
   zones: Zone[]
@@ -512,17 +507,9 @@ function CheckoutStep({
   errors: string[]
   pin: SharedPin | null
   setPin: (pin: SharedPin | null) => void
-  deliveryKm: number
   onBack: () => void; onNext: () => void; onRemove: (lineId: string) => void
 }) {
   const count = lines.reduce((n, l) => n + l.quantity, 0)
-  const zoneChosen = Boolean(form.barangay)
-  const zone = zones.find((z) => z.barangay === form.barangay)
-  const feeBasis = zone
-    ? pin
-      ? `${describeFee(deliveryKm)} · from your pin`
-      : `${describeFee(zone.distanceKm)} · from your barangay`
-    : ''
 
   return (
     <div className="checkout">
@@ -555,7 +542,7 @@ function CheckoutStep({
                 onClick={() => setFulfilment('delivery')}
               >
                 <span>Deliver to me</span>
-                <small>Fee depends on your barangay</small>
+                <small>Order price only · choose who books the courier</small>
               </button>
             </div>
           </section>
@@ -589,6 +576,27 @@ function CheckoutStep({
             <section className="panel">
               <h2 className="panel-title">Where are we taking it?</h2>
               <label className="order-field">
+                <span>Who books the courier?</span>
+                <div className="chips chips-stacked" style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    aria-pressed={courierBookedBy === 'customer'}
+                    onClick={() => setCourierBookedBy('customer')}
+                  >
+                    <span>I&apos;ll book my own courier</span>
+                    <small>No extra fee (₱0) — book Maxim or your rider when ready</small>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={courierBookedBy === 'kennko'}
+                    onClick={() => setCourierBookedBy('kennko')}
+                  >
+                    <span>Have Kennko book Maxim for me</span>
+                    <small>+{formatPesos(MAXIM_BOOKING_FEE_CENTAVOS)} booking fee · pay rider&apos;s delivery fare on arrival</small>
+                  </button>
+                </div>
+              </label>
+              <label className="order-field">
                 <span>Street address</span>
                 <input value={form.address} autoComplete="street-address"
                        onChange={(e) => set({ address: e.target.value })} required />
@@ -600,7 +608,7 @@ function CheckoutStep({
                   <option value="">Choose your barangay…</option>
                   {zones.map((z) => (
                     <option key={z.barangay} value={z.barangay}>
-                      {z.barangay} — {formatPesos(z.feeCentavos)}
+                      {z.barangay}
                     </option>
                   ))}
                 </select>
@@ -685,12 +693,14 @@ function CheckoutStep({
             {fulfilment === 'delivery' ? (
               <div className="order-total">
                 <span>
-                  Delivery{zoneChosen ? ` · ${form.barangay}` : ''}
-                  {zoneChosen ? (
-                    <small className="fee-basis">{feeBasis}</small>
-                  ) : null}
+                  {courierBookedBy === 'kennko' ? 'Maxim booking fee' : 'Courier'}
+                  <small className="fee-basis">
+                    {courierBookedBy === 'kennko'
+                      ? 'Kennko books Maxim · rider fare paid on arrival'
+                      : 'You book your own courier · no fee'}
+                  </small>
                 </span>
-                <span>{zoneChosen ? formatPesos(fee) : '—'}</span>
+                <span>{fee > 0 ? formatPesos(fee) : 'Free'}</span>
               </div>
             ) : null}
             <div className="order-total grand">

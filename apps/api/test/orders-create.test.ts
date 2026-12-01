@@ -135,9 +135,8 @@ describe('POST /v1/orders', () => {
     ...over,
   })
 
-  const libertadFee = () => deliveryFeeCentavos(ridingDistanceKm({ lat: 8.942, lng: 125.529 }))
   const delivery = (over: Record<string, unknown> = {}) =>
-    pickup({ fulfilment: 'delivery', address: '1 Gate St', barangay: 'Libertad', claimedTotalCentavos: 30000 + libertadFee(), ...over })
+    pickup({ fulfilment: 'delivery', courierBookedBy: 'customer', address: '1 Gate St', barangay: 'Libertad', claimedTotalCentavos: 30000, ...over })
 
   const post = async (
     order: unknown,
@@ -261,15 +260,25 @@ describe('POST /v1/orders', () => {
       expect(new Date(o!.fulfil_at).toISOString()).toBe('2026-11-21T04:00:00.000Z')
     })
 
-    it('delivery -> fee from the zone, delivery columns stored', async () => {
+    it('delivery (customer books courier) -> ₱0 fee, delivery columns stored', async () => {
       const r = await post(delivery())
       expect(r.status).toBe(201)
-      expect(r.body.deliveryFeeCentavos).toBe(libertadFee())
-      expect(r.body.totalCentavos).toBe(30000 + libertadFee())
+      expect(r.body.deliveryFeeCentavos).toBe(0)
+      expect(r.body.totalCentavos).toBe(30000)
       const [o] = await db.sql`select * from orders where id = ${r.body.orderId!}`
-      expect(o).toMatchObject({ fulfilment: 'delivery', delivery_address: '1 Gate St', delivery_barangay: 'Libertad' })
+      expect(o).toMatchObject({ fulfilment: 'delivery', delivery_address: '1 Gate St', delivery_barangay: 'Libertad', delivery_fee_centavos: 0 })
       expect(o!.delivery_zone_id).not.toBeNull()
       expect(Number(o!.delivery_distance_km)).toBeGreaterThan(0)
+    })
+
+    it('delivery (Kennko books Maxim) -> flat ₱15 booking fee added to order total', async () => {
+      const r = await post(delivery({ courierBookedBy: 'kennko', claimedTotalCentavos: 31500 }))
+      expect(r.status).toBe(201)
+      expect(r.body.deliveryFeeCentavos).toBe(1500)
+      expect(r.body.totalCentavos).toBe(31500)
+      const [o] = await db.sql`select * from orders where id = ${r.body.orderId!}`
+      expect(o).toMatchObject({ fulfilment: 'delivery', delivery_fee_centavos: 1500, total_centavos: 31500 })
+      expect(String(o!.customer_note ?? '')).toContain('Kennko books Maxim')
     })
 
     it('MALFORMED: missing order, missing proof, bad JSON, missing fields', async () => {
@@ -357,11 +366,12 @@ describe('POST /v1/orders', () => {
       expect(r.body.errors).toEqual(['Sorry, Kennko does not deliver to Nowhere yet.'])
     })
 
-    it('ZONE_NOT_LOCATED -> 409', async () => {
-      // The table's own check forbids such a zone today; drop it to reach the branch.
+    it('an active zone without coordinates still succeeds (fee depends on courier booking, not distance)', async () => {
       await db.sql`alter table delivery_zones drop constraint delivery_zones_needs_coordinates`
       await db.sql`insert into delivery_zones (barangay, fee_centavos) values ('Unmapped', 0)`
-      expectError(await post(delivery({ barangay: 'Unmapped' })), 409, 'ZONE_NOT_LOCATED')
+      const r = await post(delivery({ barangay: 'Unmapped' }))
+      expect(r.status).toBe(201)
+      expect(r.body.deliveryFeeCentavos).toBe(0)
     })
 
     it('PIN_MISMATCH -> 409', async () => {

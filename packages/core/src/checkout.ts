@@ -1,3 +1,4 @@
+import type { CourierBookedBy } from './delivery.ts'
 import type { IceLevel, IceServe } from './ice.ts'
 import type { DrinkSize } from './menu.ts'
 import type { Fulfilment as AnyFulfilment } from './order-status.ts'
@@ -21,6 +22,7 @@ export type CheckoutInput = {
   email: string
   phone: string
   fulfilment: CheckoutFulfilment
+  courierBookedBy?: CourierBookedBy
   address: string
   barangay: string
   fulfilAt: string

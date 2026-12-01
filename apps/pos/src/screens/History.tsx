@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, type Order } from '@kennko/core'
+import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type OnlineQueueOrder, type Order, type PrepStatus } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { AddCustomer } from '../components/AddCustomer.tsx'
 import { maskCode, stampButtonLabel } from '../loyaltyText.ts'
@@ -10,11 +10,35 @@ import { Receipt } from '../components/Receipt.tsx'
 const firstName = (name: string) => name.trim().split(/\s+/)[0]
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
 
-/** Every order of a day, newest first. Tap one for its receipt, or to void it. */
+const ONLINE_STATUS_LABELS: Record<PrepStatus, string> = {
+  placed: 'Placed',
+  preparing: 'Preparing',
+  ready: 'Ready',
+  out_for_delivery: 'Out for delivery',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+}
+
+const ONLINE_PILL_CLASS: Record<PrepStatus, string> = {
+  placed: 'pill-queued',
+  preparing: 'pill-preparing',
+  ready: 'pill-serving',
+  out_for_delivery: 'pill-serving',
+  completed: 'pill-done',
+  cancelled: 'pill-voided',
+}
+
+type HistoryEntry =
+  | { kind: 'counter'; at: number; order: Order }
+  | { kind: 'online'; at: number; order: OnlineQueueOrder }
+
+/** Every counter and online order of a day, newest first. Tap one for details, receipt, or void. */
 export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; notify: (message: string) => void }) {
   const [day, setDay] = useState(live.day)
   const [orders, setOrders] = useState<Order[] | null>(null)
+  const [onlineOrders, setOnlineOrders] = useState<OnlineQueueOrder[]>([])
   const [open, setOpen] = useState<Order | null>(null)
+  const [openOnline, setOpenOnline] = useState<OnlineQueueOrder | null>(null)
   const [voiding, setVoiding] = useState(false)
   const [reason, setReason] = useState('')
   const [askPin, setAskPin] = useState(false)
@@ -22,7 +46,15 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
   const [working, setWorking] = useState(false)
 
   const load = useCallback(() => {
-    api.orders(day).then(setOrders).catch((err) => notify(err.message))
+    Promise.all([
+      api.orders(day),
+      api.onlineOrders(day).catch(() => [] as OnlineQueueOrder[]),
+    ])
+      .then(([counter, online]) => {
+        setOrders(counter)
+        setOnlineOrders(online)
+      })
+      .catch((err) => notify(err.message))
   }, [day, notify])
   useEffect(load, [load, live.version])
 
@@ -35,6 +67,12 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
     try { setOpen(await work()); load() } catch (err) { notify(err instanceof Error ? err.message : 'That did not work.') } finally { setWorking(false) }
   }
   const sold = (orders ?? []).filter((o) => o.status !== 'voided')
+  const onlineActiveCount = onlineOrders.filter((o) => o.prepStatus !== 'cancelled').length
+
+  const entries: HistoryEntry[] = [
+    ...(orders ?? []).map((order): HistoryEntry => ({ kind: 'counter', at: order.createdAt, order })),
+    ...onlineOrders.map((order): HistoryEntry => ({ kind: 'online', at: Date.parse(order.createdAt) || 0, order })),
+  ].sort((a, b) => b.at - a.at)
 
   return (
     <div className="page">
@@ -43,25 +81,102 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
         <input type="date" className="input input-date" value={day} max={live.day} aria-label="Day" onChange={(e) => e.target.value && setDay(e.target.value)} />
         <button type="button" className="btn btn-outline" onClick={() => api.exportCsv(day).catch((err) => notify(err.message))}>Export CSV</button>
       </header>
-      <p className="muted">{sold.length} order{sold.length === 1 ? '' : 's'} · {formatPesos(sold.reduce((sum, o) => sum + o.totalCentavos, 0))} in sales</p>
+      <p className="muted">
+        {sold.length} counter order{sold.length === 1 ? '' : 's'} · {formatPesos(sold.reduce((sum, o) => sum + o.totalCentavos, 0))} in counter sales
+        {onlineActiveCount > 0 ? ` · ${onlineActiveCount} online order${onlineActiveCount === 1 ? '' : 's'}` : ''}
+      </p>
 
-      {orders === null ? <p className="empty">Loading…</p> : orders.length === 0 ? <p className="empty">No orders on this day.</p> : (
+      {orders === null ? <p className="empty">Loading…</p> : entries.length === 0 ? <p className="empty">No orders on this day.</p> : (
         <ul className="rows">
-          {orders.map((order) => (
-            <li key={order.id}>
-              <button type="button" className={`row${order.status === 'voided' ? ' row-void' : ''}`} onClick={() => setOpen(order)}>
-                <b className="row-number">#{order.number}</b>
-                <span className="row-main">
-                  <span>{order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
-                  <small>{time(order.createdAt)}{order.customerName ? ` · ${order.customerName}` : ''} · {PAYMENT_LABELS[order.paymentMethod]}{order.status === 'voided' && order.voidedByName ? ` · Voided by ${firstName(order.voidedByName)}` : ''}</small>
-                </span>
-                <span className={`pill pill-${order.status}`}>{STATUS_LABELS[order.status]}</span>
-                <b className="row-total">{formatPesos(order.totalCentavos)}</b>
-              </button>
-            </li>
-          ))}
+          {entries.map((entry) =>
+            entry.kind === 'counter' ? (
+              <li key={`c-${entry.order.id}`}>
+                <button type="button" className={`row${entry.order.status === 'voided' ? ' row-void' : ''}`} onClick={() => setOpen(entry.order)}>
+                  <b className="row-number">#{entry.order.number}</b>
+                  <span className="row-main">
+                    <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
+                    <small>{time(entry.order.createdAt)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · {PAYMENT_LABELS[entry.order.paymentMethod]}{entry.order.status === 'voided' && entry.order.voidedByName ? ` · Voided by ${firstName(entry.order.voidedByName)}` : ''}</small>
+                  </span>
+                  <span className={`pill pill-${entry.order.status}`}>{STATUS_LABELS[entry.order.status]}</span>
+                  <b className="row-total">{formatPesos(entry.order.totalCentavos)}</b>
+                </button>
+              </li>
+            ) : (
+              <li key={`w-${entry.order.id}`}>
+                <button type="button" className={`row${entry.order.prepStatus === 'cancelled' ? ' row-void' : ''}`} onClick={() => setOpenOnline(entry.order)}>
+                  <b className="row-number">W{entry.order.ticketNumber}</b>
+                  <span className="row-main">
+                    <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
+                    <small>{time(entry.at)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · Online ({entry.order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}) · GCash</small>
+                  </span>
+                  <span className={`pill ${ONLINE_PILL_CLASS[entry.order.prepStatus]}`}>{ONLINE_STATUS_LABELS[entry.order.prepStatus]}</span>
+                  <b className="row-total">Online</b>
+                </button>
+              </li>
+            ),
+          )}
         </ul>
       )}
+
+      {openOnline ? (
+        <Modal title={`Online Order W${openOnline.ticketNumber}`} onClose={() => setOpenOnline(null)}>
+          <div className="stack">
+            <p className="muted">
+              {openOnline.customerName} · {openOnline.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} · {ONLINE_STATUS_LABELS[openOnline.prepStatus]}
+            </p>
+            <ul className="rows">
+              {openOnline.lines.map((l, i) => {
+                const ice = iceSummary(l.iceLevel, l.iceServe)
+                return (
+                  <li key={`${l.name}-${i}`} className="row" style={{ cursor: 'default' }}>
+                    <span className="row-main">
+                      <span><b>{l.quantity}× {l.name}</b> ({l.size})</span>
+                      {l.options.length > 0 ? <small>{l.options.join(', ')}</small> : null}
+                      {ice ? <small>{ice}</small> : null}
+                      {l.note ? <small>“{l.note}”</small> : null}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            {openOnline.delivery ? (
+              <p className="muted">
+                <b>Delivery:</b> {openOnline.delivery.address}, {openOnline.delivery.barangay} · {openOnline.delivery.phone}
+              </p>
+            ) : null}
+            {openOnline.customerNote ? (
+              <p className="muted"><b>Note:</b> {openOnline.customerNote}</p>
+            ) : null}
+            <div className="foot-row no-print">
+              {openOnline.card === 'stamp' ? (
+                <button
+                  type="button"
+                  className="btn btn-amber"
+                  disabled={working}
+                  onClick={async () => {
+                    setWorking(true)
+                    try {
+                      const updated = await api.stampOnline(openOnline.id)
+                      setOpenOnline(updated)
+                      load()
+                      notify(`Stamped card for W${openOnline.ticketNumber}.`)
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Could not stamp card.')
+                    } finally {
+                      setWorking(false)
+                    }
+                  }}
+                >
+                  Stamp card
+                </button>
+              ) : openOnline.card === 'stamped' ? (
+                <span className="pill pill-done">Stamped</span>
+              ) : null}
+              <button type="button" className="btn btn-primary grow" onClick={() => setOpenOnline(null)}>Close</button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
 
       {open && !askPin ? (
         <Modal title={`Order #${open.number}`} onClose={closeOrder}>
@@ -119,6 +234,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
             await api.voidOrder(open.id, reason, pin)
             notify(`Order #${open.number} was voided.`)
             closeOrder()
+            load()
           }}
         />
       ) : null}

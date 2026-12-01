@@ -78,7 +78,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ code: 
                   <div className="receipt-row"><span>Discount</span><span>-{formatPesos(receipt.discount)}</span></div>
                 ) : null}
                 {receipt.deliveryFee > 0 ? (
-                  <div className="receipt-row"><span>Delivery fee</span><span>{formatPesos(receipt.deliveryFee)}</span></div>
+                  <div className="receipt-row"><span>Maxim booking fee</span><span>{formatPesos(receipt.deliveryFee)}</span></div>
                 ) : null}
                 <div className="receipt-row receipt-grand"><span>Total</span><span>{formatPesos(receipt.total)}</span></div>
               </div>

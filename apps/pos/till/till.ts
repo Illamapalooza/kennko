@@ -325,6 +325,10 @@ export function createTill(host: TillHost) {
         const day = url.searchParams.get('day')
         return { status: 200, body: store.ordersForDay(isDay(day) ? day : manilaDay(t)) }
       }
+      if (route === '/api/online-orders') {
+        const day = url.searchParams.get('day')
+        return { status: 200, body: store.onlineOrdersForDay(isDay(day) ? day : manilaDay(t)) }
+      }
       if (route === '/api/visitors') return { status: 200, body: store.visitorsAt(t) }
       if (route === '/api/shop') {
         const s = store.shopStatus()

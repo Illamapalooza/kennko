@@ -1,5 +1,5 @@
 import {
-  deliveryFeeCentavos,
+  courierBookingFeeCentavos,
   iceSummary,
   manilaDay,
   parseManilaDateTime,
@@ -10,6 +10,7 @@ import {
   verifyPin,
   type CheckoutInput,
   type CheckoutLine,
+  type CourierBookedBy,
   type MenuSnapshot,
   type PricedOnlineOrder,
 } from '@kennko/core'
@@ -81,14 +82,25 @@ const fail = (status: Failure['status'], code: string, error: string): Failure =
 
 type Delivery = {
   feeCentavos: number
+  bookedBy: CourierBookedBy | null
   zoneId: string | null
   distanceKm: number | null
   pin: { lat: number; lng: number; accuracyM: number | null } | null
 }
 
-/** Delivery fee comes from the zone row, never from the request. */
+/**
+ * Online orders carry no zone/distance delivery fee. For delivery orders, the customer chooses who books the courier:
+ *   - 'customer' (default): ₱0
+ *   - 'kennko': ₱15 Maxim booking fee (1500 centavos)
+ * The zone row still validates the barangay and records the pin/distance for dispatch.
+ */
 async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promise<Delivery | Failure> {
-  if (order.fulfilment !== 'delivery') return { feeCentavos: 0, zoneId: null, distanceKm: null, pin: null }
+  if (order.fulfilment !== 'delivery') {
+    return { feeCentavos: 0, bookedBy: null, zoneId: null, distanceKm: null, pin: null }
+  }
+
+  const bookedBy: CourierBookedBy = order.courierBookedBy === 'kennko' ? 'kennko' : 'customer'
+  const feeCentavos = courierBookingFeeCentavos(bookedBy)
 
   const [zone] = await sql<
     {
@@ -105,28 +117,19 @@ async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promis
     return fail(409, 'OUTSIDE_SERVICE_AREA', `Sorry, Kennko does not deliver to ${order.barangay} yet.`)
   }
 
-  if (zone.fee_override_centavos !== null) {
-    return { feeCentavos: zone.fee_override_centavos, zoneId: zone.id, distanceKm: null, pin: null }
-  }
   if (zone.latitude === null || zone.longitude === null) {
-    return fail(
-      409,
-      'ZONE_NOT_LOCATED',
-      `We cannot work out the delivery fee for ${order.barangay} yet. ` + 'Please choose pickup, or message the cafe.',
-    )
+    return { feeCentavos, bookedBy, zoneId: zone.id, distanceKm: null, pin: null }
   }
 
   const centre = { lat: Number(zone.latitude), lng: Number(zone.longitude) }
-  // The pin is client-supplied and sets the price, so it is only trusted when it agrees with the
-  // barangay. A rejected pin falls back to the barangay centre, except when it plainly claims the
-  // wrong place.
   const check = verifyPin(order.pin ?? null, centre)
   if (!check.ok && check.reason === 'inconsistent') return fail(409, 'PIN_MISMATCH', check.message)
 
   const target = check.ok ? check.pin : centre
   const distanceKm = ridingDistanceKm(target)
   return {
-    feeCentavos: deliveryFeeCentavos(distanceKm),
+    feeCentavos,
+    bookedBy,
     zoneId: zone.id,
     distanceKm,
     pin: check.ok ? { ...check.pin, accuracyM: order.pin?.accuracyM ?? null } : null,
@@ -227,6 +230,13 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
   const fulfilAt = parseManilaDateTime(order.fulfilAt)!.toISOString()
   const makeCode = deps.orderCode ?? generateOrderCode
   const isDelivery = order.fulfilment === 'delivery'
+  const courierTag = isDelivery
+    ? delivery.bookedBy === 'kennko'
+      ? '[Courier: Kennko books Maxim (+₱15)]'
+      : '[Courier: Customer books own rider]'
+    : ''
+  const rawNote = order.note.trim()
+  const finalNote = courierTag ? (rawNote ? `${courierTag} ${rawNote}` : courierTag) : (rawNote || null)
 
   for (let attempt = 1; ; attempt++) {
     const orderCode = makeCode()
@@ -257,7 +267,7 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
             ${businessDay}, 'W', ${ticketNumber}, ${snapshot.version},
             ${order.name.trim()}, ${order.phone.replace(/[\s-]/g, '')}, ${order.email.trim().toLowerCase()},
             -- The signed-in customer's Kennko card, when they have one (Plan 7 Ruling 9); a guest has none.
-            ${userId}, (select id from customers where id = ${userId}), ${order.note.trim() || null},
+            ${userId}, (select id from customers where id = ${userId}), ${finalNote},
             ${isDelivery ? order.address.trim() : null}, ${isDelivery ? order.barangay.trim() : null},
             ${delivery.zoneId},
             ${delivery.pin?.lat ?? null}, ${delivery.pin?.lng ?? null}, ${delivery.pin?.accuracyM ?? null},

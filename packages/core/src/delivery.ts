@@ -1,5 +1,16 @@
 export type LatLng = { lat: number; lng: number }
 
+/** Who books the delivery rider for an online delivery order. */
+export type CourierBookedBy = 'customer' | 'kennko'
+
+/** Flat ₱15 booking fee when Kennko books the Maxim courier on the customer's behalf. */
+export const MAXIM_BOOKING_FEE_CENTAVOS = 1500
+
+/** Online orders carry no zone/distance delivery fee; only a ₱15 fee when Kennko books Maxim. */
+export function courierBookingFeeCentavos(bookedBy: CourierBookedBy = 'customer'): number {
+  return bookedBy === 'kennko' ? MAXIM_BOOKING_FEE_CENTAVOS : 0
+}
+
 /** Kennko, CT. Montalban St., Villa Kananga — the pin on the site. */
 export const CAFE_ORIGIN: LatLng = { lat: 8.9268972, lng: 125.5321737 }
 
