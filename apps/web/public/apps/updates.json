@@ -6,9 +6,9 @@
     "notes": "3-game Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour), wall-mounted Leaderboard, real cat audience, action SFX, and sticker name tags"
   },
   "wall": {
-    "versionCode": 7,
-    "versionName": "0.0.7",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025327/kennko-wall.apk",
-    "notes": "3-game Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour), wall-mounted Leaderboard, real cat audience, action SFX, and sticker name tags"
+    "versionCode": 8,
+    "versionName": "0.0.8",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025646/kennko-wall.apk",
+    "notes": "Keep seated dine-in cats sipping at their tables after Wall relaunch or reinstall"
   }
 }
