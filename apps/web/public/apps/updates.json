@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 110,
-    "versionName": "0.1.10",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-055721/kennko-pos.apk",
-    "notes": "Show online orders (W#) in POS History screen"
+    "versionCode": 111,
+    "versionName": "0.1.11",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-094158/kennko-pos.apk",
+    "notes": "Display order totals on POS queue cards and online History rows"
   },
   "wall": {
     "versionCode": 8,
