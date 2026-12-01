@@ -7,23 +7,32 @@ import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { getBrowserClient } from '@/lib/supabase/client'
 
+type ArcadeGame = 'derby' | 'catch' | 'pour'
+
 type RacerState = {
   id: string
   name: string
   lane: number
   progress: number
+  score?: number
   rank: number
   boosted: boolean
   usedBoost: boolean
+  locked?: boolean
+  roundResult?: string | null
   finishedMs: number | null
   isBot: boolean
 }
 
 type WallDerbyState = {
+  game?: ArcadeGame
   phase: 'idle' | 'lobby' | 'countdown' | 'racing' | 'podium' | 'cooldown'
   raceId: string | null
   remainingMs: number
-  winner: { id: string; name: string; finishTimeMs: number; isBot: boolean } | null
+  round?: number | null
+  totalRounds?: number | null
+  drink?: { name: string; targetMin: number; targetMax: number } | null
+  winner: { id: string; name: string; finishTimeMs?: number; score?: number; isBot: boolean } | null
   racers: RacerState[]
 }
 
@@ -38,6 +47,7 @@ type RewardPayload = {
 
 export type LeaderboardRow = {
   catName: string
+  arcadePoints?: number
   bestTimeMs?: number
   wins?: number
 }
@@ -63,6 +73,12 @@ function ordinal(n: number): string {
   return `${n}th`
 }
 
+function gameLabel(g: ArcadeGame): string {
+  if (g === 'catch') return 'Bean Catch'
+  if (g === 'pour') return 'Perfect Pour'
+  return 'Kennko Cat Derby'
+}
+
 export function DerbyController({
   channel: channelName,
   cat,
@@ -75,6 +91,7 @@ export function DerbyController({
 }: DerbyControllerProps) {
   const [connected, setConnected] = useState(false)
   const [wallState, setWallState] = useState<WallDerbyState>({
+    game: 'derby',
     phase: 'idle',
     raceId: null,
     remainingMs: 0,
@@ -89,11 +106,13 @@ export function DerbyController({
   const [localTaps, setLocalTaps] = useState(0)
   const [boostSent, setBoostSent] = useState(false)
   const [joining, setJoining] = useState(false)
+  const [pouring, setPouring] = useState(false)
 
   const pendingTapsRef = useRef(0)
   const pendingBoostRef = useRef(false)
   const channelRef = useRef<ReturnType<ReturnType<typeof getBrowserClient>['channel']> | null>(null)
 
+  const activeGame: ArcadeGame = wallState.game === 'catch' || wallState.game === 'pour' ? wallState.game : 'derby'
   const me = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
   const inRace = Boolean(me)
 
@@ -101,11 +120,11 @@ export function DerbyController({
     if (inRace) setJoining(false)
   }, [inRace])
 
-  // Reset local per-race counters when a new race starts or returns to idle.
   useEffect(() => {
     if (wallState.phase === 'idle' || wallState.phase === 'lobby') {
       setLocalTaps(0)
       setBoostSent(false)
+      setPouring(false)
       pendingTapsRef.current = 0
       pendingBoostRef.current = false
       if (wallState.phase === 'lobby') {
@@ -156,9 +175,9 @@ export function DerbyController({
     }
   }, [channelName, cat.customerId])
 
-  // Batch taps every 100ms during active racing.
+  // Batch taps every 100ms during Cat Derby racing.
   useEffect(() => {
-    if (wallState.phase !== 'racing' || !inRace) return
+    if (activeGame !== 'derby' || wallState.phase !== 'racing' || !inRace) return
     const timer = setInterval(() => {
       const taps = pendingTapsRef.current
       const boost = pendingBoostRef.current
@@ -168,16 +187,19 @@ export function DerbyController({
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'derby_input',
-        payload: {
-          raceId: wallState.raceId,
-          customerId: cat.customerId,
-          taps,
-          boost,
-        },
+        payload: { raceId: wallState.raceId, customerId: cat.customerId, taps, boost },
       })
     }, 100)
     return () => clearInterval(timer)
-  }, [wallState.phase, wallState.raceId, inRace, cat.customerId])
+  }, [activeGame, wallState.phase, wallState.raceId, inRace, cat.customerId])
+
+  function sendDirectInput(payload: Record<string, unknown>) {
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'derby_input',
+      payload: { raceId: wallState.raceId, customerId: cat.customerId, ...payload },
+    })
+  }
 
   function handleJoin() {
     if (!connected) return
@@ -187,14 +209,9 @@ export function DerbyController({
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'derby_join',
-        payload: {
-          customerId: cat.customerId,
-          name: cat.name,
-          look: cat.look,
-        },
+        payload: { customerId: cat.customerId, name: cat.name, look: cat.look },
       })
     sendJoin()
-    // Retry once after 1.5s if the wall hasn't confirmed yet
     setTimeout(() => {
       setJoining((still) => {
         if (still) sendJoin()
@@ -203,68 +220,90 @@ export function DerbyController({
     }, 1500)
   }
 
-  function handleTap() {
-    if (wallState.phase !== 'racing' || !inRace || me?.finishedMs !== null) return
+  function handleDerbyTap() {
+    if (wallState.phase !== 'racing' || !me || me.finishedMs !== null) return
     pendingTapsRef.current += 1
     setLocalTaps((n) => n + 1)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(10)
   }
 
-  function handleBoost() {
-    if (wallState.phase !== 'racing' || !inRace || boostSent || me?.usedBoost || me?.finishedMs !== null) return
+  function handleDerbyBoost() {
+    if (wallState.phase !== 'racing' || !me || boostSent || me.usedBoost || me.finishedMs !== null) return
     pendingBoostRef.current = true
     setBoostSent(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([20, 30, 35])
   }
 
+  function handleCatchMove(dir: -1 | 0 | 1) {
+    if (wallState.phase !== 'racing' || !inRace) return
+    sendDirectInput({ dir })
+  }
+
+  function handleCatchDash() {
+    if (wallState.phase !== 'racing' || !inRace) return
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(20)
+    sendDirectInput({ dash: true })
+  }
+
+  function handlePour(on: boolean) {
+    if (wallState.phase !== 'racing' || !me || me.locked) return
+    setPouring(on)
+    if (on && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12)
+    sendDirectInput({ pouring: on })
+  }
+
   const secondsLeft = Math.max(0, Math.ceil(wallState.remainingMs / 1000))
   const canJoin = connected && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
-  const canTap = connected && wallState.phase === 'racing' && inRace && me?.finishedMs === null
-  const canBoost = canTap && !boostSent && !me?.usedBoost
+  const isPlaying = connected && wallState.phase === 'racing' && Boolean(me)
 
-  let padTitle = joining ? 'Joining Wall…' : 'Join Cat Derby'
+  let padTitle = joining ? 'Joining Wall…' : `Join ${gameLabel(activeGame)}`
   let padSub = connected
     ? joining
       ? 'Connecting your cat to the Kennko Wall…'
       : 'Tap to line your cat up on the wall!'
     : 'Connecting to Kennko Wall…'
+
   if (wallState.phase === 'lobby' && inRace) {
     padTitle = `Lane ${(me?.lane ?? 0) + 1} Ready!`
     padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
   } else if (wallState.phase === 'lobby' && !inRace) {
-    padTitle = joining ? 'Joining Wall…' : 'Join Race!'
+    padTitle = joining ? 'Joining Wall…' : 'Join Game!'
     padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
   } else if (wallState.phase === 'countdown') {
     padTitle = `${Math.max(1, secondsLeft)}…`
-    padSub = inRace ? 'Get your thumb ready!' : 'Race starting on the wall…'
-  } else if (wallState.phase === 'racing') {
-    padTitle = me ? (me.finishedMs !== null ? 'Finished!' : 'TAP!') : 'Race in Progress'
-    padSub = me
-      ? me.finishedMs !== null
-        ? `Crossed in ${(me.finishedMs / 1000).toFixed(2)}s!`
-        : `${localTaps} taps · Keep going!`
-      : 'Watch the wall — next race soon'
+    padSub = inRace ? 'Get your thumb ready!' : 'Game starting on the wall…'
+  } else if (wallState.phase === 'racing' && !me) {
+    padTitle = 'Game in Progress'
+    padSub = 'Watch the wall — next round soon'
   } else if (wallState.phase === 'podium') {
-    padTitle = wallState.winner ? `${wallState.winner.name} Wins!` : 'Photo Finish!'
+    padTitle = wallState.winner ? `${wallState.winner.name} Wins!` : 'Finished!'
     padSub =
       lastAward !== null
         ? `+${lastAward} pts earned (${todayPoints}/${dailyPointCap} today)`
-        : 'Checking final times…'
+        : 'Great round!'
   } else if (wallState.phase === 'cooldown') {
-    padTitle = `Next Race in ${secondsLeft}s`
+    padTitle = `Next Game in ${secondsLeft}s`
     padSub = 'Sip your coffee while the cats catch their breath'
   }
 
+  const hudBadge = me
+    ? activeGame === 'derby'
+      ? `${ordinal(me.rank)} · ${Math.round(me.progress)}%`
+      : `${ordinal(me.rank)} · ${me.score ?? 0} pts`
+    : connected
+      ? 'Live on Wall'
+      : 'Connecting…'
+
   return (
     <div className="play-wrap">
+      <div className="play-game-badge">{gameLabel(activeGame)}</div>
+
       <div className="play-hud">
         <CatCanvas look={cat.look} label={catLabel(cat.name, cat.look, {})} scale={4} />
         <div className="play-hud-info">
           <div className="play-hud-top">
             <span className="play-cat-name">{cat.name}</span>
-            <span className="play-rank-pill">
-              {me ? `${ordinal(me.rank)} · ${Math.round(me.progress)}%` : connected ? 'Live on Wall' : 'Connecting…'}
-            </span>
+            <span className="play-rank-pill">{hudBadge}</span>
           </div>
           <div className="play-bar-track" aria-hidden="true">
             <div
@@ -277,31 +316,92 @@ export function DerbyController({
 
       {justUnlocked ? (
         <div className="play-banner" role="status">
-          🎉 You unlocked the exclusive Checkered Scarf!{' '}
-          <Link href="/account">Equip it on {cat.name}</Link>
+          🎉 You unlocked the exclusive Checkered Scarf! <Link href="/account">Equip it on {cat.name}</Link>
         </div>
       ) : null}
 
-      <button
-        type="button"
-        className="play-pad"
-        disabled={!canJoin && !canTap}
-        onClick={canJoin ? handleJoin : handleTap}
-      >
-        <span>
-          <span className="play-pad-title">{padTitle}</span>
-          <span className="play-pad-sub">{padSub}</span>
-        </span>
-      </button>
+      {/* Game-specific active controls when playing */}
+      {isPlaying && activeGame === 'catch' ? (
+        <>
+          <div className="play-dpad">
+            <button
+              type="button"
+              className="play-pad"
+              onPointerDown={() => handleCatchMove(-1)}
+              onPointerUp={() => handleCatchMove(0)}
+              onPointerLeave={() => handleCatchMove(0)}
+              onPointerCancel={() => handleCatchMove(0)}
+            >
+              <span className="play-pad-title">◀</span>
+              <span className="play-pad-sub">LEFT</span>
+            </button>
+            <button
+              type="button"
+              className="play-pad"
+              onPointerDown={() => handleCatchMove(1)}
+              onPointerUp={() => handleCatchMove(0)}
+              onPointerLeave={() => handleCatchMove(0)}
+              onPointerCancel={() => handleCatchMove(0)}
+            >
+              <span className="play-pad-title">▶</span>
+              <span className="play-pad-sub">RIGHT</span>
+            </button>
+          </div>
+          <button type="button" className="play-boost" onClick={handleCatchDash}>
+            ⚡ Speed Dash
+          </button>
+        </>
+      ) : isPlaying && activeGame === 'pour' ? (
+        <button
+          type="button"
+          className={`play-pad${pouring ? ' is-pressed' : ''}`}
+          disabled={Boolean(me?.locked)}
+          onPointerDown={() => handlePour(true)}
+          onPointerUp={() => handlePour(false)}
+          onPointerLeave={() => { if (pouring) handlePour(false) }}
+          onPointerCancel={() => { if (pouring) handlePour(false) }}
+        >
+          <span>
+            <span className="play-pad-title">
+              {me?.locked ? (me.roundResult ?? 'LOCKED!') : pouring ? 'POURING…' : 'HOLD TO POUR'}
+            </span>
+            <span className="play-pad-sub">
+              {wallState.drink ? `${wallState.drink.name} · Round ${wallState.round ?? 1}/${wallState.totalRounds ?? 5}` : 'Release in the green target zone!'}
+            </span>
+          </span>
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="play-pad"
+            disabled={!canJoin && !(isPlaying && me?.finishedMs === null)}
+            onClick={canJoin ? handleJoin : handleDerbyTap}
+          >
+            <span>
+              <span className="play-pad-title">
+                {isPlaying && me ? (me.finishedMs !== null ? 'Finished!' : 'TAP!') : padTitle}
+              </span>
+              <span className="play-pad-sub">
+                {isPlaying && me
+                  ? me.finishedMs !== null
+                    ? `Crossed in ${(me.finishedMs / 1000).toFixed(2)}s!`
+                    : `${localTaps} taps · Keep going!`
+                  : padSub}
+              </span>
+            </span>
+          </button>
 
-      <button
-        type="button"
-        className="play-boost"
-        disabled={!canBoost}
-        onClick={handleBoost}
-      >
-        {boostSent || me?.usedBoost ? '⚡ Espresso Boost Used' : '⚡ Espresso Boost (1/1)'}
-      </button>
+          <button
+            type="button"
+            className="play-boost"
+            disabled={!(isPlaying && activeGame === 'derby' && me?.finishedMs === null && !boostSent && !me?.usedBoost)}
+            onClick={handleDerbyBoost}
+          >
+            {boostSent || me?.usedBoost ? '⚡ Espresso Boost Used' : '⚡ Espresso Boost (1/1)'}
+          </button>
+        </>
+      )}
 
       <div className="play-meta">
         <div className="play-stat">
@@ -316,12 +416,12 @@ export function DerbyController({
 
       {initialLeaderboard.todayFastest.length > 0 ? (
         <section className="play-lb">
-          <h2>Today&apos;s Fastest Cats</h2>
+          <h2>🏆 Today&apos;s Arcade Leaders</h2>
           <ol>
             {initialLeaderboard.todayFastest.map((r, i) => (
               <li key={`${r.catName}-${i}`}>
-                <span>#{i + 1} {r.catName}</span>
-                <span>{r.bestTimeMs ? `${(r.bestTimeMs / 1000).toFixed(2)}s` : '—'}</span>
+                <span>{i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'} {r.catName}</span>
+                <span>{typeof r.arcadePoints === 'number' ? `${r.arcadePoints} pts` : r.bestTimeMs ? `${(r.bestTimeMs / 1000).toFixed(2)}s` : '—'}</span>
               </li>
             ))}
           </ol>

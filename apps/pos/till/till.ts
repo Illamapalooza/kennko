@@ -97,7 +97,7 @@ export function createTill(host: TillHost) {
     sync: sync.status(),
   }))
 
-  let derbyCommand: { id: number; action: 'open' | 'start' | 'cancel' } | null = null
+  let derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: 'derby' | 'catch' | 'pour' } | null = null
 
   async function wallSnapshot(): Promise<string> {
     const t = now()
@@ -603,8 +603,9 @@ export function createTill(host: TillHost) {
 
     if (route === '/api/wall/derby') {
       const action = body?.action === 'start' || body?.action === 'cancel' ? body.action : 'open'
+      const game = body?.game === 'catch' || body?.game === 'pour' ? body.game : 'derby'
       const nextId = Math.max(t, (derbyCommand?.id ?? 0) + 1)
-      derbyCommand = { id: nextId, action }
+      derbyCommand = { id: nextId, action, game }
       sendWall()
       return { status: 200, body: { ok: true, derbyCommand } }
     }

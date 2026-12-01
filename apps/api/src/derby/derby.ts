@@ -11,6 +11,17 @@ export const DERBY_MIN_TAPS_FOR_REWARD = 10
 export const DERBY_SCARF_WINS_REQUIRED = 3
 export const DERBY_SCARF_KEY = 'checkered-scarf'
 
+export type ArcadeGame = 'derby' | 'catch' | 'pour'
+
+/** Separate Arcade Leaderboard Points awarded per game finish (distinct from cosmetic points). */
+export function arcadePointsForRank(rank: number, tapCount: number): number {
+  if (tapCount < 5) return 0
+  if (rank === 1) return 100
+  if (rank === 2) return 60
+  if (rank === 3) return 40
+  return 20
+}
+
 type Sql = postgres.Sql | postgres.TransactionSql
 
 export type DerbyJoinView =
@@ -37,6 +48,7 @@ export type DerbyEntryInput = {
 
 export type DerbyRaceInput = {
   raceId: string
+  game?: ArcadeGame
   startedAt: Date
   endedAt: Date
   totalRacers: number
@@ -49,6 +61,7 @@ export type DerbyRaceInput = {
 export type DerbyRewardResult = {
   customerId: string
   rank: number
+  arcadePointsEarned: number
   pointsAwarded: number
   todayPointsEarned: number
   derbyWins: number
@@ -58,13 +71,15 @@ export type DerbyRewardResult = {
 export type DerbyLeaderboardRow = {
   catName: string
   look: CatLook
-  bestTimeMs?: number
+  arcadePoints: number
   wins?: number
+  bestTimeMs?: number
 }
 
 export type DerbyLeaderboard = {
   day: string
   weekStart: string
+  todayLeaders: DerbyLeaderboardRow[]
   todayFastest: DerbyLeaderboardRow[]
   weeklyChamps: DerbyLeaderboardRow[]
 }
@@ -179,13 +194,15 @@ export async function recordDerbyRace(
     const winnerCustomerId =
       input.winnerCustomerId && validIds.has(input.winnerCustomerId) ? input.winnerCustomerId : null
 
+    const game: ArcadeGame = input.game === 'catch' || input.game === 'pour' ? input.game : 'derby'
+
     await tx`
       insert into derby_races (
-        id, shop_day, started_at, ended_at, human_count, total_racers,
+        id, game, shop_day, started_at, ended_at, human_count, total_racers,
         winner_customer_id, winner_name, winner_time_ms
       )
       values (
-        ${input.raceId}, ${day}, ${input.startedAt}, ${input.endedAt},
+        ${input.raceId}, ${game}, ${day}, ${input.startedAt}, ${input.endedAt},
         ${validEntries.length}, ${Math.max(validEntries.length, input.totalRacers)},
         ${winnerCustomerId}, ${input.winnerName.slice(0, 16)}, ${input.winnerTimeMs}
       )`
@@ -200,18 +217,19 @@ export async function recordDerbyRace(
         ? DERBY_PLAY_POINTS + (entry.rank === 1 ? DERBY_WIN_BONUS_POINTS : 0)
         : 0
       const pointsAwarded = Math.max(0, Math.min(rawPoints, DERBY_DAILY_POINT_CAP - earnedBefore))
+      const arcadePointsEarned = arcadePointsForRank(entry.rank, entry.tapCount)
 
       await tx`
         insert into derby_entries (
-          race_id, customer_id, rank, finish_time_ms, tap_count, used_boost, points_awarded
+          race_id, customer_id, rank, finish_time_ms, tap_count, used_boost, points_awarded, arcade_points
         )
         values (
           ${input.raceId}, ${entry.customerId}, ${entry.rank},
-          ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}
+          ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}, ${arcadePointsEarned}
         )`
 
       if (pointsAwarded > 0) {
-        const note = entry.rank === 1 ? 'Cat Derby 1st place' : 'Cat Derby race'
+        const note = entry.rank === 1 ? 'Kennko Arcade 1st place' : 'Kennko Arcade game'
         await tx`
           insert into points_ledger (customer_id, delta, reason, note, created_at)
           values (${entry.customerId}, ${pointsAwarded}, 'derby_reward', ${note}, ${now})`
@@ -231,6 +249,7 @@ export async function recordDerbyRace(
       rewards.push({
         customerId: entry.customerId,
         rank: entry.rank,
+        arcadePointsEarned,
         pointsAwarded,
         todayPointsEarned: earnedBefore + pointsAwarded,
         derbyWins: wins,
@@ -249,11 +268,13 @@ export async function readDerbyLeaderboard(sql: postgres.Sql, now: Date): Promis
   const day = manilaDay(now.getTime())
   const weekStart = manilaWeekStart(day)
 
-  type FastRow = { cat_name: string; equipped: CatLook; best_time_ms: number }
-  const fastRows = await sql<FastRow[]>`
+  type LeaderRow = { cat_name: string; equipped: CatLook; arcade_points: number; wins: number; best_time_ms: number }
+  const todayRows = await sql<LeaderRow[]>`
     select
       c.name as cat_name,
       c.equipped,
+      coalesce(sum(e.arcade_points), 0)::int as arcade_points,
+      count(*) filter (where e.rank = 1)::int as wins,
       min(e.finish_time_ms)::int as best_time_ms
     from derby_entries e
     join derby_races r on r.id = e.race_id
@@ -261,30 +282,41 @@ export async function readDerbyLeaderboard(sql: postgres.Sql, now: Date): Promis
     where r.shop_day = ${day}::date
       and not c.hidden_by_admin
     group by c.customer_id, c.name, c.equipped
-    order by best_time_ms asc, c.name asc
+    order by arcade_points desc, wins desc, best_time_ms asc, c.name asc
     limit 3`
 
-  type ChampRow = { cat_name: string; equipped: CatLook; wins: number; best_time_ms: number }
-  const champRows = await sql<ChampRow[]>`
+  const weeklyRows = await sql<LeaderRow[]>`
     select
       c.name as cat_name,
       c.equipped,
-      count(*)::int as wins,
+      coalesce(sum(e.arcade_points), 0)::int as arcade_points,
+      count(*) filter (where e.rank = 1)::int as wins,
       min(e.finish_time_ms)::int as best_time_ms
     from derby_entries e
     join derby_races r on r.id = e.race_id
     join cats c on c.customer_id = e.customer_id
     where r.shop_day >= ${weekStart}::date
-      and e.rank = 1
       and not c.hidden_by_admin
     group by c.customer_id, c.name, c.equipped
-    order by wins desc, best_time_ms asc, c.name asc
+    order by arcade_points desc, wins desc, best_time_ms asc, c.name asc
     limit 3`
+
+  const mapRow = (r: LeaderRow): DerbyLeaderboardRow => ({
+    catName: r.cat_name,
+    look: r.equipped,
+    arcadePoints: r.arcade_points,
+    wins: r.wins,
+    bestTimeMs: r.best_time_ms,
+  })
+
+  const todayLeaders = todayRows.map(mapRow)
+  const weeklyChamps = weeklyRows.map(mapRow)
 
   return {
     day,
     weekStart,
-    todayFastest: fastRows.map((r) => ({ catName: r.cat_name, look: r.equipped, bestTimeMs: r.best_time_ms })),
-    weeklyChamps: champRows.map((r) => ({ catName: r.cat_name, look: r.equipped, wins: r.wins, bestTimeMs: r.best_time_ms })),
+    todayLeaders,
+    todayFastest: todayLeaders,
+    weeklyChamps,
   }
 }

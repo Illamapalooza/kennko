@@ -1207,7 +1207,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
         const drink = itemsLabel([items[Math.floor(t / 2.5) % items.length]]);
         tag(`b${i}`, "tag bubble", ambient ? drink : `${o.label ?? o.id} · ${drink}`, b.x, BARISTA_TOP - 3 - (i % 2) * 9);
       } else if (b.name) {
-        tag(`bn${i}`, "tag visitor", b.name, b.x, BARISTA_TOP + Math.min(0, catBounds(b.look ?? b.coat).y0) - 2);
+        tag(`bn${i}`, "tag barista", b.name, b.x, BARISTA_TOP + Math.min(0, catBounds(b.look ?? b.coat).y0) - 2);
       }
     });
     for (const [key, el] of tags) if (!el.dataset.live) { el.remove(); tags.delete(key); }
@@ -1230,8 +1230,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
     /** Where every floor cat is right now. Read-only; for checks and debugging, never for drawing. */
     cats() {
       return {
-        customers: [...custs.values()].map((c) => ({ id: c.id, x: Math.round(c.x), y: Math.round(c.y), phase: c.phase, visitorKey: c.visitorKey ?? null })),
-        visitors: [...visitors.values()].map((v) => ({ key: v.key, x: Math.round(v.x), y: Math.round(v.y), phase: v.phase })),
+        customers: [...custs.values()].map((c) => ({ id: c.id, name: c.catName ?? "", x: Math.round(c.x), y: Math.round(c.y), phase: c.phase, visitorKey: c.visitorKey ?? null })),
+        visitors: [...visitors.values()].map((v) => ({ key: v.key, name: v.name, x: Math.round(v.x), y: Math.round(v.y), phase: v.phase })),
       };
     },
     destroy() { cancelAnimationFrame(raf); for (const el of tags.values()) el.remove(); tags.clear(); },

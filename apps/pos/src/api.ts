@@ -118,8 +118,12 @@ export const api = {
   pairDevice: (code: string, managerPin: string) => call<{ name: string }>('POST', '/api/device/pair', { code, managerPin }),
   till: () => call<TillState>('GET', '/api/till'),
   checkinQr: () => call<{ checkin: { url: string; modules: string[] } | null }>('GET', '/api/checkin-qr'),
-  derbyAction: (action: 'open' | 'start' | 'cancel') =>
-    call<{ ok: true; derbyCommand: { id: number; action: 'open' | 'start' | 'cancel' } }>('POST', '/api/wall/derby', { action }),
+  derbyAction: (action: 'open' | 'start' | 'cancel', game: 'derby' | 'catch' | 'pour' = 'derby') =>
+    call<{ ok: true; derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: 'derby' | 'catch' | 'pour' } }>(
+      'POST',
+      '/api/wall/derby',
+      { action, game },
+    ),
   shopStatus: () => call<{ isOpen: boolean; closingTime: string | null; updatedAt: number; openNow: boolean }>('GET', '/api/shop'),
   setShopStatus: (patch: { isOpen?: boolean; closingTime?: string | null }) =>
     call<{ isOpen: boolean; closingTime: string | null; updatedAt: number; openNow: boolean }>('POST', '/api/shop', patch),

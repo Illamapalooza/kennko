@@ -38,8 +38,10 @@ function initDerby() {
   if (!canvas) return;
   derby = createDerbyHost({
     canvas,
+    uiEl: $("derby-ui"),
     boardEl: $("derby-board"),
-    sfx: { play: (k) => sfx.play(k) },
+    getCafeCats: () => scene.cats(),
+    sfx: { play: (k) => sfx.play(k), playArcade: (k) => sfx.playArcade(k) },
     config: boot.derby ?? null,
   });
 }
@@ -160,8 +162,8 @@ function apply(state, visit) {
     } else if (cmd.id > lastDerbyCmdId) {
       lastDerbyCmdId = cmd.id;
       initDerby();
-      if (cmd.action === "open") derby?.openLobbyFromPos();
-      else if (cmd.action === "start") derby?.startRaceFromPos();
+      if (cmd.action === "open") derby?.openLobbyFromPos(cmd.game);
+      else if (cmd.action === "start") derby?.startRaceFromPos(cmd.game);
       else if (cmd.action === "cancel") derby?.cancelFromPos();
     }
   }
@@ -177,6 +179,7 @@ function apply(state, visit) {
   }
   prevScene = { orders: state.orders, visitors };
   scene.sync(state.orders, state.baristas, known === null, visitors, state.baristaCats ?? []);
+  derby?.setAudience(visitors, state.baristaCats ?? []);
   setCheckin(boot.ambient ? null : visit?.checkin ?? null);
   known = new Map(state.orders.map((o) => [o.id, o.status]));
   if (!boot.ambient) renderBoard(state, fresh);
@@ -212,7 +215,10 @@ addEventListener("keydown", (e) => {
   if (!opened || e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if (key === "m") { sfx.muted = !sfx.muted; }
-  else if (key === "d") { initDerby(); derby?.startDemo(); }
+  else if (key === "d" || key === "1") { initDerby(); derby?.startDemo("derby"); }
+  else if (key === "2") { initDerby(); derby?.startDemo("catch"); }
+  else if (key === "3") { initDerby(); derby?.startDemo("pour"); }
+  else if (key === "l") { initDerby(); derby?.openLobbyDemo(); }
   else if (key === "f") {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});

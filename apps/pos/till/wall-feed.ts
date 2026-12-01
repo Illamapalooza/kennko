@@ -112,7 +112,8 @@ export type WallFeedVisitor = { key: string; name: string; look: CatLook; endsAt
  * field by field. A visit's end is the server's time; `endsAt` is turned to the till's clock (minus the skew) so the
  * wall walks a cat out on time, and an ended visit is dropped here even while the till is offline.
  */
-export type WallDerbyCommand = { id: number; action: 'open' | 'start' | 'cancel' }
+export type WallDerbyGame = 'derby' | 'catch' | 'pour'
+export type WallDerbyCommand = { id: number; action: 'open' | 'start' | 'cancel'; game: WallDerbyGame }
 
 export function wallSnapshot(
   store: Store,

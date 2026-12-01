@@ -37,9 +37,36 @@ main { position: fixed; inset: 0; display: grid; place-items: center; min-height
 .frame { position: relative; width: calc(288 * var(--px)); height: calc(152 * var(--px)); box-shadow: 0 0 0 var(--px) var(--ink); }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 .tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.tag { position: absolute; transform: translate(-50%, -100%); background: #fff; color: var(--blue); border: calc(var(--px) * .5) solid var(--ink); padding: 0 calc(var(--px) * 1.2); font-size: calc(var(--px) * 5.5); line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag {
+  position: absolute; transform: translate(-50%, calc(-100% - var(--px) * 1.4));
+  display: inline-flex; align-items: center; gap: calc(var(--px) * .8);
+  background: #fff; color: var(--blue);
+  border: calc(var(--px) * .55) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * .35) calc(var(--px) * 2.1);
+  font-size: calc(var(--px) * 4.4); font-weight: 900; line-height: 1.15; letter-spacing: .02em;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+  box-shadow: 0 calc(var(--px) * .65) 0 var(--ink), inset 0 calc(var(--px) * .35) 0 rgba(255, 255, 255, .65);
+}
+.tag::after {
+  content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+  width: 0; height: 0;
+  border-left: calc(var(--px) * 1.1) solid transparent;
+  border-right: calc(var(--px) * 1.1) solid transparent;
+  border-top: calc(var(--px) * 1.3) solid var(--ink);
+}
 .tag.ready { background: var(--amber); color: var(--ink); }
-.tag.bubble { background: var(--blue); color: #fff; font-size: calc(var(--px) * 4.6); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+.tag.bubble {
+  background: var(--blue); color: #fff; font-size: calc(var(--px) * 4.1);
+  max-width: 46%; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 calc(var(--px) * .65) 0 var(--ink), inset 0 calc(var(--px) * .35) 0 rgba(255, 255, 255, .28);
+}
+.tag.bubble::before { content: "☕"; font-size: .92em; line-height: 1; }
+.tag.barista {
+  background: #eef4ff; color: var(--blue); font-size: calc(var(--px) * 4.0);
+  border-color: var(--blue); max-width: 30%; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 calc(var(--px) * .65) 0 var(--ink);
+}
+.tag.barista::before { content: "★"; color: var(--amber); font-size: .95em; line-height: 1; }
 
 .banner { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); background: var(--amber); color: var(--ink); border: var(--px) solid var(--ink); padding: calc(var(--px) * 3) calc(var(--px) * 7); font-size: calc(var(--px) * 9); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; display: flex; align-items: baseline; gap: .35em; box-shadow: 0 calc(var(--px) * 2) 0 rgba(26, 35, 64, .25); }
 .banner strong { font-size: 2.1em; color: var(--blue); line-height: 1; }
@@ -134,22 +161,156 @@ body.ambient .board, body.ambient .banner { display: none; }
 }
 
 /* Visiting cats' name tags, and the check-in QR card in the bottom-left corner */
-.tag.visitor { background: var(--amber); color: var(--ink); font-size: calc(var(--px) * 4.6); max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+.tag.visitor {
+  background: linear-gradient(180deg, #ffe08a 0%, #ffb830 100%);
+  color: var(--ink); font-size: calc(var(--px) * 4.2);
+  max-width: 32%; overflow: hidden; text-overflow: ellipsis;
+}
+.tag.visitor::before { content: "🐾"; font-size: .88em; line-height: 1; }
 .checkin-card { position: fixed; left: 1.6vw; bottom: 1.4vh; z-index: 4; background: #fff; border: var(--outline) solid var(--ink); border-radius: 2vh; box-shadow: 0 .7vh 0 var(--ink); padding: .8vh .8vh .9vh; display: grid; justify-items: center; gap: .5vh; }
 .checkin-card canvas { display: block; image-rendering: pixelated; }
 .checkin-card p { font-size: 1.6vh; color: var(--ink); text-align: center; max-width: 13em; line-height: 1.2; }
 
-/* Kennko Cat Derby track overlay & rotating leaderboard card */
+/* Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour) — crisp vector HTML HUD over pixel canvas */
 .derby-canvas { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.derby-board {
-  position: fixed; left: 1.6vw; top: 7.6vh; z-index: 4;
-  background: rgba(255, 255, 255, .95); border: var(--outline) solid var(--ink); border-radius: 2vh;
-  box-shadow: 0 .55vh 0 var(--ink); padding: .9vh 1.2vw; min-width: 18vw; max-width: 24vw;
+.derby-ui { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.arcade-head {
+  position: absolute; top: 3%; left: 3%; right: 3%;
+  display: flex; align-items: center; justify-content: space-between; gap: 1vw;
+  background: var(--blue); color: #fff;
+  border: calc(var(--px) * .75) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * 1.1) calc(var(--px) * 3.5);
+  box-shadow: 0 calc(var(--px) * 1) 0 var(--ink);
 }
-.derby-board h3 { margin: 0 0 .55vh; font-size: 1.65vh; text-transform: uppercase; letter-spacing: .06em; color: var(--blue); }
-.derby-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .35vh; }
-.derby-board li { display: flex; align-items: baseline; gap: .6vw; font-size: 1.75vh; font-weight: 700; }
-.derby-board li strong { color: var(--blue); min-width: 2.2em; }
+.arcade-title { font-size: calc(var(--px) * 4.8); font-weight: 900; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.arcade-sub {
+  background: var(--amber); color: var(--ink);
+  border: calc(var(--px) * .55) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * .35) calc(var(--px) * 2.4);
+  font-size: calc(var(--px) * 4.1); font-weight: 900; text-transform: uppercase; letter-spacing: .04em;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.arcade-tag {
+  position: absolute; transform: translate(-50%, -100%);
+  display: inline-flex; align-items: center; gap: calc(var(--px) * 1);
+  background: #fff; color: var(--ink);
+  border: calc(var(--px) * .55) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * .3) calc(var(--px) * 1.8);
+  font-size: calc(var(--px) * 3.6); font-weight: 900; line-height: 1.15;
+  white-space: nowrap; box-shadow: 0 calc(var(--px) * .55) 0 rgba(13, 27, 61, .28);
+}
+.arcade-tag.is-leader { background: var(--amber); color: var(--ink); }
+.arcade-tag.is-lane { transform: translate(0, -50%); }
+.arcade-tag em { font-style: normal; color: var(--blue); font-variant-numeric: tabular-nums; }
+.arcade-tag.is-leader em { color: var(--ink); }
+.arcade-popup {
+  position: absolute; transform: translate(-50%, -50%);
+  font-size: calc(var(--px) * 4.6); font-weight: 900; text-transform: uppercase;
+  padding: calc(var(--px) * .35) calc(var(--px) * 1.8); border-radius: 999px;
+  border: calc(var(--px) * .5) solid var(--ink); white-space: nowrap;
+  box-shadow: 0 calc(var(--px) * .6) 0 var(--ink);
+}
+.arcade-popup.is-good { background: var(--amber); color: var(--ink); }
+.arcade-popup.is-bad { background: #ff5964; color: #fff; }
+.arcade-count {
+  position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%);
+  background: var(--amber); color: var(--ink);
+  border: calc(var(--px) * 1) solid var(--ink); border-radius: calc(var(--px) * 5);
+  padding: calc(var(--px) * 2.5) calc(var(--px) * 7);
+  font-size: calc(var(--px) * 16); font-weight: 900; line-height: 1;
+  box-shadow: 0 calc(var(--px) * 2) 0 var(--ink);
+}
+.arcade-podium {
+  position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%);
+  width: 62%; background: var(--cream); color: var(--ink);
+  border: calc(var(--px) * .9) solid var(--ink); border-radius: calc(var(--px) * 4);
+  box-shadow: 0 calc(var(--px) * 2) 0 var(--ink); overflow: hidden;
+}
+.arcade-podium h4 {
+  margin: 0; background: var(--amber); color: var(--ink); text-align: center;
+  padding: calc(var(--px) * 1.6) calc(var(--px) * 3);
+  font-size: calc(var(--px) * 5.4); font-weight: 900; text-transform: uppercase; letter-spacing: .08em;
+  border-bottom: calc(var(--px) * .7) solid var(--ink);
+}
+.arcade-podium ol { list-style: none; margin: 0; padding: calc(var(--px) * 2.2) calc(var(--px) * 3.5); display: grid; gap: calc(var(--px) * 1.6); }
+.arcade-podium li {
+  display: flex; align-items: center; gap: calc(var(--px) * 2);
+  background: #fff; border: calc(var(--px) * .55) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * 1) calc(var(--px) * 2.6);
+  font-size: calc(var(--px) * 4.5); font-weight: 900;
+}
+.arcade-podium li.is-first { background: #eef4ff; border-color: var(--blue); }
+.arcade-podium li strong { color: var(--blue); min-width: 2.2em; }
+.arcade-podium li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arcade-podium li em { font-style: normal; background: var(--amber); color: var(--ink); border-radius: 999px; padding: calc(var(--px) * .25) calc(var(--px) * 1.8); font-size: calc(var(--px) * 3.8); font-variant-numeric: tabular-nums; }
+
+/* Non-intrusive Lobby popover (keeps the live cat cafe visible while waiting for players!) */
+.arcade-lobby-card {
+  position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+  background: rgba(255, 255, 255, .96); color: var(--ink);
+  border: calc(var(--px) * .75) solid var(--ink); border-radius: calc(var(--px) * 4);
+  box-shadow: 0 calc(var(--px) * 1.2) 0 var(--ink);
+  padding: calc(var(--px) * 1.6) calc(var(--px) * 3);
+  display: grid; gap: calc(var(--px) * 1.1); justify-items: center; max-width: 72%;
+}
+.arcade-lobby-top {
+  display: flex; align-items: center; gap: calc(var(--px) * 2);
+}
+.arcade-lobby-title {
+  font-size: calc(var(--px) * 4.4); font-weight: 900; text-transform: uppercase; letter-spacing: .05em; color: var(--blue);
+}
+.arcade-lobby-count {
+  background: var(--amber); color: var(--ink); border: calc(var(--px) * .5) solid var(--ink);
+  border-radius: 999px; padding: calc(var(--px) * .15) calc(var(--px) * 1.8);
+  font-size: calc(var(--px) * 3.6); font-weight: 900; font-variant-numeric: tabular-nums;
+}
+.arcade-lobby-slots {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--px) * 1.1);
+}
+.arcade-slot {
+  display: inline-flex; align-items: center; gap: calc(var(--px) * .7);
+  background: #f1f5ff; color: #64748b;
+  border: calc(var(--px) * .45) dashed rgba(13, 27, 61, .35); border-radius: 999px;
+  padding: calc(var(--px) * .25) calc(var(--px) * 1.8);
+  font-size: calc(var(--px) * 3.4); font-weight: 800;
+}
+.arcade-slot.is-joined {
+  background: #e6f9ed; color: #166534;
+  border: calc(var(--px) * .5) solid #166534;
+}
+.arcade-lobby-hint {
+  font-size: calc(var(--px) * 3.1); font-weight: 700; color: #475569;
+}
+.arcade-cat-pop {
+  position: absolute; transform: translate(-50%, calc(-100% - var(--px) * 6.5));
+  background: var(--blue); color: #fff;
+  border: calc(var(--px) * .55) solid var(--ink); border-radius: 999px;
+  padding: calc(var(--px) * .4) calc(var(--px) * 2.2);
+  font-size: calc(var(--px) * 3.7); font-weight: 900; white-space: nowrap;
+  box-shadow: 0 calc(var(--px) * .65) 0 var(--ink);
+}
+.arcade-cat-pop.is-check {
+  background: #22c55e; color: #fff;
+}
+/* Wall-mounted Arcade Leaderboard hanging right beside MENU, cleanly underneath the pendant lights */
+.derby-board {
+  position: absolute; left: 23.2%; top: 8.6%; width: 15.6%; z-index: 1;
+  background: #fff9f2; color: var(--ink);
+  border: calc(var(--px) * .5) solid var(--ink); border-radius: calc(var(--px) * 1.2);
+  box-shadow: 0 calc(var(--px) * .55) 0 rgba(13, 27, 61, .55);
+  padding: calc(var(--px) * .6) calc(var(--px) * 1);
+  pointer-events: none;
+}
+.derby-board h3 {
+  margin: 0 0 calc(var(--px) * .45);
+  font-size: calc(var(--px) * 2.25); font-weight: 900; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--blue); text-align: center;
+  border-bottom: calc(var(--px) * .25) solid rgba(13, 27, 61, .16);
+  padding-bottom: calc(var(--px) * .3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.derby-board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--px) * .35); }
+.derby-board li { display: flex; align-items: center; gap: calc(var(--px) * .5); font-size: calc(var(--px) * 2.2); font-weight: 900; line-height: 1.08; }
+.derby-board li strong { flex: none; font-size: 1em; }
 .derby-board li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.derby-board li em { font-style: normal; background: var(--amber); color: var(--ink); border-radius: 99px; padding: .05vh .55vw; font-size: 1.45vh; font-variant-numeric: tabular-nums; }
+.derby-board li em { font-style: normal; background: var(--amber); color: var(--ink); border-radius: 99px; padding: 0 calc(var(--px) * .8); font-size: calc(var(--px) * 2.1); font-variant-numeric: tabular-nums; white-space: nowrap; }
 body.ambient .derby-board { display: none; }

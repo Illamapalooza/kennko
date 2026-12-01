@@ -26,16 +26,16 @@
     <div id="frame" class="frame">
       <img class="perch perch-peek perch-frame" src="/brand/cats/peek-tabby.svg" alt="">
       <canvas id="scene" width="288" height="152" role="img" aria-label="A cafe run by cats"></canvas>
-      <canvas id="derby-canvas" class="derby-canvas" width="288" height="152" aria-label="Kennko Cat Derby" hidden></canvas>
+      <aside id="derby-board" class="derby-board" aria-live="polite" hidden>
+        <h3>Arcade</h3>
+        <ol></ol>
+      </aside>
+      <canvas id="derby-canvas" class="derby-canvas" width="288" height="152" aria-label="Kennko Wall Arcade" hidden></canvas>
+      <div id="derby-ui" class="derby-ui" aria-live="polite" hidden></div>
       <div id="tags" class="tags" aria-hidden="true"></div>
       <div id="banner" class="banner" hidden><span>Order</span> <strong id="banner-number"></strong> <em id="banner-name"></em> <span>is ready!</span></div>
     </div>
   </section>
-
-  <aside id="derby-board" class="derby-board" aria-live="polite" hidden>
-    <h3>Cat Derby</h3>
-    <ol></ol>
-  </aside>
 
   <aside id="board" class="board" aria-live="polite">
     <img class="perch perch-sit perch-board" src="/brand/cats/sit-cream.svg" alt="">

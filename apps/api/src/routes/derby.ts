@@ -15,6 +15,7 @@ const entrySchema = z.object({
 
 const raceSchema = z.object({
   raceId: z.string().uuid(),
+  game: z.enum(['derby', 'catch', 'pour']).optional(),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   totalRacers: z.number().int().min(1).max(6),
@@ -59,6 +60,7 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
       deps.sql,
       {
         raceId: data.raceId,
+        game: data.game,
         startedAt,
         endedAt,
         totalRacers: data.totalRacers,

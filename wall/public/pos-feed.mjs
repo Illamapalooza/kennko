@@ -58,7 +58,13 @@ export function fromPosFeed(feed, baristas) {
     Number.isFinite(feed.derbyCommand.id) &&
     feed.derbyCommand.id > 0 &&
     ["open", "start", "cancel"].includes(feed.derbyCommand.action)
-      ? { derbyCommand: { id: Math.floor(feed.derbyCommand.id), action: feed.derbyCommand.action } }
+      ? {
+          derbyCommand: {
+            id: Math.floor(feed.derbyCommand.id),
+            action: feed.derbyCommand.action,
+            game: ["derby", "catch", "pour"].includes(feed.derbyCommand.game) ? feed.derbyCommand.game : "derby",
+          },
+        }
       : {}),
   };
 }
