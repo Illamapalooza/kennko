@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 109,
-    "versionName": "0.1.9",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025327/kennko-pos.apk",
-    "notes": "3-game Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour), wall-mounted Leaderboard, real cat audience, action SFX, and sticker name tags"
+    "versionCode": 110,
+    "versionName": "0.1.10",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-055721/kennko-pos.apk",
+    "notes": "Show online orders (W#) in POS History screen"
   },
   "wall": {
     "versionCode": 8,
