@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 108,
-    "versionName": "0.1.8",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261130-142738/kennko-pos.apk",
-    "notes": "Add Cat Derby trigger button to POS rail"
+    "versionCode": 109,
+    "versionName": "0.1.9",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025327/kennko-pos.apk",
+    "notes": "3-game Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour), wall-mounted Leaderboard, real cat audience, action SFX, and sticker name tags"
   },
   "wall": {
-    "versionCode": 6,
-    "versionName": "0.0.6",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261130-132554/kennko-wall.apk",
-    "notes": "Cat & meme sound effects on POS and Wall"
+    "versionCode": 7,
+    "versionName": "0.0.7",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025327/kennko-wall.apk",
+    "notes": "3-game Kennko Wall Arcade (Cat Derby, Bean Catch, Perfect Pour), wall-mounted Leaderboard, real cat audience, action SFX, and sticker name tags"
   }
 }
