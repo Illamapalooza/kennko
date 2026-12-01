@@ -237,14 +237,16 @@ export function createScene(canvas, tagLayer, opts = {}) {
     // One cat per customer: an order whose customer's cat is visiting uses that cat, it does not bring a second one.
     // Only an order that still has (or is about to get) a cat can hold one: a finished order whose cat already went
     // back to visiting must not keep the customer's next order from using it.
-    const wantsCat = (o) => isActive(o) || custs.has(o.id);
+    const isSeatedDineIn = (o) => o.status === "done" && o.fulfilment === "dine_in";
+    const wantsCat = (o) => isActive(o) || isSeatedDineIn(o) || custs.has(o.id);
     const claims = ambient ? new Map() : claimVisitors(orders.filter(wantsCat), visitorView(lastVisitors, clock()));
     const preparing = orders.filter((o) => o.status === "preparing").sort((a, b) => a.updatedAt - b.updatedAt || a.id - b.id).map((o) => o.id);
     assignment = assignBaristas(assignment, preparing, count);
 
-    // seats first, oldest order first; whoever is left stands and waits
+    // seats first, oldest order first (including dine-in orders still seated & sipping after a wall reload)
     const active = orders.filter(isActive).sort((a, b) => a.id - b.id);
-    for (const o of active) {
+    const needSeat = orders.filter((o) => isActive(o) || isSeatedDineIn(o)).sort((a, b) => a.id - b.id);
+    for (const o of needSeat) {
       if (seatOf.has(o.id)) {
         if (o.table >= 1 && o.table <= TABLES.length && Math.floor(seatOf.get(o.id) / 2) + 1 !== o.table) {
           const used = new Set(seatOf.values());
@@ -264,12 +266,32 @@ export function createScene(canvas, tagLayer, opts = {}) {
       seen.add(o.id);
       let c = custs.get(o.id);
       const claim = claims.get(o.id) ?? null;
-      if (!c && isActive(o)) {
+      if (!c && (isActive(o) || (isSeatedDineIn(o) && seatOf.has(o.id)))) {
         // The visiting cat itself becomes the order's cat and walks from where it stands; anyone else comes in by the door.
         const walking = claim ? visitors.get(claim) : null;
         const catName = walking?.name || (claim ? visitingNow(claim)?.name : null) || o.name || "";
-        c = { id: o.id, coat: o.look ?? walking?.look ?? coatFor(o.id), x: walking?.x ?? DOOR.x, y: walking?.y ?? DOOR.y, tx: DOOR.x, ty: DOOR.y, phase: "in", cup: false, flip: walking?.flip ?? false, leaveAt: 0, snap: initial && !walking, visitorKey: claim, catName };
+        const alreadySipping = isSeatedDineIn(o);
+        c = {
+          id: o.id,
+          coat: o.look ?? walking?.look ?? coatFor(o.id),
+          x: walking?.x ?? DOOR.x,
+          y: walking?.y ?? DOOR.y,
+          tx: DOOR.x,
+          ty: DOOR.y,
+          phase: alreadySipping ? "finish" : "in",
+          cup: alreadySipping,
+          dineIn: alreadySipping,
+          flip: walking?.flip ?? false,
+          leaveAt: alreadySipping ? Infinity : 0,
+          snap: (initial && !walking) || alreadySipping,
+          visitorKey: claim,
+          catName,
+        };
         if (walking) visitors.delete(claim);
+        if (alreadySipping) {
+          const seat = seatOf.get(o.id);
+          if (seat !== undefined) go(c, SEATS[seat]);
+        }
         custs.set(o.id, c);
       } else if (c) {
         if (c.phase !== "leave" && claim !== c.visitorKey) {
