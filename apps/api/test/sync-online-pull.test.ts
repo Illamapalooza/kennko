@@ -150,6 +150,7 @@ describe('online orders in the pull', () => {
         'lines',
         'prepStatus',
         'ticketNumber',
+        'totalCentavos',
         'updatedAt',
       ])
       for (const l of o.lines) {
@@ -176,7 +177,7 @@ describe('online orders in the pull', () => {
     ]) {
       expect(raw, secret).not.toContain(secret)
     }
-    const bad = keysDeep(state.onlineOrders).filter((k) => /centavos|price|total|email|reference|proof|code$|user/i.test(k))
+    const bad = keysDeep(state.onlineOrders).filter((k) => k !== 'totalCentavos' && /centavos|price|total|email|reference|proof|code$|user/i.test(k))
     expect(bad).toEqual([])
   })
 
@@ -190,6 +191,7 @@ describe('online orders in the pull', () => {
       'fulfil_at',
       'customer_note',
       'prep_status',
+      'total_centavos',
       'created_at',
       'updated_at',
       'customer_phone',

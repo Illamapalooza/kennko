@@ -202,7 +202,10 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
                     })}
                   </ul>
                   <footer>
-                    <span className="muted">{waited(order.createdAt, now)}</span>
+                    <span className="ticket-meta">
+                      <b className="ticket-total">{formatPesos(order.totalCentavos)}</b>
+                      <span className="muted">· {waited(order.createdAt, now)}</span>
+                    </span>
                     {stampButtonLabel(order) === 'Stamp card' ? (
                       <button type="button" className="btn btn-amber" disabled={busy === key} onClick={() => act(key, () => api.stampOrder(order.id))}>Stamp card</button>
                     ) : stampButtonLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
@@ -434,7 +437,10 @@ function OnlineOrderModal({ order, now, onClose }: { order: OnlineQueueOrder; no
   return (
     <Modal title={`Order W${order.ticketNumber}`} onClose={onClose}>
       <div className="stack">
-        <p className="muted">{order.customerName} · {onlineWhen(order, now)} · {onlineStage(order.prepStatus, order.fulfilment) || order.prepStatus}</p>
+        <p className="muted">
+          {order.customerName} · {onlineWhen(order, now)} · {onlineStage(order.prepStatus, order.fulfilment) || order.prepStatus}
+          {typeof order.totalCentavos === 'number' ? <> · <b>{formatPesos(order.totalCentavos)}</b></> : null}
+        </p>
         <ul className="detail-lines">
           {order.lines.map((line, i) => {
             const extras = onlineLineExtras(line)
@@ -499,7 +505,10 @@ function OnlineTicket({
       {order.customerNote ? <p className="online-note"><i>{order.customerNote}</i></p> : null}
       {where ? <p className="online-where">{where}</p> : null}
       <footer>
-        <span className="muted">{waited(Date.parse(order.createdAt) || now, now)}</span>
+        <span className="ticket-meta">
+          {typeof order.totalCentavos === 'number' ? <b className="ticket-total">{formatPesos(order.totalCentavos)}</b> : null}
+          <span className="muted">{typeof order.totalCentavos === 'number' ? '· ' : ''}{waited(Date.parse(order.createdAt) || now, now)}</span>
+        </span>
         {cardLabel === 'Stamp at pickup' ? (
           <button type="button" className="btn btn-amber" disabled={busy} onClick={onStamp}>{cardLabel}</button>
         ) : cardLabel ? <span className={`pill${cardLabel === 'Stamped' ? ' pill-done' : ''}`}>{cardLabel}</span> : null}

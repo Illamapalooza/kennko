@@ -110,7 +110,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
                     <small>{time(entry.at)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · Online ({entry.order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}) · GCash</small>
                   </span>
                   <span className={`pill ${ONLINE_PILL_CLASS[entry.order.prepStatus]}`}>{ONLINE_STATUS_LABELS[entry.order.prepStatus]}</span>
-                  <b className="row-total">Online</b>
+                  <b className="row-total">{typeof entry.order.totalCentavos === 'number' ? formatPesos(entry.order.totalCentavos) : 'Online'}</b>
                 </button>
               </li>
             ),
@@ -123,6 +123,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
           <div className="stack">
             <p className="muted">
               {openOnline.customerName} · {openOnline.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} · {ONLINE_STATUS_LABELS[openOnline.prepStatus]}
+              {typeof openOnline.totalCentavos === 'number' ? <> · <b>{formatPesos(openOnline.totalCentavos)}</b></> : null}
             </p>
             <ul className="rows">
               {openOnline.lines.map((l, i) => {

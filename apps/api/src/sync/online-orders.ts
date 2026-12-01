@@ -17,7 +17,7 @@ import type postgres from 'postgres'
 /**
  * The only columns the pull may read from `orders`, `order_lines` and `order_line_options`. Each query selects
  * exactly its list (as identifiers), so a column added to the table later never reaches a till by accident.
- * No email, GCash reference, proof path, order code, staff note, map pin, user id or money. The phone and
+ * No email, GCash reference, proof path, order code, staff note, map pin, or user id. The phone and
  * address are read for every order but only unfinished delivery orders carry them out of this file. `customer_id`
  * is read only to work out `card` and never leaves this file.
  */
@@ -30,6 +30,7 @@ export const ONLINE_ORDER_COLUMNS = [
   'fulfil_at',
   'customer_note',
   'prep_status',
+  'total_centavos',
   'created_at',
   'updated_at',
   'customer_phone',
@@ -59,6 +60,7 @@ type OrderRow = {
   fulfil_at: Date
   customer_note: string | null
   prep_status: PrepStatus
+  total_centavos: number
   created_at: Date
   updated_at: Date
   customer_phone: string | null
@@ -186,6 +188,7 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
       fulfilAt: new Date(o.fulfil_at).toISOString(),
       customerNote: o.customer_note ? o.customer_note : null,
       prepStatus: o.prep_status,
+      totalCentavos: o.total_centavos,
       createdAt: new Date(o.created_at).toISOString(),
       updatedAt: new Date(o.updated_at).toISOString(),
       lines: linesByOrder.get(o.id) ?? [],

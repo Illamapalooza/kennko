@@ -223,7 +223,10 @@ i { font-style: normal; }
 .ticket li { font-weight: 700; }
 .ticket li small { margin-left: 26px; color: #8a5a00; font-weight: 800; }
 .ticket footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.ticket footer .muted { flex: 1 0 auto; margin-right: auto; font-size: 0.85rem; }
+.ticket footer > .muted { flex: 1 0 auto; margin-right: auto; font-size: 0.85rem; }
+.ticket-meta { flex: 1 0 auto; margin-right: auto; display: inline-flex; align-items: baseline; gap: 6px; }
+.ticket-meta .muted { font-size: 0.85rem; }
+.ticket-total { font-size: 0.98rem; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
 .ticket .btn { min-height: 44px; padding: 0 14px; }
 
 /* ---------- pages ---------- */

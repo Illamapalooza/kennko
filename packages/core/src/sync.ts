@@ -94,7 +94,7 @@ export type OnlineQueueLine = {
   iceServe: IceServe | null
   note: string
 }
-/** A paid online order as the till sees it. No money, email, payment or order-code fields, by design. */
+/** A paid online order as the till sees it. No email, payment or order-code fields, by design. */
 export type OnlineQueueOrder = {
   id: string
   businessDay: string
@@ -108,6 +108,8 @@ export type OnlineQueueOrder = {
   updatedAt: string
   lines: OnlineQueueLine[]
   delivery: { address: string; barangay: string; phone: string } | null
+  /** Order total in integer centavos, shown on queue cards and POS History. Absent = older API. */
+  totalCentavos?: number
   /** Stamp at pickup: `stamp` = to stamp, `stamped` = done, `paper` = a paper card, null = no card. Absent = older API. */
   card?: 'stamp' | 'stamped' | 'paper' | null
   /** Customer's dressed cat look for the wall, or null/absent when none or hidden. */
@@ -299,6 +301,7 @@ export function isOnlineQueueOrder(x: unknown): x is OnlineQueueOrder {
   if (!Number.isInteger(x.ticketNumber) || (x.ticketNumber as number) < 1) return false
   if (x.fulfilment !== 'pickup' && x.fulfilment !== 'delivery') return false
   if (x.customerNote !== null && !isStr(x.customerNote)) return false
+  if (x.totalCentavos !== undefined && (!Number.isInteger(x.totalCentavos) || (x.totalCentavos as number) < 0)) return false
   if (x.card !== undefined && x.card !== null && x.card !== 'stamp' && x.card !== 'stamped' && x.card !== 'paper') return false
   if (!isStr(x.prepStatus) || !PREP_STATUSES.includes(x.prepStatus)) return false
   if (!Array.isArray(x.lines) || !x.lines.every(isOnlineQueueLine)) return false
