@@ -73,10 +73,16 @@ function ordinal(n: number): string {
   return `${n}th`
 }
 
+const GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
+  { id: 'derby', title: 'Cat Derby', icon: '🏁', desc: 'Tap fast to sprint to the finish' },
+  { id: 'catch', title: 'Bean Catch', icon: '☕', desc: 'Move left & right to catch falling beans' },
+  { id: 'pour', title: 'Perfect Pour', icon: '🥛', desc: 'Hold to pour right into the target zone' },
+]
+
 function gameLabel(g: ArcadeGame): string {
   if (g === 'catch') return 'Bean Catch'
   if (g === 'pour') return 'Perfect Pour'
-  return 'Kennko Cat Derby'
+  return 'Cat Derby'
 }
 
 export function DerbyController({
@@ -107,6 +113,7 @@ export function DerbyController({
   const [boostSent, setBoostSent] = useState(false)
   const [joining, setJoining] = useState(false)
   const [pouring, setPouring] = useState(false)
+  const [selectedGame, setSelectedGame] = useState<ArcadeGame>('derby')
 
   const pendingTapsRef = useRef(0)
   const pendingBoostRef = useRef(false)
@@ -228,11 +235,12 @@ export function DerbyController({
     if (!connected) return
     setJoining(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15)
+    const chosenGame: ArcadeGame = wallState.phase === 'idle' ? selectedGame : activeGame
     const sendJoin = () =>
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'derby_join',
-        payload: { customerId: cat.customerId, name: cat.name, look: cat.look },
+        payload: { customerId: cat.customerId, name: cat.name, look: cat.look, game: chosenGame },
       })
     sendJoin()
     setTimeout(() => {
@@ -279,19 +287,20 @@ export function DerbyController({
   const canJoin = connected && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
   const isPlaying = connected && wallState.phase === 'racing' && Boolean(me)
 
-  let padTitle = joining ? 'Joining Wall…' : `Join ${gameLabel(activeGame)}`
+  const shownGame: ArcadeGame = wallState.phase === 'idle' ? selectedGame : activeGame
+  let padTitle = joining ? 'Opening Lobby…' : 'Open Lobby'
   let padSub = connected
     ? joining
-      ? 'Connecting your cat to the Kennko Wall…'
-      : 'Tap to line your cat up on the wall!'
+      ? `Starting ${gameLabel(shownGame)} on the Kennko Wall…`
+      : `Start ${gameLabel(shownGame)} and line your cat up on the wall!`
     : 'Connecting to Kennko Wall…'
 
   if (wallState.phase === 'lobby' && inRace) {
     padTitle = `Lane ${(me?.lane ?? 0) + 1} Ready!`
-    padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
+    padSub = `${wallState.racers.length}/6 cats in ${gameLabel(activeGame)} · Waiting for players or barista Start`
   } else if (wallState.phase === 'lobby' && !inRace) {
-    padTitle = joining ? 'Joining Wall…' : 'Join Game!'
-    padSub = `${wallState.racers.length}/6 cats lined up · Waiting for full lobby or barista Start`
+    padTitle = joining ? 'Joining Lobby…' : `Join ${gameLabel(activeGame)} Lobby`
+    padSub = `${wallState.racers.length}/6 cats lined up · Tap to join!`
   } else if (wallState.phase === 'countdown') {
     padTitle = `${Math.max(1, secondsLeft)}…`
     padSub = inRace ? 'Get your thumb ready!' : 'Game starting on the wall…'
@@ -319,7 +328,9 @@ export function DerbyController({
 
   return (
     <div className="play-wrap">
-      <div className="play-game-badge">{gameLabel(activeGame)}</div>
+      <div className="play-game-badge">
+        {wallState.phase === 'idle' ? 'Kennko Wall Arcade' : gameLabel(activeGame)}
+      </div>
 
       <div className="play-hud">
         <CatCanvas look={cat.look} label={catLabel(cat.name, cat.look, {})} scale={4} />
@@ -336,6 +347,40 @@ export function DerbyController({
           </div>
         </div>
       </div>
+
+      {wallState.phase === 'idle' ? (
+        <div style={{ display: 'grid', gap: 8 }} role="group" aria-label="Choose a game">
+          <p style={{ margin: 0, fontWeight: 700, fontSize: '0.9rem', opacity: 0.8 }}>1. Choose a game</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            {GAMES.map((g) => {
+              const active = selectedGame === g.id
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedGame(g.id)}
+                  style={{
+                    border: active ? '2px solid #0055FF' : '2px solid #dbe4ff',
+                    background: active ? '#eef4ff' : '#ffffff',
+                    color: '#0f172a',
+                    borderRadius: 14,
+                    padding: '10px 8px',
+                    textAlign: 'center',
+                    cursor: 'pointer',
+                    display: 'grid',
+                    gap: 4,
+                  }}
+                >
+                  <span style={{ fontSize: '1.35rem', lineHeight: 1 }}>{g.icon}</span>
+                  <strong style={{ fontSize: '0.85rem' }}>{g.title}</strong>
+                  <span style={{ fontSize: '0.7rem', opacity: 0.72, lineHeight: 1.2 }}>{g.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {justUnlocked ? (
         <div className="play-banner" role="status">
@@ -415,21 +460,23 @@ export function DerbyController({
             </span>
           </button>
 
-          <button
-            type="button"
-            className="play-boost"
-            disabled={!(isPlaying && activeGame === 'derby' && me?.finishedMs === null && !boostSent && !me?.usedBoost)}
-            onClick={handleDerbyBoost}
-          >
-            {boostSent || me?.usedBoost ? '⚡ Espresso Boost Used' : '⚡ Espresso Boost (1/1)'}
-          </button>
+          {isPlaying && activeGame === 'derby' ? (
+            <button
+              type="button"
+              className="play-boost"
+              disabled={!(me?.finishedMs === null && !boostSent && !me?.usedBoost)}
+              onClick={handleDerbyBoost}
+            >
+              {boostSent || me?.usedBoost ? '⚡ Espresso Boost Used' : '⚡ Espresso Boost (1/1)'}
+            </button>
+          ) : null}
         </>
       )}
 
       <div className="play-meta">
         <div className="play-stat">
           <strong>{todayPoints} / {dailyPointCap}</strong>
-          <span>Derby points today</span>
+          <span>Arcade games today</span>
         </div>
         <div className="play-stat">
           <strong>{unlockedScarf ? 'Unlocked!' : `${wins} / ${scarfWinsRequired}`}</strong>

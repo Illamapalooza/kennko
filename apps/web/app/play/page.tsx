@@ -12,7 +12,7 @@ import './play.css'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
-  title: 'Kennko Cat Derby',
+  title: 'Kennko Wall Arcade',
   robots: { index: false, follow: false },
 }
 
@@ -42,8 +42,8 @@ export default async function PlayPage() {
     return (
       <Shell signedIn={false}>
         <div className="panel account-card">
-          <h1>Kennko Cat Derby</h1>
-          <p className="checkout-sub">Sign in and scan the Kennko Wall QR in the shop to race your cat live on the projector.</p>
+          <h1>Kennko Wall Arcade</h1>
+          <p className="checkout-sub">Sign in and scan the Kennko Wall QR in the shop to play a game live on the projector.</p>
           <Link className="btn btn-primary" href="/auth/sign-in?next=/play">Sign in</Link>
         </div>
       </Shell>
@@ -68,7 +68,7 @@ export default async function PlayPage() {
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
           <h1>Get your Kennko cat first</h1>
-          <p className="checkout-sub">Your pixel cat comes with your Kennko card. Get one, scan the wall QR, and jump into the Derby!</p>
+          <p className="checkout-sub">Your pixel cat comes with your Kennko card. Get one, scan the wall QR, and play a game on the wall!</p>
           <Link className="btn btn-primary" href="/account">Get my Kennko card</Link>
         </div>
       </Shell>
@@ -79,7 +79,7 @@ export default async function PlayPage() {
     return (
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
-          <h1>Kennko Cat Derby</h1>
+          <h1>Kennko Wall Arcade</h1>
           <p className="order-error" role="alert">We could not reach Kennko right now. Try again in a moment.</p>
         </div>
       </Shell>
@@ -90,7 +90,7 @@ export default async function PlayPage() {
     return (
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
-          <h1>Kennko Cat Derby</h1>
+          <h1>Kennko Wall Arcade</h1>
           {joinData.reason === 'HIDDEN' ? (
             <p className="account-note" role="status">Kennko has paused your cat on the wall for now.</p>
           ) : (
