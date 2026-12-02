@@ -17,12 +17,15 @@ export type CheckoutLine = {
   note?: string
 }
 
+export type CheckoutPaymentMethod = 'gcash' | 'cash'
+
 export type CheckoutInput = {
   name: string
   email: string
   phone: string
   fulfilment: CheckoutFulfilment
   courierBookedBy?: CourierBookedBy
+  paymentMethod?: CheckoutPaymentMethod
   address: string
   barangay: string
   fulfilAt: string
@@ -87,9 +90,16 @@ export function validateCheckout(input: CheckoutInput, now = new Date()): string
     else if (when.getTime() <= now.getTime()) errors.push('Choose a time in the future.')
   }
 
-  if (!input.gcashReference.trim()) errors.push('Enter the GCash reference number.')
-  else if (!REFERENCE_PATTERN.test(input.gcashReference.trim()))
-    errors.push('A GCash reference is 6 to 20 letters and numbers.')
+  const paymentMethod = input.paymentMethod ?? 'gcash'
+  if (paymentMethod === 'cash') {
+    if (input.fulfilment !== 'pickup') {
+      errors.push('Cash on pickup is only available for pickup orders.')
+    }
+  } else {
+    if (!input.gcashReference.trim()) errors.push('Enter the GCash reference number.')
+    else if (!REFERENCE_PATTERN.test(input.gcashReference.trim()))
+      errors.push('A GCash reference is 6 to 20 letters and numbers.')
+  }
 
   return errors
 }

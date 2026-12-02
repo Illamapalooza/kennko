@@ -96,11 +96,11 @@ export function manilaWeekStart(day: string): string {
 
 async function todayDerbyPoints(sql: Sql, customerId: string, day: string): Promise<number> {
   const [row] = await sql<{ total: number }[]>`
-    select coalesce(sum(delta), 0)::int as total
-    from points_ledger
-    where customer_id = ${customerId}
-      and reason = 'derby_reward'
-      and (created_at at time zone 'Asia/Manila')::date = ${day}::date`
+    select coalesce(sum(e.points_awarded), 0)::int as total
+    from derby_entries e
+    join derby_races r on r.id = e.race_id
+    where e.customer_id = ${customerId}
+      and r.shop_day = ${day}::date`
   return row?.total ?? 0
 }
 
@@ -228,11 +228,12 @@ export async function recordDerbyRace(
           ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}, ${arcadePointsEarned}
         )`
 
-      if (pointsAwarded > 0) {
+      if (arcadePointsEarned > 0) {
         const note = entry.rank === 1 ? 'Kennko Arcade 1st place' : 'Kennko Arcade game'
         await tx`
-          insert into points_ledger (customer_id, delta, reason, note, created_at)
-          values (${entry.customerId}, ${pointsAwarded}, 'derby_reward', ${note}, ${now})`
+          insert into arcade_points_ledger (customer_id, delta, reason, race_id, note, created_at)
+          values (${entry.customerId}, ${arcadePointsEarned}, 'arcade_game', ${input.raceId}, ${note}, ${now})
+          on conflict do nothing`
       }
 
       const wins = await totalDerbyWins(tx, entry.customerId)

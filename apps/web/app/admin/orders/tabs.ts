@@ -18,7 +18,7 @@ function inTab(o: TabOrder, tab: OrderTab): boolean {
     case 'check':
       return o.paymentStatus === 'pending_verification' && o.prepStatus !== 'cancelled'
     case 'progress':
-      return o.paymentStatus === 'paid' && PROGRESS_PREP.includes(o.prepStatus)
+      return (o.paymentStatus === 'paid' || o.paymentStatus === 'unpaid') && PROGRESS_PREP.includes(o.prepStatus)
     case 'done':
       return DONE_PREP.includes(o.prepStatus)
   }
@@ -43,12 +43,12 @@ export function tabCounts(orders: TabOrder[], now: Date): Record<OrderTab, numbe
 /** Column filters for the three order queries. Open tabs are never limited; done is the last 7 days. */
 export function orderQueries(now: Date): {
   check: { paymentStatus: PaymentStatus; excludePrep: PrepStatus[] }
-  progress: { paymentStatus: PaymentStatus; prepStatuses: PrepStatus[] }
+  progress: { paymentStatuses: PaymentStatus[]; prepStatuses: PrepStatus[] }
   done: { prepStatuses: PrepStatus[]; since: string }
 } {
   return {
     check: { paymentStatus: 'pending_verification', excludePrep: ['cancelled'] },
-    progress: { paymentStatus: 'paid', prepStatuses: [...PROGRESS_PREP] },
+    progress: { paymentStatuses: ['paid', 'unpaid'], prepStatuses: [...PROGRESS_PREP] },
     done: { prepStatuses: [...DONE_PREP], since: new Date(now.getTime() - WEEK_MS).toISOString() },
   }
 }

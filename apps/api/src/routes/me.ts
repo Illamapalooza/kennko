@@ -10,7 +10,8 @@ import { apiError, invalid } from '../http.js'
 import { sweepStrandedClaimsQuietly } from '../loyalty/cards.js'
 import { buyCosmetic, ensureCat, ownedKeys, readCat, saveCat, type Failure } from '../loyalty/cats.js'
 import { cardSummary, lockCustomer } from '../loyalty/customers.js'
-import { balance } from '../loyalty/points.js'
+import { arcadeBalance, balance } from '../loyalty/points.js'
+import { listCustomerVouchers, redeemVoucher } from '../loyalty/vouchers.js'
 import { readHistory } from '../orders/read.js'
 
 const NAME_MAX = 40
@@ -57,8 +58,10 @@ async function readMe(sql: postgres.Sql, id: string, now: Date): Promise<MeView>
         stampMode: c.stamp_mode,
         card: c.stamp_mode === 'paper' ? null : await cardSummary(tx, id),
         points: await balance(tx, id),
+        arcadePoints: await arcadeBalance(tx, id),
         cat: await readCat(tx, id, now),
         owned: await ownedKeys(tx, id),
+        vouchers: await listCustomerVouchers(tx, id),
       },
     }
   })) as MeView
@@ -161,6 +164,18 @@ export function meRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!out.ok) throw failed(out)
     c.header('cache-control', 'no-store')
     return c.json(await readMe(deps.sql, userId, now))
+  })
+
+  app.post('/vouchers/:id/redeem', async (c) => {
+    const userId = c.get('userId')!
+    const voucherId = c.req.param('id')
+    if (!UUID.test(voucherId)) throw apiError(404, 'UNKNOWN_VOUCHER', 'That voucher is no longer available.')
+    const now = deps.now()
+    const out = await deps.sql.begin((tx) => redeemVoucher(tx, userId, voucherId, now))
+    if (!out.ok) throw failed(out)
+    c.header('cache-control', 'no-store')
+    const me = await readMe(deps.sql, userId, now)
+    return c.json({ ...me, redeemed: out.voucher })
   })
 
   /**

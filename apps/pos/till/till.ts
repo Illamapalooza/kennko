@@ -422,13 +422,17 @@ export function createTill(host: TillHost) {
       return done(store.createOrder(menu(), body, t, by))
     }
 
-    const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove)$/.exec(route)
+    const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove|note|payment-method)$/.exec(route)
     if (customerAction) {
       const id = Number(customerAction[1])
       if (customerAction[2] === 'customer') return done(store.linkCustomer(id, body.code, t, by))
       if (customerAction[2] === 'customer/remove') return done(store.unlinkCustomer(id, t, by))
       if (customerAction[2] === 'table') return done(store.setOrderTable(id, body.tableNumber ?? null))
       if (customerAction[2] === 'wall-remove') return done(store.dismissFromWall(id))
+      if (customerAction[2] === 'note') return done(store.setOrderNote(id, typeof body.note === 'string' ? body.note : '', t, by))
+      if (customerAction[2] === 'payment-method') {
+        return done(store.setOrderPaymentMethod(id, { method: body.method, tenderedCentavos: body.tenderedCentavos, ref: body.ref }, t, by))
+      }
       if (customerAction[2] === 'cat') {
         return done(store.setOrderCat(id, body.catLook ?? null, typeof body.customerName === 'string' ? body.customerName : undefined,
           typeof body.visitorKey === 'string' ? body.visitorKey : null, t))
@@ -445,8 +449,16 @@ export function createTill(host: TillHost) {
       return done(store.voidOrder(id, body.reason, t, manager.staffId))
     }
 
-    const onlineAction = /^\/api\/online\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(advance|stamp)$/i.exec(route)
+    const onlineAction = /^\/api\/online\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(advance|stamp|void|note|payment-method)$/i.exec(route)
     if (onlineAction?.[2] === 'stamp') return done(store.stampOnline(onlineAction[1]!, t, by))
+    if (onlineAction?.[2] === 'note') return done(store.setOnlineNote(onlineAction[1]!, typeof body.note === 'string' ? body.note : '', t, by))
+    if (onlineAction?.[2] === 'payment-method') {
+      return done(store.setOnlinePaymentMethod(onlineAction[1]!, { method: body.method, ref: body.ref }, t, by))
+    }
+    if (onlineAction?.[2] === 'void') {
+      const manager = await checkPin(req.client, body.managerPin, 'manager')
+      return done(store.voidOnline(onlineAction[1]!, body.reason, t, manager.staffId))
+    }
     if (onlineAction) {
       if (typeof body.from !== 'string') throw new OrderError('Reload the till, then try again.')
       return done(store.advanceOnline(onlineAction[1]!, t, by, body.from as PrepStatus))

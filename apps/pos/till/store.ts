@@ -126,6 +126,7 @@ const ADDED_COLUMNS: [table: string, column: string, decl: string][] = [
   ['orders', 'table_number', 'integer'],
   ['orders', 'stamp_uid', 'text'],
   ['orders', 'reward_claim_id', 'text'],
+  ['orders', 'note', "text not null default ''"],
   ['cash_moves', 'uid', 'text'],
   ['cash_moves', 'staff_id', 'text'],
   ['cash_moves', 'needs_import', 'integer not null default 0'],
@@ -201,6 +202,7 @@ function toOrder(row: any): Order {
     customerCode: row.customer_code ? formatPublicCode(row.customer_code) : null,
     stamped: row.stamp_uid != null,
     freeDrink: row.reward_claim_id != null,
+    note: typeof row.note === 'string' ? row.note : '',
     ...(row.visitor_key ? { visitorKey: row.visitor_key as string } : {}),
     ...(row.cat_look ? (() => { try { const l = parseLook(JSON.parse(row.cat_look)); return l ? { catLook: l } : {} } catch { return {} } })() : {}),
     ...(Number.isInteger(row.table_number) ? { tableNumber: row.table_number } : {}),
@@ -226,7 +228,10 @@ const MOVES = 'select m.*, sc.full_name as staff_name from cash_moves m left joi
 type StoredPayload<K extends SyncEventKind> = K extends 'order.created'
   ? Omit<CounterOrderPayload, 'orderId' | 'shiftId' | 'payment'> & { payment: Omit<CounterOrderPayload['payment'], 'id'> }
   : K extends 'order.prep_status' ? { to: PrepStatus } | { orderId: string; to: PrepStatus }
-  : K extends 'order.cancelled' ? Omit<Extract<SyncEvent, { kind: K }>['payload'], 'orderId'>
+  : K extends 'order.cancelled' ? { reason: string } | { orderId: string; reason: string }
+  : K extends 'order.note' ? { note: string } | { orderId: string; note: string }
+  : K extends 'order.payment_method'
+    ? Omit<Extract<SyncEvent, { kind: 'order.payment_method' }>['payload'], 'orderId'> | Extract<SyncEvent, { kind: 'order.payment_method' }>['payload']
   : K extends 'shift.opened' | 'shift.closed' ? Omit<Extract<SyncEvent, { kind: K }>['payload'], 'shiftId'>
   : K extends 'cash.moved' ? Omit<Extract<SyncEvent, { kind: K }>['payload'], 'id' | 'shiftId'>
   // An online order's stamp keeps the server's `orderId`, like its prep steps.
@@ -236,6 +241,7 @@ type StoredPayload<K extends SyncEventKind> = K extends 'order.created'
 
 const ENTITY: Record<SyncEventKind, 'order' | 'shift' | 'cash_move' | 'menu'> = {
   'order.created': 'order', 'order.prep_status': 'order', 'order.cancelled': 'order',
+  'order.note': 'order', 'order.payment_method': 'order',
   'shift.opened': 'shift', 'shift.closed': 'shift', 'cash.moved': 'cash_move', 'menu.availability': 'menu',
   'customer.linked': 'order', 'customer.unlinked': 'order', 'stamp.added': 'order', 'reward.used': 'order',
 }
@@ -374,6 +380,19 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         return { ...head, kind, payload: { orderId: u.uid, ...stored } }
       }
       case 'order.cancelled': {
+        if (typeof stored.orderId === 'string') return { ...head, kind, payload: { orderId: stored.orderId, reason: stored.reason } }
+        const u = orderUids.get(row.entity_local_id) as any
+        if (!u?.uid) return null
+        return { ...head, kind, payload: { orderId: u.uid, ...stored } }
+      }
+      case 'order.note': {
+        if (typeof stored.orderId === 'string') return { ...head, kind, payload: { orderId: stored.orderId, note: stored.note } }
+        const u = orderUids.get(row.entity_local_id) as any
+        if (!u?.uid) return null
+        return { ...head, kind, payload: { orderId: u.uid, note: stored.note } }
+      }
+      case 'order.payment_method': {
+        if (typeof stored.orderId === 'string') return { ...head, kind, payload: stored }
         const u = orderUids.get(row.entity_local_id) as any
         if (!u?.uid) return null
         return { ...head, kind, payload: { orderId: u.uid, ...stored } }
@@ -474,7 +493,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     const sums = totals(lines, discount)
     const type: OrderType = input.type === 'takeout' ? 'takeout' : 'dine_in'
     const method = input.payment?.method
-    if (method !== 'cash' && method !== 'gcash') throw new OrderError('Choose cash or GCash.')
+    if (method !== 'cash' && method !== 'gcash' && method !== 'bank') throw new OrderError('Choose cash, GCash, or Bank QR.')
     let tendered: number | null = null
     let change: number | null = null
     if (method === 'cash') {
@@ -482,7 +501,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       if (tendered < sums.totalCentavos) throw new OrderError('Cash received is less than the total.')
       change = tendered - sums.totalCentavos
     }
-    const ref = method === 'gcash' ? clean(input.payment.ref, 40) || null : null
+    const ref = method === 'gcash' || method === 'bank' ? clean(input.payment.ref, 40) || null : null
     const customerName = clean(input.customerName, 24)
     const menuVersion = Number.isInteger(menu.version) && (menu.version as number) >= 1 ? (menu.version as number) : null
     const customerCode = codeOrNull(input.customerCode)
@@ -836,6 +855,54 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       })
     },
 
+    /** Adds or updates a manual note on a counter order, regardless of its status or shift state. */
+    setOrderNote(id: number, note: string, now: number, by: By): Order {
+      by = checkBy(by)
+      const cleaned = clean(note, 500)
+      return tx(() => {
+        getOrder(id)
+        db.prepare('update orders set note = ?, updated_at = ? where id = ?').run(cleaned, now, id)
+        record('order.note', id, by, now, { note: cleaned })
+        return getOrder(id)
+      })
+    },
+
+    /** Changes the payment method of a counter order, regardless of its status or shift state. */
+    setOrderPaymentMethod(
+      id: number,
+      payment: { method: PaymentMethod; tenderedCentavos?: number | null; ref?: string | null },
+      now: number,
+      by: By,
+    ): Order {
+      by = checkBy(by)
+      const method = payment?.method
+      if (method !== 'cash' && method !== 'gcash' && method !== 'bank') {
+        throw new OrderError('Choose cash, GCash, or Bank QR.')
+      }
+      return tx(() => {
+        const order = getOrder(id)
+        let tendered: number | null = null
+        let change: number | null = null
+        let ref: string | null = null
+        if (method === 'cash') {
+          tendered = payment.tenderedCentavos != null ? money(payment.tenderedCentavos, 'Cash received') : order.totalCentavos
+          if (tendered < order.totalCentavos) throw new OrderError('Cash received is less than the total.')
+          change = tendered - order.totalCentavos
+        } else {
+          ref = clean(payment.ref, 40) || null
+        }
+        db.prepare('update orders set payment_method = ?, tendered = ?, change = ?, payment_ref = ?, updated_at = ? where id = ?')
+          .run(method, tendered, change, ref, now, id)
+        record('order.payment_method', id, by, now, {
+          method,
+          tenderedCentavos: tendered,
+          changeCentavos: change,
+          reference: ref,
+        })
+        return getOrder(id)
+      })
+    },
+
     /**
      * Paid online orders as last pulled, oldest first. They live in their own table, never in `orders`, so the day
      * summary, shift cash, History, CSV and C numbers cannot include them (Plan 5 Ruling 7).
@@ -885,13 +952,28 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         }
         const get = db.prepare('select prep_status, data from online_orders where id = ?')
         const set = db.prepare('update online_orders set prep_status = ?, updated_at = ? where id = ?')
-        for (const row of db.prepare("select payload, occurred_at from outbox where kind = 'order.prep_status' order by seq").all() as any[]) {
+        const setData = db.prepare('update online_orders set data = ?, updated_at = ? where id = ?')
+        for (const row of db.prepare("select kind, payload, occurred_at from outbox where kind in ('order.prep_status','order.cancelled','order.note','order.payment_method') order by seq").all() as any[]) {
           let p: any
           try { p = JSON.parse(row.payload) } catch { continue } // a broken row never stops the pull
-          if (typeof p?.orderId !== 'string') continue // a counter step
+          if (typeof p?.orderId !== 'string') continue // a counter event
           const current = get.get(p.orderId) as any
           if (!current) continue
-          if (canMovePrep(current.prep_status, p.to, JSON.parse(current.data).fulfilment)) set.run(p.to, row.occurred_at, p.orderId)
+          if (row.kind === 'order.prep_status') {
+            if (canMovePrep(current.prep_status, p.to, JSON.parse(current.data).fulfilment)) set.run(p.to, row.occurred_at, p.orderId)
+          } else if (row.kind === 'order.cancelled') {
+            set.run('cancelled', row.occurred_at, p.orderId)
+          } else if (row.kind === 'order.note') {
+            const d = JSON.parse(current.data)
+            d.staffNote = typeof p.note === 'string' && p.note ? p.note : null
+            setData.run(JSON.stringify(d), row.occurred_at, p.orderId)
+          } else if (row.kind === 'order.payment_method') {
+            const d = JSON.parse(current.data)
+            if (p.method === 'cash' || p.method === 'gcash' || p.method === 'bank') {
+              d.paymentMethod = p.method
+              setData.run(JSON.stringify(d), row.occurred_at, p.orderId)
+            }
+          }
         }
         // A local stamp stays shown until the pull confirms it: kept only while the pull still says `stamp` and its
         // event has not been sent. Anything else (stamped, paper, gone, or sent and not taken) is the server's word.
@@ -921,6 +1003,67 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         db.prepare('update online_orders set prep_status = ?, updated_at = ? where id = ?').run(next, now, id)
         record('order.prep_status', null, by, now, { orderId: id, to: next })
         return { ...order, prepStatus: next }
+      })
+    },
+
+    /** Voids an online order from the POS; synced to Kennko via `order.cancelled` in the outbox. */
+    voidOnline(id: string, reason: string, now: number, by: By): OnlineQueueOrder {
+      by = checkBy(by)
+      const why = clean(reason, 120)
+      if (!why) throw new OrderError('Say why the order is being voided.')
+      return tx(() => {
+        const row = db.prepare(`${ONLINE} where o.id = ?`).get(id) as any
+        if (!row) throw new OrderError('That online order is no longer on the till.')
+        const order = toOnline(row)
+        if (order.prepStatus === 'cancelled') throw new OrderError('That order is already voided.')
+        db.prepare('update online_orders set prep_status = ?, updated_at = ? where id = ?').run('cancelled', now, id)
+        record('order.cancelled', null, by, now, { orderId: id, reason: why })
+        return { ...order, prepStatus: 'cancelled' }
+      })
+    },
+
+    /** Adds or updates a manual staff note on an online order, regardless of status. */
+    setOnlineNote(id: string, note: string, now: number, by: By): OnlineQueueOrder {
+      by = checkBy(by)
+      const cleaned = clean(note, 500)
+      return tx(() => {
+        const row = db.prepare(`${ONLINE} where o.id = ?`).get(id) as any
+        if (!row) throw new OrderError('That online order is no longer on the till.')
+        const data = JSON.parse(row.data)
+        data.staffNote = cleaned || null
+        db.prepare('update online_orders set data = ?, updated_at = ? where id = ?').run(JSON.stringify(data), now, id)
+        record('order.note', null, by, now, { orderId: id, note: cleaned })
+        return toOnline({ ...row, data: JSON.stringify(data) })
+      })
+    },
+
+    /** Changes the payment method of an online order on the POS, regardless of status. */
+    setOnlinePaymentMethod(
+      id: string,
+      payment: { method: PaymentMethod; ref?: string | null },
+      now: number,
+      by: By,
+    ): OnlineQueueOrder {
+      by = checkBy(by)
+      const method = payment?.method
+      if (method !== 'cash' && method !== 'gcash' && method !== 'bank') {
+        throw new OrderError('Choose cash, GCash, or Bank QR.')
+      }
+      const ref = method === 'cash' ? null : clean(payment.ref, 40) || null
+      return tx(() => {
+        const row = db.prepare(`${ONLINE} where o.id = ?`).get(id) as any
+        if (!row) throw new OrderError('That online order is no longer on the till.')
+        const data = JSON.parse(row.data)
+        data.paymentMethod = method
+        db.prepare('update online_orders set data = ?, updated_at = ? where id = ?').run(JSON.stringify(data), now, id)
+        record('order.payment_method', null, by, now, {
+          orderId: id,
+          method,
+          tenderedCentavos: null,
+          changeCentavos: null,
+          reference: ref,
+        })
+        return toOnline({ ...row, data: JSON.stringify(data) })
       })
     },
 

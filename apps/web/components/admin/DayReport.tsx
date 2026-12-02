@@ -91,6 +91,8 @@ export function DayReport({ report }: { report: DayReportData }) {
           <dd>{peso(payments.cashCentavos)}</dd>
           <dt>GCash</dt>
           <dd>{peso(payments.gcashCentavos)}</dd>
+          <dt>Bank QR</dt>
+          <dd>{peso(payments.bankCentavos)}</dd>
         </dl>
       </Section>
 

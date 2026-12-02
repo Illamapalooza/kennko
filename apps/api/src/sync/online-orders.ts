@@ -8,6 +8,8 @@ import {
   type IceServe,
   type OnlineQueueLine,
   type OnlineQueueOrder,
+  type PaymentMethod,
+  type PaymentStatus,
   type PendingPaymentOrder,
   type PrepStatus,
   type StampMode,
@@ -29,7 +31,9 @@ export const ONLINE_ORDER_COLUMNS = [
   'fulfilment',
   'fulfil_at',
   'customer_note',
+  'staff_note',
   'prep_status',
+  'payment_status',
   'total_centavos',
   'created_at',
   'updated_at',
@@ -59,7 +63,9 @@ type OrderRow = {
   fulfilment: 'pickup' | 'delivery'
   fulfil_at: Date
   customer_note: string | null
+  staff_note: string | null
   prep_status: PrepStatus
+  payment_status: PaymentStatus
   total_centavos: number
   created_at: Date
   updated_at: Date
@@ -158,12 +164,14 @@ async function readCatLooks(sql: postgres.Sql, customerIds: string[]): Promise<M
   return looks
 }
 
-/** Paid online orders for the till queue: unfinished first, then finished within the last 24 h (Ruling 1). */
+/** Paid (and Cash-on-Pickup unpaid) online orders for the till queue: unfinished first, then finished within the last 24 h (Ruling 1). */
 export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<OnlineQueueOrder[]> {
   const since = new Date(now.getTime() - ONLINE_RECENT_MS)
   const orders = await sql<OrderRow[]>`
     select ${sql(ONLINE_ORDER_COLUMNS as unknown as string[])} from orders
-    where channel = 'online' and payment_status = 'paid'
+    where channel = 'online'
+      and (payment_status = 'paid' or (payment_status = 'unpaid' and fulfilment = 'pickup'))
+      and prep_status <> 'cancelled'
       and (prep_status <> 'completed' or updated_at >= ${since})
     order by (prep_status = 'completed'), created_at desc
     limit ${ONLINE_PULL_MAX}`
@@ -171,14 +179,23 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
   const orderIds = orders.map((o) => o.id)
   const customerIds = [...new Set(orders.map((o) => o.customer_id).filter((id): id is string => id !== null))]
 
-  const [linesByOrder, cards, catLooks] = await Promise.all([
+  const [linesByOrder, cards, catLooks, paymentRows] = await Promise.all([
     loadLinesByOrder(sql, orderIds),
     readCards(sql, orders),
     readCatLooks(sql, customerIds),
+    sql<{ order_id: string; method: PaymentMethod; status: string }[]>`
+      select order_id, method, status from payments
+      where order_id in ${sql(orderIds)} and status <> 'rejected'
+      order by recorded_at desc`,
   ])
+  const paymentByOrder = new Map<string, PaymentMethod>()
+  for (const p of paymentRows) {
+    if (!paymentByOrder.has(p.order_id)) paymentByOrder.set(p.order_id, p.method)
+  }
 
   return orders.map((o) => {
     const catLook = o.customer_id ? catLooks.get(o.customer_id) ?? null : null
+    const paymentMethod = paymentByOrder.get(o.id)
     return {
       id: o.id,
       businessDay: day(o.business_day),
@@ -187,7 +204,10 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
       fulfilment: o.fulfilment,
       fulfilAt: new Date(o.fulfil_at).toISOString(),
       customerNote: o.customer_note ? o.customer_note : null,
+      staffNote: o.staff_note ? o.staff_note : null,
       prepStatus: o.prep_status,
+      paymentMethod: paymentMethod ?? 'gcash',
+      paymentStatus: o.payment_status,
       totalCentavos: o.total_centavos,
       createdAt: new Date(o.created_at).toISOString(),
       updatedAt: new Date(o.updated_at).toISOString(),

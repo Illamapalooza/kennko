@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type OnlineQueueOrder, type Order, type PrepStatus } from '@kennko/core'
+import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type OnlineQueueOrder, type Order, type PaymentMethod, type PrepStatus } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { AddCustomer } from '../components/AddCustomer.tsx'
 import { maskCode, stampButtonLabel } from '../loyaltyText.ts'
 import { Modal } from '../components/Modal.tsx'
+import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { Receipt } from '../components/Receipt.tsx'
 
@@ -42,6 +43,9 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
   const [voiding, setVoiding] = useState(false)
   const [reason, setReason] = useState('')
   const [askPin, setAskPin] = useState(false)
+  const [voidingOnline, setVoidingOnline] = useState(false)
+  const [onlineReason, setOnlineReason] = useState('')
+  const [askOnlinePin, setAskOnlinePin] = useState(false)
   const [addingCustomer, setAddingCustomer] = useState(false)
   const [working, setWorking] = useState(false)
 
@@ -59,6 +63,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
   useEffect(load, [load, live.version])
 
   const closeOrder = () => { setOpen(null); setVoiding(false); setReason(''); setAskPin(false) }
+  const closeOnline = () => { setOpenOnline(null); setVoidingOnline(false); setOnlineReason(''); setAskOnlinePin(false) }
   // Cards can change only while the sale's till is still open.
   const editable = (o: Order) => o.status !== 'voided' && live.shift?.id === o.shiftId
   const change = async (work: () => Promise<Order>) => {
@@ -95,7 +100,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
                   <b className="row-number">#{entry.order.number}</b>
                   <span className="row-main">
                     <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
-                    <small>{time(entry.order.createdAt)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · {PAYMENT_LABELS[entry.order.paymentMethod]}{entry.order.status === 'voided' && entry.order.voidedByName ? ` · Voided by ${firstName(entry.order.voidedByName)}` : ''}</small>
+                    <small>{time(entry.order.createdAt)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · {PAYMENT_LABELS[entry.order.paymentMethod]}{entry.order.note ? ` · “${entry.order.note}”` : ''}{entry.order.status === 'voided' && entry.order.voidedByName ? ` · Voided by ${firstName(entry.order.voidedByName)}` : ''}</small>
                   </span>
                   <span className={`pill pill-${entry.order.status}`}>{STATUS_LABELS[entry.order.status]}</span>
                   <b className="row-total">{formatPesos(entry.order.totalCentavos)}</b>
@@ -107,7 +112,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
                   <b className="row-number">W{entry.order.ticketNumber}</b>
                   <span className="row-main">
                     <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
-                    <small>{time(entry.at)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · Online ({entry.order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}) · GCash</small>
+                    <small>{time(entry.at)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · Online ({entry.order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}) · {PAYMENT_LABELS[entry.order.paymentMethod ?? 'gcash']}{entry.order.paymentStatus === 'unpaid' ? ' (Unpaid)' : ''}{entry.order.staffNote ? ` · “${entry.order.staffNote}”` : ''}</small>
                   </span>
                   <span className={`pill ${ONLINE_PILL_CLASS[entry.order.prepStatus]}`}>{ONLINE_STATUS_LABELS[entry.order.prepStatus]}</span>
                   <b className="row-total">{typeof entry.order.totalCentavos === 'number' ? formatPesos(entry.order.totalCentavos) : 'Online'}</b>
@@ -118,11 +123,12 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
         </ul>
       )}
 
-      {openOnline ? (
-        <Modal title={`Online Order W${openOnline.ticketNumber}`} onClose={() => setOpenOnline(null)}>
+      {openOnline && !askOnlinePin ? (
+        <Modal title={`Online Order W${openOnline.ticketNumber}`} onClose={closeOnline}>
           <div className="stack">
             <p className="muted">
-              {openOnline.customerName} · {openOnline.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} · {ONLINE_STATUS_LABELS[openOnline.prepStatus]}
+              {openOnline.customerName} · {openOnline.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} · {ONLINE_STATUS_LABELS[openOnline.prepStatus]} · {PAYMENT_LABELS[openOnline.paymentMethod ?? 'gcash']}
+              {openOnline.paymentStatus === 'unpaid' ? ' (Cash on pickup)' : ''}
               {typeof openOnline.totalCentavos === 'number' ? <> · <b>{formatPesos(openOnline.totalCentavos)}</b></> : null}
             </p>
             <ul className="rows">
@@ -146,43 +152,156 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
               </p>
             ) : null}
             {openOnline.customerNote ? (
-              <p className="muted"><b>Note:</b> {openOnline.customerNote}</p>
+              <p className="muted"><b>Customer note:</b> {openOnline.customerNote}</p>
             ) : null}
-            <div className="foot-row no-print">
-              {openOnline.card === 'stamp' ? (
-                <button
-                  type="button"
-                  className="btn btn-amber"
-                  disabled={working}
-                  onClick={async () => {
+
+            {!voidingOnline ? (
+              <>
+                <OrderNoteEditor
+                  note={openOnline.staffNote ?? ''}
+                  busy={working}
+                  onSave={async (note) => {
                     setWorking(true)
                     try {
-                      const updated = await api.stampOnline(openOnline.id)
+                      const updated = await api.setOnlineNote(openOnline.id, note)
                       setOpenOnline(updated)
                       load()
-                      notify(`Stamped card for W${openOnline.ticketNumber}.`)
+                      notify(note ? `Note saved on W${openOnline.ticketNumber}.` : `Note cleared on W${openOnline.ticketNumber}.`)
                     } catch (err) {
-                      notify(err instanceof Error ? err.message : 'Could not stamp card.')
+                      notify(err instanceof Error ? err.message : 'Could not save note.')
                     } finally {
                       setWorking(false)
                     }
                   }}
-                >
-                  Stamp card
-                </button>
-              ) : openOnline.card === 'stamped' ? (
-                <span className="pill pill-done">Stamped</span>
-              ) : null}
-              <button type="button" className="btn btn-primary grow" onClick={() => setOpenOnline(null)}>Close</button>
-            </div>
+                />
+                <PaymentMethodEditor
+                  method={(openOnline.paymentMethod ?? 'gcash') as PaymentMethod}
+                  busy={working}
+                  onSave={async (method, ref) => {
+                    setWorking(true)
+                    try {
+                      const updated = await api.setOnlinePaymentMethod(openOnline.id, method, ref)
+                      setOpenOnline(updated)
+                      load()
+                      notify(`Order W${openOnline.ticketNumber} payment set to ${PAYMENT_LABELS[method]}.`)
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Could not change payment method.')
+                    } finally {
+                      setWorking(false)
+                    }
+                  }}
+                />
+              </>
+            ) : null}
+
+            {voidingOnline ? (
+              <div className="field no-print">
+                <h3><label htmlFor="online-void-reason">Why is it being voided?</label></h3>
+                <input id="online-void-reason" className="input" value={onlineReason} maxLength={120} placeholder="Wrong drink, customer cancelled…" autoFocus onChange={(e) => setOnlineReason(e.target.value)} />
+                <div className="foot-row">
+                  <button type="button" className="btn btn-quiet grow" onClick={() => setVoidingOnline(false)}>Keep the order</button>
+                  <button
+                    type="button"
+                    className="btn btn-danger grow"
+                    disabled={!onlineReason.trim() || working}
+                    onClick={async () => {
+                      if (boot.pinMode === 'off') {
+                        setWorking(true)
+                        try {
+                          await api.voidOnline(openOnline.id, onlineReason.trim(), '')
+                          notify(`Online order W${openOnline.ticketNumber} was voided.`)
+                          closeOnline()
+                          load()
+                        } catch (err) {
+                          notify(err instanceof Error ? err.message : 'Could not void order.')
+                        } finally {
+                          setWorking(false)
+                        }
+                      } else {
+                        setAskOnlinePin(true)
+                      }
+                    }}
+                  >
+                    Void order
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="foot-row no-print">
+                {openOnline.card === 'stamp' ? (
+                  <button
+                    type="button"
+                    className="btn btn-amber"
+                    disabled={working}
+                    onClick={async () => {
+                      setWorking(true)
+                      try {
+                        const updated = await api.stampOnline(openOnline.id)
+                        setOpenOnline(updated)
+                        load()
+                        notify(`Stamped card for W${openOnline.ticketNumber}.`)
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Could not stamp card.')
+                      } finally {
+                        setWorking(false)
+                      }
+                    }}
+                  >
+                    Stamp card
+                  </button>
+                ) : openOnline.card === 'stamped' ? (
+                  <span className="pill pill-done">Stamped</span>
+                ) : null}
+                {openOnline.prepStatus !== 'cancelled' ? (
+                  <button type="button" className="btn btn-ghost-danger" onClick={() => setVoidingOnline(true)}>Void</button>
+                ) : null}
+                <button type="button" className="btn btn-primary grow" onClick={closeOnline}>Close</button>
+              </div>
+            )}
           </div>
         </Modal>
+      ) : null}
+      {openOnline && askOnlinePin ? (
+        <PinPrompt
+          title="Manager PIN"
+          hint={`Voiding online order W${openOnline.ticketNumber}${typeof openOnline.totalCentavos === 'number' ? ` (${formatPesos(openOnline.totalCentavos)})` : ''} cancels it and notifies the customer.`}
+          onClose={() => setAskOnlinePin(false)}
+          onSubmit={async (pin) => {
+            await api.voidOnline(openOnline.id, onlineReason.trim(), pin)
+            notify(`Online order W${openOnline.ticketNumber} was voided.`)
+            closeOnline()
+            load()
+          }}
+        />
       ) : null}
 
       {open && !askPin ? (
         <Modal title={`Order #${open.number}`} onClose={closeOrder}>
           {open.status === 'voided' && open.voidedByName ? <p className="muted no-print">Voided by {firstName(open.voidedByName)}</p> : null}
           <Receipt order={open} shop={boot.shop} />
+          {!voiding ? (
+            <div className="stack no-print" style={{ marginTop: '12px' }}>
+              <OrderNoteEditor
+                note={open.note ?? ''}
+                busy={working}
+                onSave={(note) => change(async () => {
+                  const updated = await api.setOrderNote(open.id, note)
+                  notify(note ? `Note saved on #${open.number}.` : `Note cleared on #${open.number}.`)
+                  return updated
+                })}
+              />
+              <PaymentMethodEditor
+                method={open.paymentMethod}
+                paymentRef={open.paymentRef}
+                busy={working}
+                onSave={(method, ref) => change(async () => {
+                  const updated = await api.setOrderPaymentMethod(open.id, method, ref)
+                  notify(`Order #${open.number} payment set to ${PAYMENT_LABELS[method]}.`)
+                  return updated
+                })}
+              />
+            </div>
+          ) : null}
           {voiding ? (
             <div className="field no-print">
               <h3><label htmlFor="void-reason">Why is it being voided?</label></h3>
@@ -194,7 +313,29 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
             </div>
           ) : (
             <div className="foot-row no-print">
-              {open.customerCode ? <span className="pill pill-card">Card {maskCode(open.customerCode)}</span> : null}
+              {open.customerCode ? (
+                <>
+                  <span className="pill pill-card">Card {maskCode(open.customerCode)}</span>
+                  <button
+                    type="button"
+                    className="btn btn-amber"
+                    disabled={working}
+                    onClick={async () => {
+                      setWorking(true)
+                      try {
+                        const res = await api.awardCustomerBonus(open.customerCode!, 'social_share')
+                        notify(res.alreadyAwarded ? 'Story/post bonus already awarded today.' : `+${res.awarded} pts awarded for Kennko story/post!`)
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Could not award story bonus.')
+                      } finally {
+                        setWorking(false)
+                      }
+                    }}
+                  >
+                    +25 pts Story
+                  </button>
+                </>
+              ) : null}
               {editable(open) && !open.customerCode ? <button type="button" className="btn btn-quiet" onClick={() => setAddingCustomer(true)}>Add customer</button> : null}
               {editable(open) && open.customerCode && !open.freeDrink ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => change(() => api.unlinkCustomer(open.id))}>Remove customer</button> : null}
               {editable(open) && stampButtonLabel(open) === 'Stamp card' ? <button type="button" className="btn btn-amber" disabled={working} onClick={() => change(() => api.stampOrder(open.id))}>Stamp card</button> : null}

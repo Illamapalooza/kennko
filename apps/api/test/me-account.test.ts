@@ -318,14 +318,16 @@ describe('/v1/me: Kennko card, account and deletion', () => {
 
     it('a cat, a bought and worn cosmetic and a visit leave no row either', async () => {
       const m = await seedMember()
-      // 30 points in the ledger: 12 + 15 + 3. The bandana costs 30.
+      // 30 arcade points for cosmetics (separate from order points). The bandana costs 30.
+      await db.sql`insert into arcade_points_ledger (customer_id, delta, reason, note, created_at)
+        values (${m.id}, 30, 'arcade_game', 'test', ${NOW})`
       const [bandana] = await db.sql`select id from cosmetics where key = 'bandana'`
       expect((await call('POST', `/v1/me/cosmetics/${bandana!.id}/buy`, m.jwt)).status).toBe(200)
       const worn = await call('PUT', '/v1/me/cat', m.jwt, { name: 'Biko', look: { coat: 'black', neck: 'bandana' }, showOnWall: true })
       expect(worn.status).toBe(200)
       await db.sql`insert into visits (customer_id, visit_key, source, started_at, ends_at)
         values (${m.id}, ${randomUUID()}, 'checkin', ${NOW}, '2026-11-21T03:30:00Z')`
-      expect(await leftovers(m.id)).toEqual({ customers: 1, cards: 2, stamps: 9, ledger: 4, orders: 9, subs: 1, cats: 1, cosmetics: 1, visits: 1, limits: 0 })
+      expect(await leftovers(m.id)).toEqual({ customers: 1, cards: 2, stamps: 9, ledger: 3, orders: 9, subs: 1, cats: 1, cosmetics: 1, visits: 1, limits: 0 })
 
       expect((await call('DELETE', '/v1/me', m.jwt, { confirm: 'DELETE' })).status).toBe(200)
       expect(await leftovers(m.id)).toEqual(NONE_LEFT)

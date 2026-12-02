@@ -7,10 +7,10 @@ export type OrderStatus = (typeof FLOW)[number] | 'voided'
 import type { CatLook } from './cats.ts'
 
 export type OrderType = 'dine_in' | 'takeout'
-export type PaymentMethod = 'cash' | 'gcash'
+export type PaymentMethod = 'cash' | 'gcash' | 'bank'
 
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = { dine_in: 'Dine in', takeout: 'Take out' }
-export const PAYMENT_LABELS: Record<PaymentMethod, string> = { cash: 'Cash', gcash: 'GCash' }
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = { cash: 'Cash', gcash: 'GCash', bank: 'Bank QR' }
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   queued: 'Queued', preparing: 'Preparing', serving: 'Serving', done: 'Done', voided: 'Voided',
 }
@@ -55,6 +55,8 @@ export type Order = {
   stamped: boolean
   /** The sale used a claimed free drink (one ₱0-base reward line). */
   freeDrink: boolean
+  /** Optional staff/manual note added on the POS regardless of order status. */
+  note?: string
 }
 
 export type Shift = {
@@ -103,6 +105,7 @@ export type Summary = {
   netCentavos: number
   cash: { count: number; totalCentavos: number }
   gcash: { count: number; totalCentavos: number }
+  bank: { count: number; totalCentavos: number }
   dineInCount: number
   takeoutCount: number
   voidCount: number
@@ -119,7 +122,7 @@ export type Summary = {
 export function summarise(orders: Order[], moves: CashMove[], openingFloatCentavos: number): Summary {
   const s: Summary = {
     orderCount: 0, grossCentavos: 0, discountCentavos: 0, netCentavos: 0,
-    cash: { count: 0, totalCentavos: 0 }, gcash: { count: 0, totalCentavos: 0 },
+    cash: { count: 0, totalCentavos: 0 }, gcash: { count: 0, totalCentavos: 0 }, bank: { count: 0, totalCentavos: 0 },
     dineInCount: 0, takeoutCount: 0, voidCount: 0, voidCentavos: 0,
     cashInCentavos: 0, cashOutCentavos: 0, openingFloatCentavos, expectedCashCentavos: 0, items: [],
   }

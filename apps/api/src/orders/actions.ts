@@ -74,21 +74,32 @@ function patchOrderTx(
     if (prepStatus !== undefined) {
       // The till owns counter prep for good (Plan 4 Ruling 7, Plan 5 Ruling 13); staff notes are still fine.
       if (order.channel === 'counter') return fail(409, 'COUNTER_ORDER', 'Counter orders are updated at the till.')
-      if (order.payment_status !== 'paid') {
+      const isCashPickup = order.payment_status === 'unpaid' && order.fulfilment === 'pickup'
+      if (order.payment_status !== 'paid' && !isCashPickup) {
         return badTransition('Verify the payment before preparing this order.')
       }
       if (!canMovePrep(order.prep_status, prepStatus, order.fulfilment)) {
         return badTransition(`An order that is ${order.prep_status} cannot move to ${prepStatus}.`)
       }
+      const nextPaymentStatus = isCashPickup && prepStatus === 'completed' ? 'paid' : order.payment_status
       const [row] = await tx<{ prep_status: string }[]>`
-        update orders set prep_status = ${prepStatus}, updated_at = now()
-        where id = ${orderId} and prep_status = ${order.prep_status} and payment_status = 'paid'
+        update orders set prep_status = ${prepStatus}, payment_status = ${nextPaymentStatus}, updated_at = now()
+        where id = ${orderId} and prep_status = ${order.prep_status} and payment_status = ${order.payment_status}
         returning prep_status`
       if (!row) throw new Abort(await statusChanged(tx, orderId))
+      if (isCashPickup && prepStatus === 'completed') {
+        await tx`
+          update payments
+          set status = 'verified', verified_by = ${staffId}, verified_at = now(),
+              tendered_centavos = case when method = 'cash' then amount_centavos else tendered_centavos end,
+              change_centavos = case when method = 'cash' then 0 else change_centavos end
+          where order_id = ${orderId} and status = 'unpaid'`
+        await creditOrderPoints(tx, orderId, deps.now())
+      }
       await tx`
         insert into order_events (order_id, kind, from_value, to_value, staff_id)
         values (${orderId}, 'prep_status', ${order.prep_status}, ${prepStatus}, ${staffId})`
-      current = { ...current, prep: prepStatus }
+      current = { ...current, prep: prepStatus, payment: nextPaymentStatus }
     }
 
     if (staffNote !== undefined) {
@@ -118,13 +129,15 @@ function cancelOrderTx(
       return badTransition(`An order that is ${order.prep_status} cannot be cancelled.`)
     }
 
-    // A paid order is refunded; one still awaiting verification has its payment rejected.
+    // A paid order is refunded; one awaiting verification or unpaid cash-on-pickup has its payment rejected.
     const outcome =
       order.payment_status === 'paid'
         ? { from: 'verified', to: 'refunded', order: 'refunded' }
         : order.payment_status === 'pending_verification'
           ? { from: 'pending_verification', to: 'rejected', order: 'rejected' }
-          : null
+          : order.payment_status === 'unpaid'
+            ? { from: 'unpaid', to: 'rejected', order: 'rejected' }
+            : null
     if (!outcome) return badTransition(`An order with payment ${order.payment_status} cannot be cancelled.`)
 
     const [row] = await tx<{ id: string }[]>`

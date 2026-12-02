@@ -11,6 +11,7 @@ import {
   type SyncEvent,
 } from '@kennko/core'
 import type postgres from 'postgres'
+import { creditOrderPoints } from '../loyalty/points.js'
 import { readMenuVersion } from '../menu/read.js'
 import { PREP_PUSH_EVENTS } from '../push/notify.js'
 import type { Applied } from './apply.js'
@@ -222,7 +223,8 @@ async function applyOnlinePrep(
   order: OrderState,
 ): Promise<Applied> {
   const { orderId, to } = event.payload
-  switch (onlinePrepDecision(order.prep_status, to, order.fulfilment, order.payment_status)) {
+  const isCashPickup = order.payment_status === 'unpaid' && order.fulfilment === 'pickup'
+  switch (onlinePrepDecision(order.prep_status, to, order.fulfilment, order.payment_status, isCashPickup)) {
     case 'cancelled':
       return applied('already_cancelled')
     case 'not_paid':
@@ -236,12 +238,22 @@ async function applyOnlinePrep(
     case 'move':
       break
   }
+  const nextPaymentStatus = isCashPickup && to === 'completed' ? 'paid' : order.payment_status
   // The row is locked, so this always matches; the condition keeps it a forward step even so.
   const [row] = await tx`
-    update orders set prep_status = ${to}, updated_at = ${now}
+    update orders set prep_status = ${to}, payment_status = ${nextPaymentStatus}, updated_at = ${now}
     where id = ${orderId} and prep_status = ${order.prep_status}
     returning id`
   if (!row) return applied('prep_conflict')
+  if (isCashPickup && to === 'completed') {
+    await tx`
+      update payments
+      set status = 'verified', verified_by = ${staffId}, verified_at = ${now},
+          tendered_centavos = case when method = 'cash' then amount_centavos else tendered_centavos end,
+          change_centavos = case when method = 'cash' then 0 else change_centavos end
+      where order_id = ${orderId} and status = 'unpaid'`
+    await creditOrderPoints(tx, orderId, now)
+  }
   await tx`
     insert into order_events (id, device_id, order_id, kind, from_value, to_value, staff_id, occurred_at, received_at)
     values (${event.id}, ${deviceId}, ${orderId}, 'prep_status', ${order.prep_status}, ${to}, ${staffId},
@@ -251,8 +263,8 @@ async function applyOnlinePrep(
 }
 
 /**
- * A void at the till: the order is cancelled and its live payment refunded; its points are reversed, its stamp
- * removed and any free-drink claim it used released.
+ * A void at the till: works for both counter orders and online orders. The order is cancelled and its live payment
+ * refunded (or rejected if unpaid/pending); its points are reversed, its stamp removed and any free-drink claim released.
  */
 export async function applyCancelled(
   tx: Tx,
@@ -265,17 +277,81 @@ export async function applyCancelled(
   if (await eventRecorded(tx, event.id)) return applied('already_recorded')
   const order = await loadOrder(tx, orderId)
   if (!order) return held('order_unknown')
-  if (order.channel !== 'counter') return flagged('online_order')
   if (order.prep_status === 'cancelled') return applied('already_cancelled')
+
+  const nextPaymentStatus =
+    order.payment_status === 'paid' ? 'refunded' : order.payment_status === 'unpaid' || order.payment_status === 'pending_verification' ? 'rejected' : order.payment_status
+  const nextPaymentRowStatus = order.payment_status === 'paid' ? 'refunded' : 'rejected'
+
   await tx`
-    update orders set prep_status = 'cancelled', payment_status = 'refunded', cancelled_at = ${event.occurredAt},
+    update orders set prep_status = 'cancelled', payment_status = ${nextPaymentStatus}, cancelled_at = ${event.occurredAt},
       cancelled_by_staff = ${staffId}, cancel_reason = ${reason}, updated_at = ${now}
     where id = ${orderId}`
-  await tx`update payments set status = 'refunded' where order_id = ${orderId} and status <> 'rejected'`
+  await tx`update payments set status = ${nextPaymentRowStatus} where order_id = ${orderId} and status <> 'rejected'`
   await tx`
     insert into order_events (id, device_id, order_id, kind, from_value, to_value, staff_id, occurred_at, received_at, reason)
     values (${event.id}, ${deviceId}, ${orderId}, 'cancelled', ${order.prep_status}, 'cancelled', ${staffId},
       ${event.occurredAt}, ${now}, ${reason})`
   await onOrderCancelled(tx, orderId, now)
+  if (order.channel === 'online') {
+    return { ...applied(), notify: { orderId, event: 'problem' } }
+  }
+  return applied()
+}
+
+/**
+ * Manual staff note edited on the POS, regardless of the order's status (counter or online).
+ */
+export async function applyOrderNote(
+  tx: Tx,
+  deviceId: string,
+  event: EventOf<'order.note'>,
+  staffId: string | null,
+  now: Date,
+): Promise<Applied> {
+  const { orderId, note } = event.payload
+  if (await eventRecorded(tx, event.id)) return applied('already_recorded')
+  const order = await loadOrder(tx, orderId)
+  if (!order) return held('order_unknown')
+  const stored = note.trim() ? note.trim() : null
+  await tx`update orders set staff_note = ${stored}, updated_at = ${now} where id = ${orderId}`
+  await tx`
+    insert into order_events (id, device_id, order_id, kind, to_value, staff_id, occurred_at, received_at)
+    values (${event.id}, ${deviceId}, ${orderId}, 'note', ${note}, ${staffId}, ${event.occurredAt}, ${now})`
+  return applied()
+}
+
+/**
+ * Payment method changed on the POS, regardless of the order's status (counter or online).
+ */
+export async function applyPaymentMethod(
+  tx: Tx,
+  deviceId: string,
+  event: EventOf<'order.payment_method'>,
+  staffId: string | null,
+  now: Date,
+): Promise<Applied> {
+  const { orderId, method, tenderedCentavos, changeCentavos, reference } = event.payload
+  if (await eventRecorded(tx, event.id)) return applied('already_recorded')
+  const order = await loadOrder(tx, orderId)
+  if (!order) return held('order_unknown')
+  const [pay] = await tx<{ id: string; method: string; amount_centavos: number }[]>`
+    select id, method, amount_centavos from payments
+    where order_id = ${orderId}
+    order by (status = 'rejected'), recorded_at desc
+    limit 1`
+  if (!pay) return flagged('payment_missing')
+  const tendered = method === 'cash' ? (tenderedCentavos ?? pay.amount_centavos) : null
+  const change = method === 'cash' ? (changeCentavos ?? Math.max(0, tendered! - pay.amount_centavos)) : null
+  const ref = method === 'cash' ? null : reference
+  await tx`
+    update payments
+    set method = ${method}, tendered_centavos = ${tendered}, change_centavos = ${change}, reference = ${ref}
+    where id = ${pay.id}`
+  await tx`update orders set updated_at = ${now} where id = ${orderId}`
+  await tx`
+    insert into order_events (id, device_id, order_id, kind, from_value, to_value, staff_id, occurred_at, received_at)
+    values (${event.id}, ${deviceId}, ${orderId}, 'payment', ${pay.method}, ${method}, ${staffId},
+      ${event.occurredAt}, ${now})`
   return applied()
 }

@@ -88,7 +88,7 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
     return p
   }
   const give = (id: string, delta: number) => db.sql`
-    insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
+    insert into arcade_points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
     values (${id}, ${delta}, 'adjustment', 'test', ${STAFF}, ${NOW})`
   const me = async (jwt: string) => ((await call('GET', '/v1/me', jwt)).body as MeView).customer!
   const buy = (jwt: string, key: string) => call('POST', `/v1/me/cosmetics/${ids[key]}/buy`, jwt)
@@ -96,7 +96,7 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
   const counts = async (id: string) => {
     const [r] = await db.sql`select
       (select count(*)::int from customer_cosmetics where customer_id = ${id}) as owned,
-      (select count(*)::int from points_ledger where customer_id = ${id} and reason = 'cosmetic') as charges`
+      (select count(*)::int from arcade_points_ledger where customer_id = ${id} and reason = 'cosmetic') as charges`
     return r
   }
 
@@ -107,15 +107,15 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       expect(r.status).toBe(409)
       expect(r.body.code).toBe('NOT_ENOUGH_POINTS')
       expect(await counts(p.id)).toEqual({ owned: 0, charges: 0 })
-      expect((await me(p.jwt)).points).toBe(39)
+      expect((await me(p.jwt)).arcadePoints).toBe(39)
 
       await give(p.id, 1)
       const ok = await buy(p.jwt, 'beanie')
       expect(ok.status).toBe(200)
       const c = (ok.body as MeView).customer!
       expect(c.owned).toContain('beanie')
-      expect(c.points).toBe(0)
-      const rows = await db.sql`select delta, cosmetic_id from points_ledger where customer_id = ${p.id} and reason = 'cosmetic'`
+      expect(c.arcadePoints).toBe(0)
+      const rows = await db.sql`select delta, cosmetic_id from arcade_points_ledger where customer_id = ${p.id} and reason = 'cosmetic'`
       expect(rows.map((x) => [x.delta, x.cosmetic_id])).toEqual([[-40, ids.beanie]])
       // Buying does not equip.
       expect(c.cat.look).toEqual({ coat: c.cat.look.coat })
@@ -126,10 +126,10 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       const [a, b] = await Promise.all([buy(p.jwt, 'beanie'), buy(p.jwt, 'beanie')])
       expect([a.status, b.status]).toEqual([200, 200])
       expect(await counts(p.id)).toEqual({ owned: 1, charges: 1 })
-      expect((await me(p.jwt)).points).toBe(60)
+      expect((await me(p.jwt)).arcadePoints).toBe(60)
       const again = await buy(p.jwt, 'beanie')
       expect(again.status).toBe(200)
-      expect((again.body as MeView).customer!.points).toBe(60)
+      expect((again.body as MeView).customer!.arcadePoints).toBe(60)
     })
 
     it('a negative balance (a reversal after spending) refuses any priced item', async () => {
@@ -161,7 +161,7 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       expect(unknown.body.code).toBe('UNKNOWN_COSMETIC')
       expect((await call('POST', '/v1/me/cosmetics/not-a-uuid/buy', p.jwt)).status).toBe(404)
       expect(await counts(p.id)).toEqual({ owned: 0, charges: 0 })
-      expect((await me(p.jwt)).points).toBe(500)
+      expect((await me(p.jwt)).arcadePoints).toBe(500)
     })
 
     it('without a card: 404 NOT_JOINED; without a token: 401', async () => {

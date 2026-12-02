@@ -16,6 +16,7 @@ export type PaymentStatus = 'unpaid' | 'pending_verification' | 'paid' | 'reject
 
 export type PaymentRowStatus =
   | 'recorded'
+  | 'unpaid'
   | 'pending_verification'
   | 'verified'
   | 'rejected'

@@ -6,12 +6,13 @@ import { EmailSignIn } from '@/components/account/EmailSignIn'
 import { JoinForm } from '@/components/account/JoinForm'
 import { StampCard } from '@/components/account/StampCard'
 import { CatCustomiser } from '@/components/account/CatCustomiser'
+import { VouchersPanel } from '@/components/account/VouchersPanel'
 import { DeleteAccount } from '@/components/account/DeleteAccount'
 import { RenameCard } from '@/components/account/RenameCard'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { OrderNav } from '@/components/order/OrderNav'
 import { signOutCustomer } from './actions'
-import { loadCosmetics, loadMe } from './me'
+import { loadCosmetics, loadMe, loadVouchers } from './me'
 import { qrSvg } from './qr'
 import '../order/order.css'
 import './account.css'
@@ -78,8 +79,11 @@ export default async function AccountPage({
     )
   }
 
-  const svg = await qrSvg(card.publicCode)
-  const catalogue = await loadCosmetics()
+  const [svg, catalogue, vouchers] = await Promise.all([
+    qrSvg(card.publicCode),
+    loadCosmetics(),
+    loadVouchers(),
+  ])
   return (
     <Shell signedIn name={customer.name} wide>
       <div className="panel account-card kcard area-card">
@@ -88,19 +92,23 @@ export default async function AccountPage({
         <p className="kcode" aria-label="Your code">{card.publicCode}</p>
         <p className="account-guest">Show this at the counter, or read the code out.</p>
         <ul className="account-guest" style={{ textAlign: 'left', margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.5 }}>
-          <li><strong>+1 pt</strong> per ₱10 spent on orders</li>
-          <li><strong>+15 pts</strong> walk your cat in via the wall QR (daily)</li>
-          <li><strong>+10 pts</strong> scan your Kennko card at the counter (daily)</li>
-          <li><strong>+25 pts</strong> share a Kennko story/post &amp; show your barista (daily)</li>
+          <li><strong>+1 order pt</strong> per ₱10 spent on orders (for Vouchers)</li>
+          <li><strong>+15 order pts</strong> walk your cat in via the wall QR (daily)</li>
+          <li><strong>+10 order pts</strong> scan your Kennko card at the counter (daily)</li>
+          <li><strong>+25 order pts</strong> share a Kennko story/post &amp; show your barista (daily)</li>
+          <li><strong>Arcade pts</strong> from Wall Arcade minigames (for Cat Cosmetics)</li>
         </ul>
       </div>
 
       <div className="area-stamps">
         <StampCard customer={card} />
+        <div style={{ marginTop: 16 }}>
+          <VouchersPanel orderPoints={card.points} catalogue={vouchers} redeemed={card.vouchers ?? []} />
+        </div>
       </div>
 
       <div className="area-cat">
-        <CatCustomiser cat={card.cat} owned={card.owned} points={card.points} catalogue={catalogue} />
+        <CatCustomiser cat={card.cat} owned={card.owned} points={card.arcadePoints ?? 0} catalogue={catalogue} />
       </div>
 
       <div className="panel account-card area-settings">

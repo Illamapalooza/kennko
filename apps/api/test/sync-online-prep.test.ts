@@ -284,11 +284,11 @@ describe('notifications follow the commit', () => {
   })
 })
 
-describe('the till never cancels an online order (Ruling 5)', () => {
-  test('order.cancelled stays flagged online_order', async () => {
+describe('the till can void an online order via order.cancelled, not prep_status', () => {
+  test('order.cancelled cancels a paid online order and refunds payment', async () => {
     const { orderId } = await seedPaidOnline('pickup')
-    expect(answers(await api.push(token, [orderCancelled({ orderId })]))).toEqual([['flagged', 'online_order']])
-    expect(await order(orderId)).toMatchObject({ prep_status: 'placed', payment_status: 'paid' })
+    expect(answers(await api.push(token, [orderCancelled({ orderId })]))).toEqual([['applied', null]])
+    expect(await order(orderId)).toMatchObject({ prep_status: 'cancelled', payment_status: 'refunded' })
   })
 
   test('to cancelled is flagged not_from_till', async () => {

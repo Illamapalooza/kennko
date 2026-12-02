@@ -174,17 +174,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   const currentEngine = () => engines[activeGame];
 
   let leaderboard = {
-    todayLeaders: [
-      { catName: "Mochi", arcadePoints: 260, wins: 2 },
-      { catName: "Biko", arcadePoints: 160, wins: 1 },
-      { catName: "Latte", arcadePoints: 100, wins: 1 },
-    ],
-    weeklyChamps: [
-      { catName: "Mochi", arcadePoints: 640, wins: 5 },
-      { catName: "Biko", arcadePoints: 420, wins: 3 },
-      { catName: "Latte", arcadePoints: 300, wins: 2 },
-    ],
-    isDemo: true,
+    todayLeaders: [],
+    weeklyChamps: [],
   };
   let audienceCats = []; // real checked-in visitors + barista cats from the cafe
   let lbTab = 0;
@@ -274,7 +265,14 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   }
 
   async function submitRace(payload) {
-    if (!payload || !config?.apiUrl || !config?.deviceToken) return;
+    if (!payload) return;
+    // Broadcast result so participating checked-in phones can record it via their verified session.
+    channel.send("derby_race_result", payload);
+    if (!config?.apiUrl || !config?.deviceToken) {
+      setTimeout(() => { void fetchLeaderboard(); }, 2000);
+      setTimeout(() => { void fetchLeaderboard(); }, 5000);
+      return;
+    }
     try {
       const res = await fetch(`${config.apiUrl.replace(/\/+$/, "")}/v1/derby/races`, {
         method: "POST",

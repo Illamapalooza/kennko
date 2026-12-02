@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, Discount, Menu, OnlineQueueOrder, Order, PendingPaymentOrder, PrepStatus, Shift, Summary, TillCustomer, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, Discount, Menu, OnlineQueueOrder, Order, PaymentMethod, PendingPaymentOrder, PrepStatus, Shift, Summary, TillCustomer, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -107,6 +107,13 @@ export const api = {
   stampOrder: (id: number) => call<Order>('POST', `/api/orders/${id}/stamp`, {}),
   stampOnline: (id: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/stamp`, {}),
   voidOrder: (id: number, reason: string, managerPin: string) => call<Order>('POST', `/api/orders/${id}/void`, { reason, managerPin }),
+  voidOnline: (id: string, reason: string, managerPin: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/void`, { reason, managerPin }),
+  setOrderNote: (id: number, note: string) => call<Order>('POST', `/api/orders/${id}/note`, { note }),
+  setOnlineNote: (id: string, note: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/note`, { note }),
+  setOrderPaymentMethod: (id: number, method: PaymentMethod, ref?: string | null) =>
+    call<Order>('POST', `/api/orders/${id}/payment-method`, { method, ref: ref ?? null }),
+  setOnlinePaymentMethod: (id: string, method: PaymentMethod, ref?: string | null) =>
+    call<OnlineQueueOrder>('POST', `/api/online/${id}/payment-method`, { method, ref: ref ?? null }),
   /** `pin`: the person's own PIN, asked for in per-person mode so the change is credited to them. */
   setAvailable: (itemId: string, available: boolean, pin?: string) => call<Menu>('POST', '/api/menu/availability', { itemId, available, pin }),
   /**

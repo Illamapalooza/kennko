@@ -1,7 +1,7 @@
 import type { SyncEvent, SyncEventKind } from '@kennko/core'
 import type postgres from 'postgres'
 import type { OrderPushEvent } from '../push/notify.js'
-import { applyCancelled, applyOrderCreated, applyPrepStatus } from './counter-order.js'
+import { applyCancelled, applyOrderCreated, applyOrderNote, applyPaymentMethod, applyPrepStatus } from './counter-order.js'
 import { applyCustomerLinked, applyCustomerUnlinked, applyRewardUsed, applyStampAdded } from './loyalty-events.js'
 
 /** `notify`: the customer push a real online prep move owes, sent only after the push transaction commits. */
@@ -38,6 +38,8 @@ export function entityKeys(event: { kind: SyncEventKind; payload: unknown }): st
     case 'order.created':
     case 'order.prep_status':
     case 'order.cancelled':
+    case 'order.note':
+    case 'order.payment_method':
     case 'customer.linked':
     case 'customer.unlinked':
     case 'stamp.added':
@@ -122,6 +124,8 @@ const handlers: { [K in SyncEventKind]: Handler<K> } = {
   'order.created': applyOrderCreated,
   'order.prep_status': applyPrepStatus,
   'order.cancelled': applyCancelled,
+  'order.note': applyOrderNote,
+  'order.payment_method': applyPaymentMethod,
   'shift.opened': shiftOpened,
   'shift.closed': shiftClosed,
   'cash.moved': cashMoved,

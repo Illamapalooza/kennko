@@ -36,7 +36,7 @@ export default async function AdminOrdersPage({
       .not('prep_status', 'in', `(${q.check.excludePrep.join(',')})`)
       .order('created_at', { ascending: false }),
     db.from('orders').select(select).eq('channel', 'online')
-      .eq('payment_status', q.progress.paymentStatus)
+      .in('payment_status', q.progress.paymentStatuses)
       .in('prep_status', q.progress.prepStatuses)
       .order('created_at', { ascending: false }),
     db.from('orders').select(select).eq('channel', 'online')

@@ -62,3 +62,12 @@ export async function buyCosmetic(id: string): Promise<ActionResult> {
   revalidatePath('/account')
   return { ok: true }
 }
+
+export async function redeemVoucher(id: string): Promise<ActionResult & { code?: string }> {
+  const res = await call(`/v1/me/vouchers/${encodeURIComponent(id)}/redeem`, 'POST')
+  if (!res) return { ok: false, message: TRY_AGAIN }
+  if (!res.ok) return failure(res, 'We could not redeem that voucher. Try again.')
+  const data = (await res.json().catch(() => null)) as { redeemed?: { code?: string } } | null
+  revalidatePath('/account')
+  return { ok: true, code: data?.redeemed?.code }
+}

@@ -15,6 +15,7 @@ const LINKS: NavLink[] = [
   { href: '/admin/customers', label: 'Customers', minRole: 'manager' },
   { href: '/admin/reports', label: 'Reports', minRole: 'manager' },
   { href: '/admin/menu', label: 'Menu' },
+  { href: '/admin/vouchers', label: 'Vouchers' },
   { href: '/admin/cosmetics', label: 'Cosmetics', minRole: 'owner' },
   { href: '/admin/staff', label: 'Staff', minRole: 'owner' },
   { href: '/admin/devices', label: 'Tills', minRole: 'owner' },

@@ -25,10 +25,11 @@ const orderSchema = z.object({
   phone: z.string(),
   fulfilment: z.enum(['pickup', 'delivery']),
   courierBookedBy: z.enum(['customer', 'kennko']).optional(),
+  paymentMethod: z.enum(['gcash', 'cash']).optional(),
   address: z.string(),
   barangay: z.string(),
   fulfilAt: z.string(),
-  gcashReference: z.string(),
+  gcashReference: z.string().optional().default(''),
   note: z.string().optional().default(''),
   lines: z.array(lineSchema),
   claimedTotalCentavos: z.number().int(),
@@ -70,7 +71,7 @@ export function ordersRoutes(deps: AppDeps): Hono<AppEnv> {
     }
     const payload = form.get('order')
     const proof = form.get('proof')
-    if (typeof payload !== 'string' || !(proof instanceof File)) return malformed()
+    if (typeof payload !== 'string') return malformed()
 
     let json: unknown
     try {
@@ -81,9 +82,12 @@ export function ordersRoutes(deps: AppDeps): Hono<AppEnv> {
     const parsed = orderSchema.safeParse(json)
     if (!parsed.success) return malformed()
 
+    const isCashOnPickup = parsed.data.paymentMethod === 'cash' && parsed.data.fulfilment === 'pickup'
+    if (!isCashOnPickup && !(proof instanceof File)) return malformed()
+
     const result = await createOnlineOrder(deps, {
       order: parsed.data as SubmittedOrder,
-      proof: { bytes: new Uint8Array(await proof.arrayBuffer()), contentType: proof.type },
+      proof: proof instanceof File ? { bytes: new Uint8Array(await proof.arrayBuffer()), contentType: proof.type } : null,
       userId: c.get('userId'),
     })
 

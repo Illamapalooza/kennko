@@ -219,3 +219,74 @@ describe('food on the built-in menu', () => {
     expect(latte.modifierGroupIds).toEqual(['add-ons', 'milk-of-choice', 'cream-supreme'])
   })
 })
+
+describe('notes, payment method changes, Bank QR, and online voids', () => {
+  it('supports Bank QR payments and tallies them separately in shift summary', () => {
+    const store = createStore(':memory:', openNodeSqlite)
+    const shift = store.startShift(0, T, null)
+    const sale = store.createOrder(menu, order({ payment: { method: 'bank', ref: 'BPI-9988' } }), T, null)
+    expect(sale.paymentMethod).toBe('bank')
+    expect(sale.paymentRef).toBe('BPI-9988')
+    expect(sale.tenderedCentavos).toBeNull()
+    const summary = store.shiftSummary(shift)
+    expect(summary.bank).toEqual({ count: 1, totalCentavos: sale.totalCentavos })
+    expect(summary.expectedCashCentavos).toBe(0)
+  })
+
+  it('edits manual notes and payment methods regardless of order status (including done and voided)', () => {
+    const store = createStore(':memory:', openNodeSqlite)
+    const shift = store.startShift(0, T, null)
+    const sale = store.createOrder(menu, order({ payment: { method: 'cash', tenderedCentavos: 30000 } }), T, null)
+    store.advance(sale.id, T + 1, null)
+    store.advance(sale.id, T + 2, null)
+    store.advance(sale.id, T + 3, null) // done
+
+    const noted = store.setOrderNote(sale.id, 'Extra napkin + straw', T + 4, null)
+    expect(noted.status).toBe('done')
+    expect(noted.note).toBe('Extra napkin + straw')
+
+    const switched = store.setOrderPaymentMethod(sale.id, { method: 'bank', ref: 'QR123' }, T + 5, null)
+    expect(switched.paymentMethod).toBe('bank')
+    expect(switched.paymentRef).toBe('QR123')
+    expect(switched.tenderedCentavos).toBeNull()
+    expect(store.shiftSummary(shift).cash.totalCentavos).toBe(0)
+    expect(store.shiftSummary(shift).bank.totalCentavos).toBe(sale.totalCentavos)
+
+    const voided = store.voidOrder(sale.id, 'Duplicate', T + 6, null)
+    expect(voided.status).toBe('voided')
+    expect(store.setOrderNote(sale.id, 'Refunded via bank', T + 7, null).note).toBe('Refunded via bank')
+    expect(store.setOrderPaymentMethod(sale.id, { method: 'gcash', ref: 'GC99' }, T + 8, null).paymentMethod).toBe('gcash')
+  })
+
+  it('supports voiding, noting, and changing payment method on online orders', () => {
+    const store = createStore(':memory:', openNodeSqlite)
+    const id = '11111111-1111-4111-8111-111111111111'
+    store.replaceOnlineOrders([{
+      id,
+      businessDay: '2026-11-21',
+      ticketNumber: 1,
+      customerName: 'Ana',
+      fulfilment: 'pickup',
+      fulfilAt: '2026-11-21T02:00:00.000Z',
+      customerNote: null,
+      staffNote: null,
+      prepStatus: 'placed',
+      paymentMethod: 'cash',
+      paymentStatus: 'unpaid',
+      totalCentavos: 12000,
+      createdAt: '2026-11-21T01:00:00.000Z',
+      updatedAt: '2026-11-21T01:00:00.000Z',
+      lines: [{ name: 'Latte', size: 'M', quantity: 1, options: [], iceLevel: 'regular', iceServe: 'mixed', note: '' }],
+      delivery: null,
+      card: null,
+    }])
+
+    expect(store.setOnlineNote(id, 'Customer calling at gate', T, null).staffNote).toBe('Customer calling at gate')
+    expect(store.setOnlinePaymentMethod(id, { method: 'bank', ref: 'BDO1' }, T + 1, null).paymentMethod).toBe('bank')
+    expect(store.voidOnline(id, 'No-show', T + 2, null).prepStatus).toBe('cancelled')
+    expect(store.activeOnlineOrders()).toHaveLength(0)
+
+    const events = store.outboxEvents()
+    expect(events.map((e) => e.kind)).toEqual(['order.note', 'order.payment_method', 'order.cancelled'])
+  })
+})

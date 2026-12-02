@@ -35,6 +35,8 @@ export type SyncEventKind =
   | 'order.created'
   | 'order.prep_status'
   | 'order.cancelled'
+  | 'order.note'
+  | 'order.payment_method'
   | 'shift.opened'
   | 'shift.closed'
   | 'cash.moved'
@@ -70,6 +72,17 @@ export type SyncEvent = { id: string; seq: number; occurredAt: string; staffId: 
   | { kind: 'order.created'; payload: CounterOrderPayload }
   | { kind: 'order.prep_status'; payload: { orderId: string; to: PrepStatus } }
   | { kind: 'order.cancelled'; payload: { orderId: string; reason: string } }
+  | { kind: 'order.note'; payload: { orderId: string; note: string } }
+  | {
+      kind: 'order.payment_method'
+      payload: {
+        orderId: string
+        method: PaymentMethod
+        tenderedCentavos: number | null
+        changeCentavos: number | null
+        reference: string | null
+      }
+    }
   | { kind: 'shift.opened'; payload: { shiftId: string; openingFloatCentavos: number } }
   | { kind: 'shift.closed'; payload: { shiftId: string; countedCentavos: number; expectedCentavos: number; note: string } }
   | { kind: 'cash.moved'; payload: { id: string; shiftId: string; kind: 'in' | 'out'; amountCentavos: number; reason: string } }
@@ -110,6 +123,12 @@ export type OnlineQueueOrder = {
   delivery: { address: string; barangay: string; phone: string } | null
   /** Order total in integer centavos, shown on queue cards and POS History. Absent = older API. */
   totalCentavos?: number
+  /** Staff/manual note on the order (editable on POS regardless of status). Absent = older API. */
+  staffNote?: string | null
+  /** Live payment method (cash, gcash, bank). Absent = older API (assumed gcash). */
+  paymentMethod?: PaymentMethod
+  /** Payment status (paid, unpaid for cash-on-pickup, etc.). Absent = older API (assumed paid). */
+  paymentStatus?: PaymentStatus
   /** Stamp at pickup: `stamp` = to stamp, `stamped` = done, `paper` = a paper card, null = no card. Absent = older API. */
   card?: 'stamp' | 'stamped' | 'paper' | null
   /** Customer's dressed cat look for the wall, or null/absent when none or hidden. */
@@ -301,6 +320,16 @@ export function isOnlineQueueOrder(x: unknown): x is OnlineQueueOrder {
   if (!Number.isInteger(x.ticketNumber) || (x.ticketNumber as number) < 1) return false
   if (x.fulfilment !== 'pickup' && x.fulfilment !== 'delivery') return false
   if (x.customerNote !== null && !isStr(x.customerNote)) return false
+  if (x.staffNote !== undefined && x.staffNote !== null && !isStr(x.staffNote)) return false
+  if (x.paymentMethod !== undefined && x.paymentMethod !== 'cash' && x.paymentMethod !== 'gcash' && x.paymentMethod !== 'bank') return false
+  if (
+    x.paymentStatus !== undefined &&
+    x.paymentStatus !== 'unpaid' &&
+    x.paymentStatus !== 'pending_verification' &&
+    x.paymentStatus !== 'paid' &&
+    x.paymentStatus !== 'rejected' &&
+    x.paymentStatus !== 'refunded'
+  ) return false
   if (x.totalCentavos !== undefined && (!Number.isInteger(x.totalCentavos) || (x.totalCentavos as number) < 0)) return false
   if (x.card !== undefined && x.card !== null && x.card !== 'stamp' && x.card !== 'stamped' && x.card !== 'paper') return false
   if (!isStr(x.prepStatus) || !PREP_STATUSES.includes(x.prepStatus)) return false
@@ -321,9 +350,10 @@ export function onlinePrepDecision(
   to: PrepStatus,
   fulfilment: Fulfilment,
   paymentStatus: PaymentStatus,
+  allowUnpaid = false,
 ): OnlinePrepDecision {
   if (current === 'cancelled') return 'cancelled'
-  if (paymentStatus !== 'paid') return 'not_paid'
+  if (paymentStatus !== 'paid' && !(allowUnpaid && paymentStatus === 'unpaid')) return 'not_paid'
   if (to === 'cancelled') return 'refused'
   if (to === current) return 'same'
   return canMovePrep(current, to, fulfilment) ? 'move' : 'conflict'
@@ -419,6 +449,10 @@ export function eventSummary(kind: string, payload: unknown): EventSummary {
       return say(isStr(p.to) ? `Step to ${p.to}` : null)
     case 'order.cancelled':
       return say(isStr(p.reason) ? `Void: ${p.reason}` : null)
+    case 'order.note':
+      return say(isStr(p.note) ? (p.note ? `Note: ${p.note}` : 'Note cleared') : null)
+    case 'order.payment_method':
+      return say(isStr(p.method) ? `Payment changed to ${p.method}` : null)
     case 'shift.opened':
       return say('Shift opened', p.openingFloatCentavos)
     case 'shift.closed':

@@ -658,6 +658,8 @@ describe('every route as kennko_api', () => {
         values (${leaver}, 12, 'order', ${orderId}, ${NOW})`
       await db.sql`insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
         values (${leaver}, 18, 'adjustment', 'Welcome', ${OWNER}, ${NOW})`
+      await db.sql`insert into arcade_points_ledger (customer_id, delta, reason, note, created_at)
+        values (${leaver}, 30, 'arcade_game', 'Welcome', ${NOW})`
     })
     // The cat from joining, a bought and worn bandana (30 points) and a visit go too.
     const [bandana] = await asSuper(() => db.sql`select id from cosmetics where key = 'bandana'`)
@@ -708,16 +710,17 @@ describe('every route as kennko_api', () => {
     const joined = await ok('POST', '/v1/me/join', jwt, { ageConfirmed: true, privacyVersion: '2026-11' })
     expect((joined.customer as { owned: string[] }).owned).toEqual(['black', 'cream', 'ginger', 'tabby'])
     await asSuper(
-      () => db.sql`insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
+      () => db.sql`insert into arcade_points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
         values (${catLover}, 45, 'adjustment', 'Welcome', ${OWNER}, ${NOW})`,
     )
 
     const bought = await ok('POST', `/v1/me/cosmetics/${beanie.id}/buy`, jwt)
-    expect(bought.customer).toMatchObject({ points: 5 })
+    expect(bought.customer).toMatchObject({ arcadePoints: 5, points: 0 })
     expect((bought.customer as { owned: string[] }).owned).toContain('beanie')
     await ok('PUT', '/v1/me/cat', jwt, { name: ' Kape ', look: { coat: 'ginger', hat: 'beanie' }, showOnWall: false })
     expect((await ok('GET', '/v1/me', jwt)).customer).toMatchObject({
-      points: 5,
+      arcadePoints: 5,
+      points: 0,
       cat: { name: 'Kape', look: { coat: 'ginger', hat: 'beanie' }, showOnWall: false, hiddenByAdmin: false, visitEndsAt: null },
     })
 

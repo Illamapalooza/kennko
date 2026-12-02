@@ -102,7 +102,7 @@ describe('summariseDay', () => {
       },
       online: { orders: 2, totalCentavos: 55000, pickup: 1, delivery: 1 },
     })
-    expect(r.payments).toEqual({ cashCentavos: 39500, gcashCentavos: 55000 })
+    expect(r.payments).toEqual({ cashCentavos: 39500, gcashCentavos: 55000, bankCentavos: 0 })
     // The report adds up: the tills plus online are the day, and so are the two payment methods.
     expect(r.sales.counter.totalCentavos + r.sales.online.totalCentavos).toBe(r.sales.totalCentavos)
     expect(r.payments.cashCentavos + r.payments.gcashCentavos).toBe(r.sales.totalCentavos)
@@ -137,7 +137,7 @@ describe('summariseDay', () => {
     const r = summariseDay(rows({ orders: [...sales, voided, refunded, rejected, pending] }))
     expect(r.sales.orders).toBe(4)
     expect(r.sales.totalCentavos).toBe(94500)
-    expect(r.payments).toEqual({ cashCentavos: 39500, gcashCentavos: 55000 })
+    expect(r.payments).toEqual({ cashCentavos: 39500, gcashCentavos: 55000, bankCentavos: 0 })
     expect(r.cancelled).toEqual({
       counterVoids: { orders: 1, totalCentavos: 12000 },
       onlineRefunded: { orders: 1, totalCentavos: 18000 },
@@ -176,7 +176,7 @@ describe('summariseDay', () => {
         { method: 'cash', amountCentavos: 10000, status: 'recorded' },
       ],
     })
-    expect(summariseDay(rows({ orders: [o] })).payments).toEqual({ cashCentavos: 10000, gcashCentavos: 0 })
+    expect(summariseDay(rows({ orders: [o] })).payments).toEqual({ cashCentavos: 10000, gcashCentavos: 0, bankCentavos: 0 })
   })
 
   test('items: one row per item and size, by quantity then name; cancelled orders do not count', () => {
@@ -292,7 +292,7 @@ describe('summariseDay', () => {
         counter: { orders: 0, totalCentavos: 0, byTill: [] },
         online: { orders: 0, totalCentavos: 0, pickup: 0, delivery: 0 },
       },
-      payments: { cashCentavos: 0, gcashCentavos: 0 },
+      payments: { cashCentavos: 0, gcashCentavos: 0, bankCentavos: 0 },
       cancelled: { counterVoids: zero, onlineRefunded: zero, onlineRejected: zero },
       awaitingVerification: zero,
       other: zero,

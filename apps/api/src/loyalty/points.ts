@@ -97,3 +97,25 @@ export async function balance(tx: Tx, customerId: string): Promise<number> {
     select coalesce(sum(delta), 0)::int as total from points_ledger where customer_id = ${customerId}`
   return r!.total
 }
+
+/** Spendable Wall Arcade / Minigame points balance (used exclusively for cat cosmetics). */
+export async function arcadeBalance(tx: Tx, customerId: string): Promise<number> {
+  const [r] = await tx<{ total: number }[]>`
+    select coalesce(sum(delta), 0)::int as total from arcade_points_ledger where customer_id = ${customerId}`
+  return r!.total
+}
+
+/** Credits minigame points into the separate arcade_points_ledger (never touches order points). */
+export async function creditArcadePoints(
+  tx: Tx,
+  o: { customerId: string; delta: number; raceId?: string | null; note: string; now: Date },
+): Promise<number> {
+  if (o.delta <= 0) return 0
+  await mustLock(tx, o.customerId)
+  const written = await tx`
+    insert into arcade_points_ledger (customer_id, delta, reason, race_id, note, created_at)
+    values (${o.customerId}, ${o.delta}, 'arcade_game', ${o.raceId ?? null}, ${o.note}, ${o.now})
+    on conflict do nothing
+    returning id`
+  return written.length > 0 ? o.delta : 0
+}

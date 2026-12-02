@@ -12,7 +12,7 @@ import {
 } from '@kennko/core'
 import type postgres from 'postgres'
 import { lockCustomer } from './customers.js'
-import { balance } from './points.js'
+import { arcadeBalance } from './points.js'
 
 type Tx = postgres.TransactionSql
 type Sql = postgres.Sql | postgres.TransactionSql
@@ -123,16 +123,16 @@ export async function buyCosmetic(
     select 1 from customer_cosmetics where customer_id = ${customerId} and cosmetic_id = ${cosmeticId}`
   if (have) return { ok: true, kind: 'owned' }
 
-  const points = await balance(tx, customerId)
+  const points = await arcadeBalance(tx, customerId)
   if (points < item.price_points) {
-    return fail(409, 'NOT_ENOUGH_POINTS', `You need ${item.price_points - points} more points.`)
+    return fail(409, 'NOT_ENOUGH_POINTS', `You need ${item.price_points - points} more arcade points. Play Wall Arcade minigames to earn them.`)
   }
   await tx`
     insert into customer_cosmetics (customer_id, cosmetic_id, acquired_at)
     values (${customerId}, ${cosmeticId}, ${now})`
   if (item.price_points > 0) {
     await tx`
-      insert into points_ledger (customer_id, delta, reason, cosmetic_id, created_at)
+      insert into arcade_points_ledger (customer_id, delta, reason, cosmetic_id, created_at)
       values (${customerId}, ${-item.price_points}, 'cosmetic', ${cosmeticId}, ${now})`
   }
   return { ok: true, kind: 'bought' }

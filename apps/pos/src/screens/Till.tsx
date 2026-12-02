@@ -126,6 +126,7 @@ export function Till({ live, notify }: { live: Live; notify: (message: string) =
             <div className="tile tile-blue"><span>Sales</span><b>{formatPesos(summary.netCentavos)}</b><small>{summary.orderCount} order{summary.orderCount === 1 ? '' : 's'}</small></div>
             <div className="tile"><span>Cash</span><b>{formatPesos(summary.cash.totalCentavos)}</b><small>{summary.cash.count} order{summary.cash.count === 1 ? '' : 's'}</small></div>
             <div className="tile"><span>GCash</span><b>{formatPesos(summary.gcash.totalCentavos)}</b><small>{summary.gcash.count} order{summary.gcash.count === 1 ? '' : 's'}</small></div>
+            <div className="tile"><span>Bank QR</span><b>{formatPesos(summary.bank.totalCentavos)}</b><small>{summary.bank.count} order{summary.bank.count === 1 ? '' : 's'}</small></div>
             <div className="tile tile-amber"><span>Cash in drawer</span><b>{formatPesos(summary.expectedCashCentavos)}</b><small>expected</small></div>
           </div>
 

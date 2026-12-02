@@ -1,4 +1,5 @@
 import { ticketLabel, type Fulfilment, type PaymentStatus, type PrepStatus } from './order-status.ts'
+import type { PaymentMethod } from './order.ts'
 
 /** One order on the day (by `business_day`), with its payments. */
 export type DayOrderRow = {
@@ -16,7 +17,7 @@ export type DayOrderRow = {
   deliveryFeeCentavos: number
   totalCentavos: number
   flags: string[]
-  payments: { method: 'cash' | 'gcash'; amountCentavos: number; status: string }[]
+  payments: { method: PaymentMethod; amountCentavos: number; status: string }[]
 }
 
 /** One line of a day's order, as sold. */
@@ -87,7 +88,7 @@ export type DayReport = {
     }
     online: { orders: number; totalCentavos: number; pickup: number; delivery: number }
   }
-  payments: { cashCentavos: number; gcashCentavos: number }
+  payments: { cashCentavos: number; gcashCentavos: number; bankCentavos: number }
   cancelled: { counterVoids: Tally; onlineRefunded: Tally; onlineRejected: Tally }
   awaitingVerification: Tally
   /** Every other order of the day: e.g. a legacy unpaid row, or a cancelled online order never refunded or rejected. */
@@ -123,7 +124,7 @@ const tookMoney = (p: { status: string }) => p.status === 'recorded' || p.status
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0)
 const tally = (xs: DayOrderRow[]): Tally => ({ orders: xs.length, totalCentavos: sum(xs, (o) => o.totalCentavos) })
 const count = (xs: HeldSaleRow[]): Count => ({ count: xs.length, totalCentavos: sum(xs, (h) => h.totalCentavos ?? 0) })
-const paid = (orders: DayOrderRow[], method: 'cash' | 'gcash') =>
+const paid = (orders: DayOrderRow[], method: PaymentMethod) =>
   sum(orders, (o) => sum(o.payments.filter((p) => p.method === method && tookMoney(p)), (p) => p.amountCentavos))
 
 /**
@@ -229,7 +230,11 @@ export function summariseDay(rows: DayRows): DayReport {
         delivery: online.filter((o) => o.fulfilment === 'delivery').length,
       },
     },
-    payments: { cashCentavos: paid(counted, 'cash'), gcashCentavos: paid(counted, 'gcash') },
+    payments: {
+      cashCentavos: paid(counted, 'cash'),
+      gcashCentavos: paid(counted, 'gcash'),
+      bankCentavos: paid(counted, 'bank'),
+    },
     cancelled: {
       counterVoids: tally(counterVoids),
       onlineRefunded: tally(onlineRefunded),

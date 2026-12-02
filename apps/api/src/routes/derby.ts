@@ -75,9 +75,58 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json(out)
   })
 
+  /** `POST /v1/derby/races/player`: signed-in checked-in participant submits a finished game idempotently. */
+  app.post('/races/player', requireUser(deps), async (c) => {
+    const userId = c.get('userId')!
+    const raw = await c.req.json().catch(() => null)
+    const parsed = raceSchema.safeParse(raw)
+    if (!parsed.success) {
+      throw apiError(400, 'BAD_RACE_PAYLOAD', 'Invalid Derby race payload')
+    }
+    const data = parsed.data
+    const startedAt = new Date(data.startedAt)
+    const endedAt = new Date(data.endedAt)
+    if (endedAt.getTime() < startedAt.getTime()) {
+      throw apiError(400, 'BAD_RACE_TIMESTAMPS', 'endedAt must be after startedAt')
+    }
+    if (!data.entries.some((e) => e.customerId === userId)) {
+      throw apiError(403, 'NOT_A_PARTICIPANT', 'Only a participant in this game can submit its result')
+    }
+    const seen = new Set<string>()
+    for (const e of data.entries) {
+      if (seen.has(e.customerId)) throw apiError(400, 'DUPLICATE_RACER', 'Duplicate customer in race entries')
+      seen.add(e.customerId)
+    }
+    const now = deps.now()
+    const [visit] = await deps.sql<{ ends_at: Date }[]>`
+      select ends_at from visits where customer_id = ${userId} and ends_at > ${now}`
+    if (!visit) {
+      throw apiError(403, 'NOT_CHECKED_IN', 'Check in at the cafe wall to record arcade results')
+    }
+
+    const out = await recordDerbyRace(
+      deps.sql,
+      {
+        raceId: data.raceId,
+        game: data.game,
+        startedAt,
+        endedAt,
+        totalRacers: data.totalRacers,
+        winnerName: data.winnerName,
+        winnerTimeMs: data.winnerTimeMs,
+        winnerCustomerId: data.winnerCustomerId,
+        entries: data.entries,
+      },
+      now,
+    )
+    c.header('cache-control', 'no-store')
+    return c.json(out)
+  })
+
   /** `GET /v1/derby/leaderboard`: Today's Fastest + Weekly Champs (Manila time). */
   app.get('/leaderboard', async (c) => {
     const lb = await readDerbyLeaderboard(deps.sql, deps.now())
+    c.header('Access-Control-Allow-Origin', '*')
     c.header('cache-control', 'public, max-age=5')
     return c.json(lb)
   })

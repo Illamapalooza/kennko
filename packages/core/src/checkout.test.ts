@@ -125,4 +125,20 @@ describe('validateCheckout fulfilment time', () => {
   it('rejects an unparseable time', () => {
     expect(validateCheckout(pickup({ fulfilAt: 'soon' }), NOW)).toContain('Choose a valid time.')
   })
+
+  it('allows cash on pickup without a GCash reference, and rejects it for delivery', () => {
+    expect(validateCheckout(pickup({ paymentMethod: 'cash', gcashReference: '' }), NOW)).toEqual([])
+    expect(
+      validateCheckout(
+        pickup({
+          fulfilment: 'delivery',
+          address: '123 Main St',
+          barangay: 'Libertad',
+          paymentMethod: 'cash',
+          gcashReference: '',
+        }),
+        NOW,
+      ),
+    ).toContain('Cash on pickup is only available for pickup orders.')
+  })
 })

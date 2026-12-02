@@ -35,7 +35,7 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
   const freeIndex = cart.lines.findIndex((l) => l.reward)
 
   const tendered = entry === '' ? null : Math.round(Number(entry) * 100)
-  const enough = method === 'gcash' || (tendered !== null && tendered >= totalCentavos)
+  const enough = method !== 'cash' || (tendered !== null && tendered >= totalCentavos)
   const change = tendered !== null && tendered >= totalCentavos ? tendered - totalCentavos : null
 
   const press = (key: string) => {
@@ -111,7 +111,7 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
                 <b>{formatPesos(order.changeCentavos)}</b>
               </div>
             ) : (
-              <div className="paid-change"><span>GCash</span><b>{formatPesos(order.totalCentavos)}</b></div>
+              <div className="paid-change"><span>{PAYMENT_LABELS[order.paymentMethod]}</span><b>{formatPesos(order.totalCentavos)}</b></div>
             )}
             {order.customerCode ? (
               <div className="paid-card">
@@ -160,9 +160,13 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
             </>
           ) : (
             <div className="field">
-              <h3><label htmlFor="gcash-ref">GCash reference (optional)</label></h3>
-              <input id="gcash-ref" className="input" inputMode="numeric" maxLength={40} placeholder="Last digits of the reference number" value={ref} onChange={(e) => setRef(e.target.value)} />
-              <p className="muted">Check the customer's GCash confirmation before you confirm.</p>
+              <h3><label htmlFor="payment-ref">{method === 'bank' ? 'Bank QR / transfer reference (optional)' : 'GCash reference (optional)'}</label></h3>
+              <input id="payment-ref" className="input" inputMode="text" maxLength={40} placeholder="Last digits of the reference number" value={ref} onChange={(e) => setRef(e.target.value)} />
+              <p className="muted">
+                {method === 'bank'
+                  ? "Check the customer's bank transfer confirmation before you confirm."
+                  : "Check the customer's GCash confirmation before you confirm."}
+              </p>
             </div>
           )}
           {freeIndex >= 0 ? <p className="muted">Free drink: needs the internet and a manager PIN.</p> : null}

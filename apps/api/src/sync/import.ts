@@ -41,7 +41,7 @@ const orderSchema = z.object({
   totalCentavos: orderCentavos,
   payment: z.object({
     id: z.uuid(),
-    method: z.enum(['cash', 'gcash']),
+    method: z.enum(['cash', 'gcash', 'bank']),
     tenderedCentavos: orderCentavos.nullable(),
     changeCentavos: orderCentavos.nullable(),
     reference: z.string().max(NAME_MAX).nullable(),

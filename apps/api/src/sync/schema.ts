@@ -5,6 +5,8 @@ const KINDS = [
   'order.created',
   'order.prep_status',
   'order.cancelled',
+  'order.note',
+  'order.payment_method',
   'shift.opened',
   'shift.closed',
   'cash.moved',
@@ -92,7 +94,7 @@ export const orderCreatedPayload = z.object({
   totalCentavos: orderCentavos,
   payment: z.object({
     id: z.uuid(),
-    method: z.enum(['cash', 'gcash']),
+    method: z.enum(['cash', 'gcash', 'bank']),
     tenderedCentavos: orderCentavos.nullable(),
     changeCentavos: orderCentavos.nullable(),
     reference: z.string().max(NAME_MAX).nullable(),
@@ -114,6 +116,19 @@ export const cancelledPayload = z.object({
   orderId: z.uuid(),
   reason: z.string().max(200),
 }) satisfies z.ZodType<PayloadOf<'order.cancelled'>>
+
+export const orderNotePayload = z.object({
+  orderId: z.uuid(),
+  note: z.string().max(500),
+}) satisfies z.ZodType<PayloadOf<'order.note'>>
+
+export const paymentMethodPayload = z.object({
+  orderId: z.uuid(),
+  method: z.enum(['cash', 'gcash', 'bank']),
+  tenderedCentavos: orderCentavos.nullable(),
+  changeCentavos: orderCentavos.nullable(),
+  reference: z.string().max(NAME_MAX).nullable(),
+}) satisfies z.ZodType<PayloadOf<'order.payment_method'>>
 
 export const shiftOpenedPayload = z.object({
   shiftId: z.uuid(),
@@ -158,6 +173,8 @@ export const payloadSchemas: { [K in SyncEventKind]: z.ZodType<PayloadOf<K>> } =
   'order.created': orderCreatedPayload,
   'order.prep_status': prepStatusPayload,
   'order.cancelled': cancelledPayload,
+  'order.note': orderNotePayload,
+  'order.payment_method': paymentMethodPayload,
   'shift.opened': shiftOpenedPayload,
   'shift.closed': shiftClosedPayload,
   'cash.moved': cashMovedPayload,

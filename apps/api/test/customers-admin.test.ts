@@ -507,12 +507,12 @@ describe('the cosmetics catalogue (owner)', () => {
 
     const buyer = await customer({ name: 'Rich' })
     await db.sql`insert into cats (customer_id, name, equipped, updated_at) values (${buyer.id}, 'Rich', ${db.sql.json({ coat: 'ginger' })}, ${NOW})`
-    await db.sql`insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
+    await db.sql`insert into arcade_points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
       values (${buyer.id}, 200, 'adjustment', 'seed', ${ownerId}, ${NOW})`
     const [crown] = await db.sql<{ id: string }[]>`select id from cosmetics where key = 'crown'`
     const bought = await call('POST', `/v1/me/cosmetics/${crown!.id}/buy`, buyer.id)
     expect(bought.status, bought.text).toBe(200)
-    const [bal] = await db.sql<{ n: number }[]>`select sum(delta)::int as n from points_ledger where customer_id = ${buyer.id}`
+    const [bal] = await db.sql<{ n: number }[]>`select sum(delta)::int as n from arcade_points_ledger where customer_id = ${buyer.id}`
     expect(bal!.n).toBe(80)
   })
 

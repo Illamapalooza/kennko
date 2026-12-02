@@ -13,7 +13,7 @@ const time = (ms: number) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(
 export function reportCsv(orders: Order[]): string {
   const rows = [[
     'Day', 'Order #', 'Time', 'Status', 'Type', 'Customer', 'Drink', 'Size', 'Add-ons', 'Instructions', 'Qty', 'Line total',
-    'Order subtotal', 'Discount', 'Discount name', 'Order total', 'Payment', 'GCash ref', 'Void reason',
+    'Order subtotal', 'Discount', 'Discount name', 'Order total', 'Payment', 'Payment ref', 'Void reason', 'Order note',
   ].join(',')]
   for (const order of orders) {
     order.lines.forEach((line, index) => {
@@ -25,7 +25,7 @@ export function reportCsv(orders: Order[]): string {
         line.quantity, pesos(line.lineTotalCentavos),
         first ? pesos(order.subtotalCentavos) : '', first ? pesos(order.discountCentavos) : '', first ? order.discountLabel : '',
         first ? pesos(order.totalCentavos) : '', first ? PAYMENT_LABELS[order.paymentMethod] : '', first ? order.paymentRef : '',
-        first ? order.voidReason : '',
+        first ? order.voidReason : '', first ? (order.note ?? '') : '',
       ].map(cell).join(','))
     })
   }

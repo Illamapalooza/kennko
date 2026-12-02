@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
+import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { Modal } from '../components/Modal.tsx'
+import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { maskCode, onlineCardLabel, stampButtonLabel } from '../loyaltyText.ts'
 import { deliveryText, onlineAction, onlineColumn, onlineStage, onlineWhen } from '../onlineText.ts'
@@ -201,6 +202,7 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
                       )
                     })}
                   </ul>
+                  {order.note ? <p className="online-note"><i>{order.note}</i></p> : null}
                   <footer>
                     <span className="ticket-meta">
                       <b className="ticket-total">{formatPesos(order.totalCentavos)}</b>
@@ -256,12 +258,54 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
           }}
           onAssignCat={(visitor) => act(`c:${selectedCounter.id}`, () => api.assignOrderCat(selectedCounter.id, visitor?.look ?? null, visitor?.name, visitor?.key ?? null))}
           onSetTable={(tableNumber) => act(`c:${selectedCounter.id}`, () => api.setOrderTable(selectedCounter.id, tableNumber))}
+          onSaveNote={(note) => act(`c:${selectedCounter.id}`, async () => {
+            await api.setOrderNote(selectedCounter.id, note)
+            notify(note ? `Note saved on #${selectedCounter.number}.` : `Note cleared on #${selectedCounter.number}.`)
+          })}
+          onChangePayment={(method, ref) => act(`c:${selectedCounter.id}`, async () => {
+            await api.setOrderPaymentMethod(selectedCounter.id, method, ref)
+            notify(`Order #${selectedCounter.number} payment set to ${PAYMENT_LABELS[method]}.`)
+          })}
+          onAwardStory={selectedCounter.customerCode ? () => act(`c:${selectedCounter.id}`, async () => {
+            const res = await api.awardCustomerBonus(selectedCounter.customerCode!, 'social_share')
+            notify(res.alreadyAwarded ? 'Story/post bonus already awarded today.' : `+${res.awarded} pts awarded for Kennko story/post!`)
+          }) : undefined}
           onClose={closeDetail}
         />
       ) : null}
 
       {selectedOnline ? (
-        <OnlineOrderModal order={selectedOnline} now={now} onClose={closeDetail} />
+        <OnlineOrderModal
+          order={selectedOnline}
+          now={now}
+          busy={busy === `w:${selectedOnline.id}`}
+          voidStep={voidStep}
+          voidReason={voidReason}
+          onVoidReasonChange={setVoidReason}
+          onStartVoid={() => setVoidStep('reason')}
+          onConfirmVoidStep={() => setVoidStep('confirm')}
+          onCancelVoid={() => { setVoidStep('none'); setVoidReason('') }}
+          onProceedVoidPin={() => {
+            if (boot.pinMode === 'off') {
+              void act(`w:${selectedOnline.id}`, async () => {
+                await api.voidOnline(selectedOnline.id, voidReason.trim(), '')
+                notify(`Online order W${selectedOnline.ticketNumber} was voided.`)
+                closeDetail()
+              })
+            } else {
+              setVoidStep('pin')
+            }
+          }}
+          onSaveNote={(note) => act(`w:${selectedOnline.id}`, async () => {
+            await api.setOnlineNote(selectedOnline.id, note)
+            notify(note ? `Note saved on W${selectedOnline.ticketNumber}.` : `Note cleared on W${selectedOnline.ticketNumber}.`)
+          })}
+          onChangePayment={(method, ref) => act(`w:${selectedOnline.id}`, async () => {
+            await api.setOnlinePaymentMethod(selectedOnline.id, method, ref)
+            notify(`Order W${selectedOnline.ticketNumber} payment set to ${PAYMENT_LABELS[method]}.`)
+          })}
+          onClose={closeDetail}
+        />
       ) : null}
 
       {selectedCounter && voidStep === 'pin' ? (
@@ -272,6 +316,19 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
           onSubmit={async (pin: string) => {
             await api.voidOrder(selectedCounter.id, voidReason.trim(), pin)
             notify(`Order #${selectedCounter.number} was voided.`)
+            closeDetail()
+          }}
+        />
+      ) : null}
+
+      {selectedOnline && voidStep === 'pin' ? (
+        <PinPrompt
+          title="Manager PIN to void"
+          hint={`Voiding online order W${selectedOnline.ticketNumber}${typeof selectedOnline.totalCentavos === 'number' ? ` (${formatPesos(selectedOnline.totalCentavos)})` : ''} cancels it and notifies the customer.`}
+          onClose={() => setVoidStep('confirm')}
+          onSubmit={async (pin: string) => {
+            await api.voidOnline(selectedOnline.id, voidReason.trim(), pin)
+            notify(`Online order W${selectedOnline.ticketNumber} was voided.`)
             closeDetail()
           }}
         />
@@ -294,6 +351,9 @@ function CounterOrderModal({
   onProceedVoidPin,
   onAssignCat,
   onSetTable,
+  onSaveNote,
+  onChangePayment,
+  onAwardStory,
   onClose,
 }: {
   order: Order
@@ -309,6 +369,9 @@ function CounterOrderModal({
   /** The walking cat to tie the order to, or null to take the cat away. */
   onAssignCat: (visitor: WallVisitor | null) => void
   onSetTable: (tableNumber: number | null) => void
+  onSaveNote: (note: string) => void
+  onChangePayment: (method: PaymentMethod, ref: string | null) => void
+  onAwardStory?: () => void
   onClose: () => void
 }) {
   // The order's cat is a walking cat by its visit key; an order from before the key existed falls back to the look.
@@ -319,7 +382,16 @@ function CounterOrderModal({
         <p className="muted">
           {clockTime(order.createdAt)} · {order.customerName || ORDER_TYPE_LABELS[order.type]} · {ORDER_TYPE_LABELS[order.type]} · {PAYMENT_LABELS[order.paymentMethod]} · <b>{formatPesos(order.totalCentavos)}</b>
         </p>
-        {order.customerCode ? <p className="muted">Kennko card: <b>{maskCode(order.customerCode)}</b></p> : null}
+        {order.customerCode ? (
+          <p className="muted" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>Kennko card: <b>{maskCode(order.customerCode)}</b></span>
+            {onAwardStory && voidStep === 'none' ? (
+              <button type="button" className="pill pill-amber" disabled={busy} onClick={onAwardStory}>
+                +25 pts Story
+              </button>
+            ) : null}
+          </p>
+        ) : null}
         <ul className="detail-lines">
           {order.lines.map((line, i) => {
             const extras = [...line.modifiers.map((m) => m.name), iceLabel(line.iceLevel, line.iceServe), line.note].filter(Boolean).join(', ')
@@ -387,6 +459,13 @@ function CounterOrderModal({
           </div>
         ) : null}
 
+        {voidStep === 'none' ? (
+          <>
+            <OrderNoteEditor note={order.note ?? ''} busy={busy} onSave={onSaveNote} />
+            <PaymentMethodEditor method={order.paymentMethod} paymentRef={order.paymentRef} busy={busy} onSave={onChangePayment} />
+          </>
+        ) : null}
+
         {voidStep === 'reason' ? (
           <div className="stack">
             <h3><label htmlFor="orders-void-reason">Why is it being voided?</label></h3>
@@ -432,13 +511,44 @@ function CounterOrderModal({
   )
 }
 
-function OnlineOrderModal({ order, now, onClose }: { order: OnlineQueueOrder; now: number; onClose: () => void }) {
+function OnlineOrderModal({
+  order,
+  now,
+  busy,
+  voidStep,
+  voidReason,
+  onVoidReasonChange,
+  onStartVoid,
+  onConfirmVoidStep,
+  onCancelVoid,
+  onProceedVoidPin,
+  onSaveNote,
+  onChangePayment,
+  onClose,
+}: {
+  order: OnlineQueueOrder
+  now: number
+  busy: boolean
+  voidStep: 'none' | 'reason' | 'confirm' | 'pin'
+  voidReason: string
+  onVoidReasonChange: (v: string) => void
+  onStartVoid: () => void
+  onConfirmVoidStep: () => void
+  onCancelVoid: () => void
+  onProceedVoidPin: () => void
+  onSaveNote: (note: string) => void
+  onChangePayment: (method: PaymentMethod, ref: string | null) => void
+  onClose: () => void
+}) {
   const where = deliveryText(order)
+  const payMethod: PaymentMethod = order.paymentMethod ?? 'gcash'
   return (
     <Modal title={`Order W${order.ticketNumber}`} onClose={onClose}>
       <div className="stack">
         <p className="muted">
           {order.customerName} · {onlineWhen(order, now)} · {onlineStage(order.prepStatus, order.fulfilment) || order.prepStatus}
+          {' · '}{PAYMENT_LABELS[payMethod]}
+          {order.paymentStatus === 'unpaid' ? ' (Cash on pickup)' : ''}
           {typeof order.totalCentavos === 'number' ? <> · <b>{formatPesos(order.totalCentavos)}</b></> : null}
         </p>
         <ul className="detail-lines">
@@ -452,15 +562,64 @@ function OnlineOrderModal({ order, now, onClose }: { order: OnlineQueueOrder; no
             )
           })}
         </ul>
-        {order.customerNote ? <p className="online-note"><i>{order.customerNote}</i></p> : null}
+        {order.customerNote ? <p className="online-note"><i>Customer note: {order.customerNote}</i></p> : null}
         {where ? <p className="online-where">{where}</p> : null}
-        <button type="button" className="btn btn-primary btn-block" onClick={onClose}>Close</button>
+
+        {voidStep === 'none' ? (
+          <>
+            <OrderNoteEditor note={order.staffNote ?? ''} busy={busy} onSave={onSaveNote} />
+            <PaymentMethodEditor method={payMethod} busy={busy} onSave={onChangePayment} />
+          </>
+        ) : null}
+
+        {voidStep === 'reason' ? (
+          <div className="stack">
+            <h3><label htmlFor="online-void-reason">Why is it being voided?</label></h3>
+            <div className="walking-cat-chips">
+              {VOID_REASONS.map((r) => (
+                <button type="button" key={r} className={`pill${voidReason === r ? ' pill-amber' : ''}`} onClick={() => onVoidReasonChange(r)}>
+                  {r}
+                </button>
+              ))}
+            </div>
+            <input
+              id="online-void-reason"
+              className="input"
+              value={voidReason}
+              maxLength={120}
+              placeholder="Reason for voiding…"
+              autoFocus
+              onChange={(e) => onVoidReasonChange(e.target.value)}
+            />
+            <div className="row-actions">
+              <button type="button" className="btn btn-quiet grow" onClick={onCancelVoid}>Keep order</button>
+              <button type="button" className="btn btn-danger grow" disabled={!voidReason.trim()} onClick={onConfirmVoidStep}>Continue</button>
+            </div>
+          </div>
+        ) : voidStep === 'confirm' ? (
+          <div className="stack">
+            <p className="error" role="alert">
+              Void online order W{order.ticketNumber}{typeof order.totalCentavos === 'number' ? ` (${formatPesos(order.totalCentavos)})` : ''}? Reason: “{voidReason.trim()}”. This cancels the order and notifies the customer.
+            </p>
+            <div className="row-actions">
+              <button type="button" className="btn btn-quiet grow" onClick={onCancelVoid}>Keep order</button>
+              <button type="button" className="btn btn-danger grow" disabled={busy} onClick={onProceedVoidPin}>Confirm void</button>
+            </div>
+          </div>
+        ) : voidStep === 'none' ? (
+          <div className="row-actions">
+            {order.prepStatus !== 'cancelled' ? (
+              <button type="button" className="btn btn-ghost-danger" onClick={onStartVoid}>Void order</button>
+            ) : null}
+            <button type="button" className="btn btn-primary grow" onClick={onClose}>Close</button>
+          </div>
+        ) : null}
       </div>
     </Modal>
   )
 }
 
-/** A paid online order: forward-only (no Back, no Void: admin cancels and refunds), and no money. */
+/** An online order in the till queue (paid GCash/Bank or Cash on pickup). */
 function OnlineTicket({
   order,
   now,
@@ -485,6 +644,9 @@ function OnlineTicket({
       <header>
         <b className="ticket-number">W{order.ticketNumber}</b>
         <span className="ticket-who">{order.customerName}</span>
+        {order.paymentStatus === 'unpaid' && order.paymentMethod === 'cash' ? (
+          <span className="pill pill-queued">Cash on pickup</span>
+        ) : null}
         <span className="pill pill-amber">Online</span>
       </header>
       <p className="online-when">
@@ -503,6 +665,7 @@ function OnlineTicket({
         })}
       </ul>
       {order.customerNote ? <p className="online-note"><i>{order.customerNote}</i></p> : null}
+      {order.staffNote ? <p className="online-note"><b>Note:</b> {order.staffNote}</p> : null}
       {where ? <p className="online-where">{where}</p> : null}
       <footer>
         <span className="ticket-meta">

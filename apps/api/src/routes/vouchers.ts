@@ -1,0 +1,106 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { requireStaff, type AppEnv } from '../auth.js'
+import type { AppDeps } from '../create-app.js'
+import { apiError, invalid } from '../http.js'
+import {
+  activeVouchers,
+  allVouchers,
+  applyCustomerVoucher,
+  createVoucher,
+  lookupVoucherByCode,
+  patchVoucher,
+  recentRedeemedVouchers,
+} from '../loyalty/vouchers.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const createSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(200).optional().default(''),
+    discountKind: z.enum(['amount', 'percent']),
+    discountValue: z.number().int().min(1),
+    pointsCost: z.number().int().min(1).max(100_000),
+    minOrderCentavos: z.number().int().min(0).max(10_000_000).optional().default(0),
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(10_000).optional(),
+  })
+  .refine(
+    (v) => (v.discountKind === 'percent' ? v.discountValue <= 100 : v.discountValue <= 10_000_000),
+    'Percent discounts must be 1–100%.',
+  )
+
+const patchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    description: z.string().trim().max(200).optional(),
+    discountKind: z.enum(['amount', 'percent']).optional(),
+    discountValue: z.number().int().min(1).optional(),
+    pointsCost: z.number().int().min(1).max(100_000).optional(),
+    minOrderCentavos: z.number().int().min(0).max(10_000_000).optional(),
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().int().min(0).max(10_000).optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), 'Send at least one field to update.')
+
+const useSchema = z.object({
+  note: z.string().trim().max(200).optional(),
+})
+
+export function voucherRoutes(deps: AppDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>()
+
+  app.get('/', async (c) => {
+    c.header('cache-control', 'no-store')
+    return c.json({ vouchers: await activeVouchers(deps.sql) })
+  })
+
+  app.get('/all', requireStaff(deps), async (c) => {
+    const [vouchers, redeemed] = await Promise.all([
+      allVouchers(deps.sql),
+      recentRedeemedVouchers(deps.sql),
+    ])
+    c.header('cache-control', 'no-store')
+    return c.json({ vouchers, redeemed })
+  })
+
+  app.post('/', requireStaff(deps, 'owner'), async (c) => {
+    const parsed = createSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message ?? 'Invalid voucher fields.')
+    const voucher = await createVoucher(deps.sql, parsed.data, deps.now())
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher }, 201)
+  })
+
+  app.patch('/:id', requireStaff(deps, 'owner'), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const parsed = patchSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return invalid(parsed.error.issues[0]?.message ?? 'Invalid voucher update.')
+    const out = await patchVoucher(deps.sql, id, parsed.data, deps.now())
+    if ('ok' in out) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: out })
+  })
+
+  app.get('/code/:code', requireStaff(deps), async (c) => {
+    const found = await lookupVoucherByCode(deps.sql, c.req.param('code'))
+    if (!found) throw apiError(404, 'NOT_FOUND', 'No voucher with that code.')
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: found })
+  })
+
+  app.post('/redeemed/:id/use', requireStaff(deps), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const parsed = useSchema.safeParse(await c.req.json().catch(() => ({})))
+    const note = parsed.success ? (parsed.data.note ?? null) : null
+    const out = await applyCustomerVoucher(deps.sql, id, c.get('staff').id, note, deps.now())
+    if ('ok' in out) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: out })
+  })
+
+  return app
+}

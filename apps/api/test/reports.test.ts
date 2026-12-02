@@ -50,7 +50,7 @@ async function report(date: string): Promise<DayReport> {
 
 /** The day's sales, cash and GCash summed straight from the tables, apart from the report's code. */
 async function independent(date: string) {
-  const [row] = await db.sql<{ orders: number; total: number; cash: number; gcash: number }[]>`
+  const [row] = await db.sql<{ orders: number; total: number; cash: number; gcash: number; bank: number }[]>`
     select
       (select count(*)::int from orders where business_day = ${date} and prep_status <> 'cancelled' and payment_status = 'paid') as orders,
       (select coalesce(sum(total_centavos), 0)::int from orders
@@ -60,7 +60,10 @@ async function independent(date: string) {
           and p.status in ('recorded', 'verified') and p.method = 'cash') as cash,
       (select coalesce(sum(p.amount_centavos), 0)::int from payments p join orders o on o.id = p.order_id
         where o.business_day = ${date} and o.prep_status <> 'cancelled' and o.payment_status = 'paid'
-          and p.status in ('recorded', 'verified') and p.method = 'gcash') as gcash`
+          and p.status in ('recorded', 'verified') and p.method = 'gcash') as gcash,
+      (select coalesce(sum(p.amount_centavos), 0)::int from payments p join orders o on o.id = p.order_id
+        where o.business_day = ${date} and o.prep_status <> 'cancelled' and o.payment_status = 'paid'
+          and p.status in ('recorded', 'verified') and p.method = 'bank') as bank`
   return row!
 }
 
@@ -68,9 +71,9 @@ async function expectAddsUp(r: DayReport) {
   const sums = await independent(r.date)
   expect(r.sales.orders).toBe(sums.orders)
   expect(r.sales.totalCentavos).toBe(sums.total)
-  expect(r.payments).toEqual({ cashCentavos: sums.cash, gcashCentavos: sums.gcash })
+  expect(r.payments).toEqual({ cashCentavos: sums.cash, gcashCentavos: sums.gcash, bankCentavos: sums.bank })
   expect(r.sales.counter.totalCentavos + r.sales.online.totalCentavos).toBe(r.sales.totalCentavos)
-  expect(r.payments.cashCentavos + r.payments.gcashCentavos).toBe(r.sales.totalCentavos)
+  expect(r.payments.cashCentavos + r.payments.gcashCentavos + r.payments.bankCentavos).toBe(r.sales.totalCentavos)
   // Every order of the day is in exactly one bucket.
   const [all] = await db.sql<{ n: number; total: number }[]>`
     select count(*)::int as n, coalesce(sum(total_centavos), 0)::int as total from orders where business_day = ${r.date}`
@@ -257,7 +260,7 @@ describe('the day report adds up', () => {
     const r = await report(day)
     await expectAddsUp(r)
     expect(r.sales).toMatchObject({ orders: 1, totalCentavos: 30000, online: { orders: 1, totalCentavos: 30000, pickup: 1, delivery: 0 } })
-    expect(r.payments).toEqual({ cashCentavos: 0, gcashCentavos: 30000 })
+    expect(r.payments).toEqual({ cashCentavos: 0, gcashCentavos: 30000, bankCentavos: 0 })
     expect(r.cancelled.onlineRefunded).toEqual({ orders: 1, totalCentavos: 18000 })
     expect(r.cancelled.onlineRejected).toEqual({ orders: 1, totalCentavos: 9000 })
     expect(r.awaitingVerification).toEqual({ orders: 1, totalCentavos: 7500 })

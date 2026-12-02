@@ -1,4 +1,4 @@
-import type { CosmeticView, MeView } from '@kennko/core'
+import type { CosmeticView, MeView, VoucherView } from '@kennko/core'
 import { publicFetch, userFetch } from '@/lib/api/client'
 
 type Card = NonNullable<NonNullable<MeView['customer']>['card']>
@@ -38,6 +38,19 @@ export async function loadCosmetics(): Promise<CosmeticView[]> {
     return (await res.json()) as CosmeticView[]
   } catch (err) {
     console.error('[account] cosmetics failed:', (err as Error).message)
+    return []
+  }
+}
+
+/** Active vouchers customers can redeem with Order Points. */
+export async function loadVouchers(): Promise<VoucherView[]> {
+  try {
+    const res = await publicFetch('/v1/vouchers')
+    if (res.status !== 200) return []
+    const data = (await res.json()) as { vouchers?: VoucherView[] }
+    return Array.isArray(data.vouchers) ? data.vouchers : []
+  } catch (err) {
+    console.error('[account] vouchers failed:', (err as Error).message)
     return []
   }
 }

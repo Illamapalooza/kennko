@@ -376,7 +376,7 @@ test('prep placed → preparing → ready → completed in one push; a change af
   expect(await count('order_events', other.payload.orderId)).toBe(2)
 })
 
-test('a till cancel on an online order is flagged online_order; a prep step that skips ahead is a prep_conflict', async () => {
+test('a till cancel on an online order cancels and refunds it; a prep step that skips ahead is a prep_conflict', async () => {
   const { token } = await seedDevice(db.sql)
   const [o] = await db.sql`
     insert into orders (channel, order_code, fulfilment, prep_status, payment_status, business_day,
@@ -389,10 +389,10 @@ test('a till cancel on an online order is flagged online_order; a prep step that
   const res = await api.push(token, [prepStatus({ orderId, to: 'ready' }), orderCancelled({ orderId })])
   expect(res.results.map((r) => [r.result, r.reason])).toEqual([
     ['applied', 'prep_conflict'],
-    ['flagged', 'online_order'],
+    ['applied', null],
   ])
-  expect(await orderRow(orderId)).toMatchObject({ prep_status: 'placed', payment_status: 'paid' })
-  expect(await count('order_events', orderId)).toBe(0)
+  expect(await orderRow(orderId)).toMatchObject({ prep_status: 'cancelled', payment_status: 'refunded' })
+  expect(await count('order_events', orderId)).toBe(1)
 })
 
 test('impossible totals are held invalid: totals; the shift\'s later sales, cash moves and close still apply', async () => {

@@ -160,6 +160,29 @@ export function DerbyController({
       }
     })
 
+    ch.on('broadcast', { event: 'derby_race_result' }, ({ payload }) => {
+      const data = payload as { entries?: { customerId?: string }[] } | null
+      if (!data?.entries?.some((e) => e.customerId === cat.customerId)) return
+      void fetch('/api/derby/races', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((res: { rewards?: RewardPayload[] } | null) => {
+          const mine = res?.rewards?.find((r) => r.customerId === cat.customerId)
+          if (!mine) return
+          setTodayPoints(mine.todayPointsEarned)
+          setWins(mine.derbyWins)
+          setLastAward(mine.pointsAwarded)
+          if (mine.unlockedScarfNow) {
+            setUnlockedScarf(true)
+            setJustUnlocked(true)
+          }
+        })
+        .catch(() => { /* best effort */ })
+    })
+
     ch.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         setConnected(true)

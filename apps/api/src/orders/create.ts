@@ -32,7 +32,7 @@ export type SubmittedOrder = CheckoutInput & {
 
 export type CreateOrderInput = {
   order: SubmittedOrder
-  proof: { bytes: Uint8Array; contentType: string }
+  proof: { bytes: Uint8Array; contentType: string } | null
   /** From a verified bearer token, never from the body. */
   userId: string | null
 }
@@ -180,8 +180,14 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
 
   if (order.lines.length === 0) return fail(400, 'EMPTY_CART', 'Your cart is empty.')
 
-  const image = validateImage(proof.bytes, proof.bytes.length)
-  if (!image.ok) return fail(400, 'BAD_PROOF', image.error)
+  const isCashOnPickup = order.paymentMethod === 'cash' && order.fulfilment === 'pickup'
+  let image: { ok: true; extension: string; contentType: string } | null = null
+  if (!isCashOnPickup) {
+    if (!proof) return fail(400, 'BAD_PROOF', 'Upload your GCash receipt screenshot.')
+    const validated = validateImage(proof.bytes, proof.bytes.length)
+    if (!validated.ok) return fail(400, 'BAD_PROOF', validated.error)
+    image = validated
+  }
 
   // ---- Reprice from the published menu with live sold-out marks (Ruling P1). ----
   let snapshot: MenuSnapshot | null
@@ -240,15 +246,17 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
 
   for (let attempt = 1; ; attempt++) {
     const orderCode = makeCode()
-    const proofPath = `proofs/${orderCode}/${crypto.randomUUID()}.${image.extension}`
+    const proofPath = isCashOnPickup ? null : `proofs/${orderCode}/${crypto.randomUUID()}.${image!.extension}`
 
-    try {
-      await deps.proofs.upload(proofPath, proof.bytes, image.contentType)
-    } catch (err) {
-      console.error('payment proof upload failed', err)
-      // The object may have landed even though the call failed.
-      await removeQuietly(deps, proofPath)
-      return fail(500, 'UPLOAD_FAILED', 'We could not save your payment screenshot. Please try again.')
+    if (proofPath && proof && image) {
+      try {
+        await deps.proofs.upload(proofPath, proof.bytes, image.contentType)
+      } catch (err) {
+        console.error('payment proof upload failed', err)
+        // The object may have landed even though the call failed.
+        await removeQuietly(deps, proofPath)
+        return fail(500, 'UPLOAD_FAILED', 'We could not save your payment screenshot. Please try again.')
+      }
     }
 
     try {
@@ -263,7 +271,7 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
             delivery_lat, delivery_lng, delivery_accuracy_m, delivery_distance_km,
             fulfil_at, subtotal_centavos, delivery_fee_centavos, total_centavos
           ) values (
-            'online', ${orderCode}, ${order.fulfilment}, 'placed', 'pending_verification',
+            'online', ${orderCode}, ${order.fulfilment}, 'placed', ${isCashOnPickup ? 'unpaid' : 'pending_verification'},
             ${businessDay}, 'W', ${ticketNumber}, ${snapshot.version},
             ${order.name.trim()}, ${order.phone.replace(/[\s-]/g, '')}, ${order.email.trim().toLowerCase()},
             -- The signed-in customer's Kennko card, when they have one (Plan 7 Ruling 9); a guest has none.
@@ -293,10 +301,16 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
           }
         }
 
-        await tx`
-          insert into payments (order_id, method, amount_centavos, reference, proof_path, status)
-          values (${orderId}, 'gcash', ${total}, ${order.gcashReference.trim().toUpperCase()}, ${proofPath},
-                  'pending_verification')`
+        if (isCashOnPickup) {
+          await tx`
+            insert into payments (order_id, method, amount_centavos, status)
+            values (${orderId}, 'cash', ${total}, 'unpaid')`
+        } else {
+          await tx`
+            insert into payments (order_id, method, amount_centavos, reference, proof_path, status)
+            values (${orderId}, 'gcash', ${total}, ${order.gcashReference.trim().toUpperCase()}, ${proofPath},
+                    'pending_verification')`
+        }
         await tx`insert into order_events (order_id, kind, to_value) values (${orderId}, 'created', 'placed')`
 
         return { orderId, ticketNumber }
@@ -326,7 +340,7 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
       }
     } catch (err) {
       // Do not leave a billed orphan behind a failed insert.
-      await removeQuietly(deps, proofPath)
+      if (proofPath) await removeQuietly(deps, proofPath)
       if (isOrderCodeCollision(err) && attempt < MAX_CODE_ATTEMPTS) continue
       console.error('order insert failed', err)
       return fail(500, 'ORDER_FAILED', 'Could not save the order')

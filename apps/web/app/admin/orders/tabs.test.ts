@@ -82,7 +82,7 @@ describe('orderQueries', () => {
     const q = orderQueries(now)
     expect(q.check).toEqual({ paymentStatus: 'pending_verification', excludePrep: ['cancelled'] })
     expect(q.progress).toEqual({
-      paymentStatus: 'paid',
+      paymentStatuses: ['paid', 'unpaid'],
       prepStatuses: ['placed', 'preparing', 'ready', 'out_for_delivery'],
     })
     expect(q.done).toEqual({

@@ -118,6 +118,38 @@ export type HistoryOrderView = {
   }[]
 }
 
+/** A voucher in the catalogue that customers can redeem using order points. */
+export type VoucherView = {
+  id: string
+  name: string
+  description: string
+  discountKind: 'amount' | 'percent'
+  /** Centavos when `discountKind === 'amount'`, or integer 1–100 when `'percent'`. */
+  discountValue: number
+  /** Order points required to redeem this voucher. */
+  pointsCost: number
+  minOrderCentavos: number
+  isActive: boolean
+  sortOrder: number
+}
+
+/** A redeemed voucher held by a customer, with a unique code (`KV-XXXXXX`) to apply in Admin. */
+export type CustomerVoucherView = {
+  id: string
+  code: string
+  voucherId: string
+  name: string
+  discountKind: 'amount' | 'percent'
+  discountValue: number
+  minOrderCentavos: number
+  pointsSpent: number
+  status: 'active' | 'used' | 'voided'
+  redeemedAt: string
+  usedAt: string | null
+  customerName?: string
+  customerCode?: string
+}
+
 /**
  * `GET /v1/me` (and join, rename): the signed-in person's Kennko card, or null before they join. The email is never
  * echoed (the website already has it).
@@ -131,10 +163,15 @@ export type MeView = {
     stampMode: StampMode
     /** Null while the customer is on a paper card. */
     card: { stamps: { stampedAt: string }[]; fullCards: number } | null
+    /** Order points (earned from orders & bonuses; spent only on vouchers). */
     points: number
+    /** Minigame / Arcade points (earned from Wall Arcade games; spent only on cat cosmetics). */
+    arcadePoints?: number
     cat: { name: string; look: CatLook; showOnWall: boolean; hiddenByAdmin: boolean; visitEndsAt: string | null }
     /** Keys of every cosmetic the customer may wear (starters and bought). */
     owned: string[]
+    /** Redeemed vouchers belonging to this customer (active first, then recent used). */
+    vouchers?: CustomerVoucherView[]
   } | null
 }
 
@@ -183,7 +220,7 @@ export type CustomerDetail = CustomerListItem & {
   ledger: {
     id: string
     delta: number
-    reason: 'order' | 'order_reversed' | 'cosmetic' | 'adjustment'
+    reason: 'order' | 'order_reversed' | 'cosmetic' | 'adjustment' | 'voucher' | 'checkin' | 'card_scan' | 'social_share' | 'derby_reward'
     ticket: string | null
     note: string | null
     byName: string | null

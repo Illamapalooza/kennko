@@ -69,6 +69,7 @@ export function OrderClient({
 
   const [fulfilment, setFulfilment] = useState<Fulfilment>('pickup')
   const [courierBookedBy, setCourierBookedBy] = useState<CourierBookedBy>('customer')
+  const [paymentMethod, setPaymentMethod] = useState<'gcash' | 'cash'>('gcash')
   const [scheduled, setScheduled] = useState(false)
   const [form, setForm] = useState({
     // Prefilled for a signed-in customer, still editable: the account name is
@@ -264,17 +265,17 @@ export function OrderClient({
 
   async function submit() {
     const effectiveFulfilAt = scheduled ? form.fulfilAt : asapManilaIso()
+    const effectivePaymentMethod: 'gcash' | 'cash' = fulfilment === 'pickup' ? paymentMethod : 'gcash'
     const problems = validateCheckout({
       name: form.name, email: form.email, phone: form.phone,
-      fulfilment, address: form.address, barangay: form.barangay,
+      fulfilment, paymentMethod: effectivePaymentMethod,
+      address: form.address, barangay: form.barangay,
       fulfilAt: effectiveFulfilAt, gcashReference: form.gcashReference,
     })
-    if (!proof) problems.push('Upload your GCash receipt screenshot.')
+    if (effectivePaymentMethod === 'gcash' && !proof) problems.push('Upload your GCash receipt screenshot.')
     if (problems.length > 0) { setErrors(problems); return }
-    // Narrowed for real rather than asserted: problems is non-empty above if
-    // proof is null, so reaching here means it is a File.
     const proofFile = proof
-    if (!proofFile) return
+    if (effectivePaymentMethod === 'gcash' && !proofFile) return
 
     setErrors([])
     setSubmitting(true)
@@ -283,9 +284,11 @@ export function OrderClient({
     body.set('order', JSON.stringify({
       name: form.name, email: form.email, phone: form.phone,
       fulfilment,
+      paymentMethod: effectivePaymentMethod,
       ...(fulfilment === 'delivery' ? { courierBookedBy } : {}),
       address: form.address, barangay: form.barangay,
-      fulfilAt: scheduled ? withManilaOffset(form.fulfilAt) : effectiveFulfilAt, gcashReference: form.gcashReference,
+      fulfilAt: scheduled ? withManilaOffset(form.fulfilAt) : effectiveFulfilAt,
+      gcashReference: effectivePaymentMethod === 'gcash' ? form.gcashReference : '',
       note: form.note,
       claimedTotalCentavos: total,
       pin: fulfilment === 'delivery' ? pin : null,
@@ -295,7 +298,9 @@ export function OrderClient({
         iceLevel: l.iceLevel, iceServe: l.iceServe, note: l.note,
       })),
     }))
-    body.set('proof', proofFile)
+    if (effectivePaymentMethod === 'gcash' && proofFile) {
+      body.set('proof', proofFile)
+    }
 
     try {
       const response = await fetch('/api/orders', { method: 'POST', body })
@@ -324,11 +329,13 @@ export function OrderClient({
         <DoneStep
           orderCode={orderCode}
           signedIn={Boolean(customer)}
+          cashOnPickup={fulfilment === 'pickup' && paymentMethod === 'cash'}
           onOrderAgain={() => {
             setOrderCode(null)
             setProof(null)
             setPin(null)
             setScheduled(false)
+            setPaymentMethod('gcash')
             setForm((f) => ({ ...f, gcashReference: '', note: '', fulfilAt: '' }))
             setStep('menu')
           }}
@@ -443,7 +450,7 @@ export function OrderClient({
         <div className="order-main">
         <CheckoutStep
           lines={lines} subtotal={subtotal} fee={fee} total={total}
-          fulfilment={fulfilment} setFulfilment={(f) => { setFulfilment(f); setErrors([]) }}
+          fulfilment={fulfilment} setFulfilment={(f) => { setFulfilment(f); if (f === 'delivery') setPaymentMethod('gcash'); setErrors([]) }}
           courierBookedBy={courierBookedBy} setCourierBookedBy={(c) => { setCourierBookedBy(c); setErrors([]) }}
           scheduled={scheduled} setScheduled={(v) => { setScheduled(v); if (!v) set({ fulfilAt: '' }); setErrors([]) }}
           zones={zones} form={form} set={set} errors={errors}
@@ -458,7 +465,10 @@ export function OrderClient({
       {step === 'pay' ? (
         <div className="order-main">
         <PayStep
-          total={total} form={form} set={set} errors={errors}
+          total={total} fulfilment={fulfilment}
+          paymentMethod={fulfilment === 'pickup' ? paymentMethod : 'gcash'}
+          setPaymentMethod={(m) => { setPaymentMethod(m); setErrors([]) }}
+          form={form} set={set} errors={errors}
           proof={proof} setProof={setProof} submitting={submitting}
           onBack={() => setStep('checkout')} onSubmit={submit}
         />
@@ -724,9 +734,12 @@ function CheckoutStep({
 }
 
 function PayStep({
-  total, form, set, errors, proof, setProof, submitting, onBack, onSubmit,
+  total, fulfilment, paymentMethod, setPaymentMethod, form, set, errors, proof, setProof, submitting, onBack, onSubmit,
 }: {
   total: number
+  fulfilment: Fulfilment
+  paymentMethod: 'gcash' | 'cash'
+  setPaymentMethod: (m: 'gcash' | 'cash') => void
   form: Record<string, string>
   set: (patch: Record<string, string>) => void
   errors: string[]
@@ -736,31 +749,64 @@ function PayStep({
   onBack: () => void
   onSubmit: () => void
 }) {
+  const isCash = fulfilment === 'pickup' && paymentMethod === 'cash'
   return (
     <>
       <button type="button" className="link-back" onClick={onBack} disabled={submitting}>
         ‹ {backTarget('pay')?.label}
       </button>
-      <h1>Pay {formatPesos(total)} with GCash</h1>
+      <h1>{isCash ? `Pay ${formatPesos(total)} on pickup` : `Pay ${formatPesos(total)} with GCash`}</h1>
 
-      <div className="order-card">
-        <img className="order-qr" src="/gcash-qr.png" alt="GCash QR code" />
-        <p>Send exactly <strong>{formatPesos(total)}</strong>, then enter the reference number below.</p>
-      </div>
+      {fulfilment === 'pickup' ? (
+        <div className="order-choice" role="group" aria-label="Payment method">
+          <button
+            type="button"
+            aria-pressed={paymentMethod === 'gcash'}
+            disabled={submitting}
+            onClick={() => setPaymentMethod('gcash')}
+          >
+            GCash
+          </button>
+          <button
+            type="button"
+            aria-pressed={paymentMethod === 'cash'}
+            disabled={submitting}
+            onClick={() => setPaymentMethod('cash')}
+          >
+            Cash on pickup
+          </button>
+        </div>
+      ) : null}
 
-      <div className="order-card">
-        <label className="order-field">
-          <span>GCash reference number</span>
-          <input value={form.gcashReference}
-                 onChange={(e) => set({ gcashReference: e.target.value })} required />
-        </label>
-        <label className="order-field">
-          <span>Receipt screenshot</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp"
-                 onChange={(e) => setProof(e.target.files?.[0] ?? null)} required />
-        </label>
-        {proof ? <p>Attached: {proof.name}</p> : null}
-      </div>
+      {isCash ? (
+        <div className="order-card">
+          <p>
+            Pay <strong>{formatPesos(total)}</strong> in cash at the counter when you pick up your order.
+            No screenshot or reference number needed — we will start preparing your order once submitted.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="order-card">
+            <img className="order-qr" src="/gcash-qr.png" alt="GCash QR code" />
+            <p>Send exactly <strong>{formatPesos(total)}</strong>, then enter the reference number below.</p>
+          </div>
+
+          <div className="order-card">
+            <label className="order-field">
+              <span>GCash reference number</span>
+              <input value={form.gcashReference}
+                     onChange={(e) => set({ gcashReference: e.target.value })} required />
+            </label>
+            <label className="order-field">
+              <span>Receipt screenshot</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp"
+                     onChange={(e) => setProof(e.target.files?.[0] ?? null)} required />
+            </label>
+            {proof ? <p>Attached: {proof.name}</p> : null}
+          </div>
+        </>
+      )}
 
       {errors.length > 0 ? (
         <div className="order-error" role="alert">
@@ -780,10 +826,12 @@ function PayStep({
 function DoneStep({
   orderCode,
   signedIn,
+  cashOnPickup,
   onOrderAgain,
 }: {
   orderCode: string
   signedIn: boolean
+  cashOnPickup: boolean
   onOrderAgain: () => void
 }) {
   const [copied, setCopied] = useState(false)
@@ -812,11 +860,18 @@ function DoneStep({
         </button>
       </div>
 
-      <p className="order-note">
-        <strong>Not confirmed yet.</strong> A barista still has to check your GCash
-        payment against the app. You will get a confirmation email once they do —
-        please do not travel here or expect delivery before that.
-      </p>
+      {cashOnPickup ? (
+        <p className="order-note">
+          <strong>Cash on pickup.</strong> Your order has been sent to the bar. Pay in cash
+          at the counter when you pick up your drinks.
+        </p>
+      ) : (
+        <p className="order-note">
+          <strong>Not confirmed yet.</strong> A barista still has to check your GCash
+          payment against the app. You will get a confirmation email once they do —
+          please do not travel here or expect delivery before that.
+        </p>
+      )}
 
       <div className="done-actions">
         <a className="sheet-add" href={`/order/${orderCode}`}>
