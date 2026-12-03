@@ -91,7 +91,53 @@ export default async function AccountPage({
         <div className="qr" role="img" aria-label={`QR code for ${card.publicCode}`} dangerouslySetInnerHTML={{ __html: svg }} />
         <p className="kcode" aria-label="Your code">{card.publicCode}</p>
         <p className="account-guest">Show this at the counter, or read the code out.</p>
-        <ul className="account-guest" style={{ textAlign: 'left', margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.5 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 10,
+            marginTop: 14,
+            textAlign: 'left',
+          }}
+        >
+          <div
+            style={{
+              border: '1.5px solid #c7d9ff',
+              background: '#f2f6ff',
+              borderRadius: 12,
+              padding: '10px 12px',
+            }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0055FF', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              Order points
+            </div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.2, marginTop: 2 }}>
+              {card.points}
+            </div>
+            <div style={{ fontSize: '0.75rem', opacity: 0.72, marginTop: 2 }}>
+              From orders · for vouchers
+            </div>
+          </div>
+          <div
+            style={{
+              border: '1.5px solid #fde2a8',
+              background: '#fffaf0',
+              borderRadius: 12,
+              padding: '10px 12px',
+            }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#b45309', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              Arcade points
+            </div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.2, marginTop: 2 }}>
+              {card.arcadePoints ?? 0}
+            </div>
+            <div style={{ fontSize: '0.75rem', opacity: 0.72, marginTop: 2 }}>
+              From minigames · for cosmetics
+            </div>
+          </div>
+        </div>
+        <ul className="account-guest" style={{ textAlign: 'left', margin: '12px 0 0', paddingLeft: 18, lineHeight: 1.5 }}>
           <li><strong>+1 order pt</strong> per ₱10 spent on orders (for Vouchers)</li>
           <li><strong>+15 order pts</strong> walk your cat in via the wall QR (daily)</li>
           <li><strong>+10 order pts</strong> scan your Kennko card at the counter (daily)</li>
