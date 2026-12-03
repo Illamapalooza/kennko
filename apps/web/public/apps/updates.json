@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 111,
-    "versionName": "0.1.11",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-094158/kennko-pos.apk",
-    "notes": "Display order totals on POS queue cards and online History rows"
+    "versionCode": 112,
+    "versionName": "0.1.12",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-054706/kennko-pos.apk",
+    "notes": "Static check-in QR for POS and wall"
   },
   "wall": {
     "versionCode": 8,
