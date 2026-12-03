@@ -8,6 +8,7 @@ import {
   allVouchers,
   applyCustomerVoucher,
   createVoucher,
+  deleteVoucher,
   lookupVoucherByCode,
   patchVoucher,
   recentRedeemedVouchers,
@@ -82,6 +83,15 @@ export function voucherRoutes(deps: AppDeps): Hono<AppEnv> {
     if ('ok' in out) throw apiError(out.status, out.code, out.message)
     c.header('cache-control', 'no-store')
     return c.json({ voucher: out })
+  })
+
+  app.delete('/:id', requireStaff(deps, 'owner'), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const out = await deleteVoucher(deps.sql, id)
+    if (!out.ok) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true })
   })
 
   app.get('/code/:code', requireStaff(deps), async (c) => {

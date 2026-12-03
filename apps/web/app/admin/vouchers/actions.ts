@@ -120,3 +120,17 @@ export async function applyVoucherAction(id: string, note?: string): Promise<Res
   revalidatePath('/account')
   return { ok: true }
 }
+
+export async function deleteVoucherAction(id: string): Promise<Result> {
+  await requireOwner()
+  const out = await callApiWithCode(
+    `/v1/vouchers/${encodeURIComponent(id)}`,
+    'DELETE',
+    undefined,
+    { forbidden: 'Only the owner can delete vouchers.' },
+  )
+  if (!out.ok) return { ok: false, message: out.message }
+  revalidatePath('/admin/vouchers')
+  revalidatePath('/account')
+  return { ok: true }
+}

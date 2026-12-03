@@ -5,6 +5,7 @@ import { formatPesos, type CustomerVoucherView, type VoucherView } from '@kennko
 import {
   applyVoucherAction,
   createVoucherAction,
+  deleteVoucherAction,
   lookupVoucherAction,
   saveVoucherAction,
   type VoucherForm,
@@ -303,6 +304,14 @@ function VoucherEditRow({ voucher, isOwner }: { voucher: VoucherView; isOwner: b
     })
   }
 
+  function remove() {
+    setMsg(null)
+    start(async () => {
+      const res = await deleteVoucherAction(voucher.id)
+      if (!res.ok) setMsg({ ok: false, text: res.message })
+    })
+  }
+
   return (
     <div className="section-card" style={{ display: 'grid', gap: 8 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -339,6 +348,9 @@ function VoucherEditRow({ voucher, isOwner }: { voucher: VoucherView; isOwner: b
           </label>
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={save}>
             {pending ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" className="btn btn-secondary" disabled={pending} onClick={remove}>
+            Delete
           </button>
           {msg ? <span className={msg.ok ? 'report-note' : 'admin-error'}>{msg.text}</span> : null}
         </div>

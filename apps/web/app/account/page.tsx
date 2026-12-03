@@ -102,9 +102,11 @@ export default async function AccountPage({
 
       <div className="area-stamps">
         <StampCard customer={card} />
-        <div style={{ marginTop: 16 }}>
-          <VouchersPanel orderPoints={card.points} catalogue={vouchers} redeemed={card.vouchers ?? []} />
-        </div>
+        {vouchers.length > 0 || (card.vouchers ?? []).length > 0 ? (
+          <div style={{ marginTop: 16 }}>
+            <VouchersPanel orderPoints={card.points} catalogue={vouchers} redeemed={card.vouchers ?? []} />
+          </div>
+        ) : null}
       </div>
 
       <div className="area-cat">

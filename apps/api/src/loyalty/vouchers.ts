@@ -151,6 +151,18 @@ export async function patchVoucher(sql: postgres.Sql, id: string, patch: PatchVo
   })) as VoucherView | Failure
 }
 
+/** Owner deletes a voucher that no customer has redeemed yet. Redeemed vouchers must be switched off instead. */
+export async function deleteVoucher(sql: postgres.Sql, id: string): Promise<{ ok: true } | Failure> {
+  return (await sql.begin(async (tx) => {
+    const [item] = await tx<{ id: string }[]>`select id from vouchers where id = ${id} for update`
+    if (!item) return fail(404, 'NOT_FOUND', 'Voucher not found.')
+    const [used] = await tx`select 1 from customer_vouchers where voucher_id = ${id} limit 1`
+    if (used) return fail(409, 'IN_USE', 'A customer already redeemed this voucher. Uncheck Active instead.')
+    await tx`delete from vouchers where id = ${id}`
+    return { ok: true as const }
+  })) as { ok: true } | Failure
+}
+
 /** Customer redeems Order Points (`points_ledger`) into a single-use voucher code (`KV-XXXXXX`). */
 export async function redeemVoucher(
   tx: Tx,
