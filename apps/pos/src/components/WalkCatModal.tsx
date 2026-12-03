@@ -70,7 +70,7 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
     <Modal title="Walk your cat in" onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, textAlign: 'center', padding: '4px 0' }}>
         <p style={{ margin: 0, fontWeight: 700, fontSize: 16, color: '#0055FF' }}>
-          Scan to walk your cat into Kennko &amp; earn +15 pts!
+          Scan to walk your cat into Kennko &amp; earn +15 arcade pts!
         </p>
         {loading ? (
           <p className="muted" style={{ margin: '24px 0' }}>Loading QR code…</p>

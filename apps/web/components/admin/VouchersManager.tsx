@@ -15,9 +15,9 @@ function discountText(kind: 'amount' | 'percent', value: number): string {
   return kind === 'percent' ? `${value}% off` : `${formatPesos(value)} off`
 }
 
-/** Shows implied cashback rate against 1 order pt = ₱10 spent so the owner can calibrate voucher point costs. */
+/** Shows implied cashback rate against 1 order pt = ₱50 spent so the owner can calibrate voucher point costs. */
 function scaleHint(kind: 'amount' | 'percent', value: number, pointsCost: number): string {
-  const spendPesos = pointsCost * 10
+  const spendPesos = pointsCost * 50
   if (kind === 'amount') {
     const pct = spendPesos > 0 ? ((value / 100 / spendPesos) * 100).toFixed(1) : '0'
     return `Requires ₱${spendPesos.toLocaleString()} spend (~${pct}% return)`
@@ -162,8 +162,8 @@ export function VouchersManager({
         <section className="section-card">
           <h2>Create a voucher</h2>
           <p className="report-note">
-            Order points are earned at <strong>1 pt per ₱10 spent</strong> (plus daily check-in/scan/story bonuses).
-            As a guide, <strong>40 pts for ₱20 off</strong> is a ~5% return (on top of the 8-stamp free drink).
+            Order points are earned at <strong>1 pt per ₱50 spent</strong> (plus tagged story bonus).
+            As a guide, <strong>8 pts for ₱20 off</strong> is a ~5% return (on top of the 8-stamp free drink).
           </p>
           <form onSubmit={onCreate} style={{ display: 'grid', gap: 10, maxWidth: 520, marginTop: 10 }}>
             <label>

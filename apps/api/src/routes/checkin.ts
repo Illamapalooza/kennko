@@ -5,7 +5,7 @@ import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
-import { creditDailyBonus } from '../loyalty/points.js'
+import { creditDailyArcadeBonus } from '../loyalty/points.js'
 import { checkinSecret, codeMatches, startOrExtendVisit } from '../loyalty/visits.js'
 import { hit } from '../rate-limit.js'
 
@@ -33,7 +33,7 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
       if (!(await lockCustomer(tx, userId))) return null
       await ensureCat(tx, userId, now)
       const endsAt = await startOrExtendVisit(tx, userId, now)
-      const bonus = await creditDailyBonus(tx, {
+      const bonus = await creditDailyArcadeBonus(tx, {
         customerId: userId,
         reason: 'checkin',
         delta: POINTS_PER_CHECKIN,

@@ -304,14 +304,14 @@ describe('points', () => {
   it('reversal after the points were spent', async () => {
     const c = await customer()
     const orderId = await counterOrder({ customerId: c.id, subtotal: 24000 })
-    expect(await tx((t) => creditOrderPoints(t, orderId, NOW))).toBe(24)
+    expect(await tx((t) => creditOrderPoints(t, orderId, NOW))).toBe(4)
     await db.sql`insert into points_ledger (customer_id, delta, reason, cosmetic_id, created_at)
-      values (${c.id}, -20, 'cosmetic', (select id from cosmetics where key = 'kennko-cup'), ${NOW})`
-    expect(await tx((t) => balance(t, c.id))).toBe(4)
-    expect(await tx((t) => reverseOrderPoints(t, orderId, NOW))).toBe(-24)
+      values (${c.id}, -3, 'cosmetic', (select id from cosmetics where key = 'kennko-cup'), ${NOW})`
+    expect(await tx((t) => balance(t, c.id))).toBe(1)
+    expect(await tx((t) => reverseOrderPoints(t, orderId, NOW))).toBe(-4)
     const [rev] = await db.sql`select delta from points_ledger where order_id = ${orderId} and reason = 'order_reversed'`
-    expect(rev!.delta).toBe(-24)
-    expect(await tx((t) => balance(t, c.id))).toBe(-20)
+    expect(rev!.delta).toBe(-4)
+    expect(await tx((t) => balance(t, c.id))).toBe(-3)
     expect(await tx((t) => reverseOrderPoints(t, orderId, NOW))).toBe(0)
     expect((await db.sql`select count(*)::int as n from points_ledger where customer_id = ${c.id}`)[0]!.n).toBe(3)
   })
@@ -328,16 +328,16 @@ describe('points', () => {
   it('a second credit still writes one row', async () => {
     const c = await customer()
     const id = await counterOrder({ customerId: c.id })
-    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(12)
+    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(2)
     expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(0)
     expect((await db.sql`select count(*)::int as n from points_ledger where order_id = ${id}`)[0]!.n).toBe(1)
   })
 
-  it('₱300 with a ₱40 free line earns 26 points; under ₱10 earns nothing and writes no row', async () => {
+  it('₱300 with a ₱40 free line earns 5 points; under ₱50 earns nothing and writes no row', async () => {
     const c = await customer()
     const id = await counterOrder({ customerId: c.id, subtotal: 30000, rewardLine: 4000 })
-    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(26)
-    const small = await counterOrder({ customerId: c.id, subtotal: 900 })
+    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(5)
+    const small = await counterOrder({ customerId: c.id, subtotal: 4900 })
     expect(await tx((t) => creditOrderPoints(t, small, NOW))).toBe(0)
     expect(await db.sql`select id from points_ledger where order_id = ${small}`).toHaveLength(0)
   })
@@ -352,7 +352,7 @@ describe('points', () => {
       values ('online', 'KNK-PTS1', 'delivery', 'completed', 'paid', '2026-11-21', 'W', 1, 'Ana', '09170000000',
         'a@x.test', ${NOW}, '1 Street', 'Libertad', ${zone!.id}, 12000, 5000, 17000, ${c.id})
       returning id`
-    expect(await tx((t) => creditOrderPoints(t, o!.id as string, NOW))).toBe(12)
+    expect(await tx((t) => creditOrderPoints(t, o!.id as string, NOW))).toBe(2)
   })
 
   it('dropOrderPoints deletes the order rows for that customer, so the right customer can be credited', async () => {
@@ -363,7 +363,7 @@ describe('points', () => {
     expect(await tx((t) => dropOrderPoints(t, id, wrong.id))).toBe(1)
     expect(await tx((t) => balance(t, wrong.id))).toBe(0)
     await db.sql`update orders set customer_id = ${right.id} where id = ${id}`
-    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(12)
+    expect(await tx((t) => creditOrderPoints(t, id, NOW))).toBe(2)
   })
 
   it('adjustPoints writes an adjustment row by staff with a note', async () => {

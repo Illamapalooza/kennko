@@ -138,10 +138,9 @@ export default async function AccountPage({
           </div>
         </div>
         <ul className="account-guest" style={{ textAlign: 'left', margin: '12px 0 0', paddingLeft: 18, lineHeight: 1.5 }}>
-          <li><strong>+1 order pt</strong> per ₱10 spent on orders (for Vouchers)</li>
-          <li><strong>+15 order pts</strong> walk your cat in via the wall QR (daily)</li>
-          <li><strong>+10 order pts</strong> scan your Kennko card at the counter (daily)</li>
-          <li><strong>+25 order pts</strong> share a Kennko story/post &amp; show your barista (daily)</li>
+          <li><strong>+1 order pt</strong> per ₱50 spent on orders (for Vouchers)</li>
+          <li><strong>+15 arcade pts</strong> walk your cat in via the wall QR (daily · for cosmetics)</li>
+          <li><strong>+1 order pt</strong> share a Kennko story/post tagging Kennko &amp; show your barista (daily)</li>
           <li><strong>Arcade pts</strong> from Wall Arcade minigames (for Cat Cosmetics)</li>
         </ul>
       </div>

@@ -26,7 +26,7 @@ async function loadShopStatus(): Promise<ShopStatusState> {
 }
 
 export default async function AdminOverviewPage() {
-  await requireStaff()
+  const staff = await requireStaff()
   const [ordersToCheck, soldOut, status, orders, shopStatus] = await Promise.all([
     countOrdersToCheck(),
     countSoldOut(),
@@ -38,7 +38,17 @@ export default async function AdminOverviewPage() {
 
   return (
     <>
-      <h1>Overview</h1>
+      <div className="admin-page-head">
+        <div>
+          <h1>Overview</h1>
+          <p className="admin-page-sub">Welcome back, {staff.fullName}. Here&apos;s what needs attention today.</p>
+        </div>
+        <div className="admin-quick-links">
+          <Link href="/admin/orders" className="btn btn-primary">Orders</Link>
+          <Link href="/admin/qr" className="btn btn-secondary">Check-in QR</Link>
+          <Link href="/admin/vouchers" className="btn btn-secondary">Vouchers</Link>
+        </div>
+      </div>
 
       <ShopHoursCard initial={shopStatus} />
 
@@ -69,8 +79,10 @@ export default async function AdminOverviewPage() {
         </ul>
       )}
 
-      <OrderAlertsButton />
-      <InstallAppButton label="Install Kennko Admin" className="btn btn-primary" />
+      <div className="admin-footer-actions">
+        <OrderAlertsButton />
+        <InstallAppButton label="Install Kennko Admin" className="btn btn-secondary" />
+      </div>
     </>
   )
 }

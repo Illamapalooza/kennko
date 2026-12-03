@@ -387,7 +387,7 @@ function CounterOrderModal({
             <span>Kennko card: <b>{maskCode(order.customerCode)}</b></span>
             {onAwardStory && voidStep === 'none' ? (
               <button type="button" className="pill pill-amber" disabled={busy} onClick={onAwardStory}>
-                +25 pts Story
+                +1 pt Story
               </button>
             ) : null}
           </p>

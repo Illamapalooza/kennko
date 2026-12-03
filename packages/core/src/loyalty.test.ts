@@ -26,7 +26,7 @@ describe('constants', () => {
     expect(CODE_ALPHABET).toBe('23456789ABCDEFGHJKMNPQRSTUVWXYZ')
     expect(CODE_ALPHABET).toHaveLength(31)
     expect(STAMPS_PER_CARD).toBe(8)
-    expect(CENTAVOS_PER_POINT).toBe(1000)
+    expect(CENTAVOS_PER_POINT).toBe(5000)
     expect(LINKED_RECENT_MS).toBe(1_800_000)
     expect(LOOKUPS_PER_MINUTE).toBe(30)
   })
@@ -95,12 +95,12 @@ describe('formatPublicCode', () => {
 })
 
 describe('orderPoints', () => {
-  it('earns a point per ₱10 after discount', () => {
-    expect(orderPoints({ subtotalCentavos: 24500, discountCentavos: 0, rewardLineCentavos: 0 })).toBe(24)
-    expect(orderPoints({ subtotalCentavos: 999, discountCentavos: 0, rewardLineCentavos: 0 })).toBe(0)
+  it('earns a point per ₱50 after discount', () => {
+    expect(orderPoints({ subtotalCentavos: 24500, discountCentavos: 0, rewardLineCentavos: 0 })).toBe(4)
+    expect(orderPoints({ subtotalCentavos: 4999, discountCentavos: 0, rewardLineCentavos: 0 })).toBe(0)
   })
   it('takes the discount and the free drink off first', () => {
-    expect(orderPoints({ subtotalCentavos: 30000, discountCentavos: 3000, rewardLineCentavos: 4000 })).toBe(23)
+    expect(orderPoints({ subtotalCentavos: 30000, discountCentavos: 3000, rewardLineCentavos: 4000 })).toBe(4)
   })
   it('is never negative', () => {
     expect(orderPoints({ subtotalCentavos: 4000, discountCentavos: 0, rewardLineCentavos: 9000 })).toBe(0)

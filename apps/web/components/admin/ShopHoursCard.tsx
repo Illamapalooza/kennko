@@ -27,7 +27,7 @@ export function ShopHoursCard({ initial }: { initial: ShopStatusState }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: '0 0 4px' }}>Shop status &amp; closing time</h2>
-          <p className="admin-notice" style={{ margin: 0 }}>
+          <p className="report-note" style={{ margin: 0 }}>
             Opens 10:00 AM weekdays · 3:00 PM weekends. Auto-closes at your closing time unless opened manually.
           </p>
         </div>
@@ -46,15 +46,16 @@ export function ShopHoursCard({ initial }: { initial: ShopStatusState }) {
           {status.openNow ? 'Close Kennko' : 'Open Kennko'}
         </button>
 
-        <label htmlFor="admin-closing-time" style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+        <label htmlFor="admin-closing-time" style={{ fontWeight: 700, fontSize: '0.9rem', marginLeft: 4 }}>
           Closing time
         </label>
         <input
           id="admin-closing-time"
           type="time"
+          className="admin-input"
           value={closingDraft}
           onChange={(e) => setClosingDraft(e.target.value)}
-          style={{ padding: '8px 10px', borderRadius: 10, border: '2px solid #0d1b3d', font: 'inherit' }}
+          style={{ width: 'auto', minWidth: 132 }}
         />
         <button
           type="button"
@@ -67,7 +68,7 @@ export function ShopHoursCard({ initial }: { initial: ShopStatusState }) {
         {status.closingTime ? (
           <button
             type="button"
-            className="btn"
+            className="btn btn-secondary"
             disabled={pending}
             onClick={() => apply({ closingTime: null })}
           >

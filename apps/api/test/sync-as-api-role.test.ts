@@ -524,10 +524,10 @@ describe('every route as kennko_api', () => {
     expect(await run((tx) => unclaim(tx, { claimId }, NOW))).toBe('unclaimed')
     expect(await run((tx) => removeOrderStamp(tx, orders[1]!, NOW))).toBe('removed')
 
-    expect(await run((tx) => creditOrderPoints(tx, orders[2]!, NOW))).toBe(12)
+    expect(await run((tx) => creditOrderPoints(tx, orders[2]!, NOW))).toBe(2)
     await run((tx) => adjustPoints(tx, { customerId: member, delta: 3, note: 'Welcome', staffId: OWNER, now: NOW }))
-    expect(await run((tx) => reverseOrderPoints(tx, orders[2]!, NOW))).toBe(-12)
-    expect(await run((tx) => creditOrderPoints(tx, orders[3]!, NOW))).toBe(12)
+    expect(await run((tx) => reverseOrderPoints(tx, orders[2]!, NOW))).toBe(-2)
+    expect(await run((tx) => creditOrderPoints(tx, orders[3]!, NOW))).toBe(2)
     expect(await run((tx) => dropOrderPoints(tx, orders[3]!, member))).toBe(1)
     expect(await run((tx) => balance(tx, member))).toBe(3)
     expect(await run((tx) => cardSummary(tx, member))).toMatchObject({ fullCards: 0 })
@@ -591,11 +591,11 @@ describe('every route as kennko_api', () => {
       stamps: await db.sql`select count(*)::int as n from stamps where customer_id = ${member}`,
       linked: await db.sql`select count(*)::int as n from orders where customer_id = ${member}`,
     }))
-    // The void released the claim; the free sale earned 14 and lost them; the unlinked sale left nothing.
+    // The void released the claim; the free sale earned 2 and lost them; the unlinked sale left nothing.
     expect(state.card).toBeUndefined()
     expect(state.ledger.map((r) => [r.delta, r.reason])).toEqual([
-      [14, 'order'],
-      [-14, 'order_reversed'],
+      [2, 'order'],
+      [-2, 'order_reversed'],
     ])
     expect(state.stamps[0]!.n).toBe(0)
     expect(state.linked[0]!.n).toBe(1)
@@ -619,8 +619,8 @@ describe('every route as kennko_api', () => {
       () => db.sql`select delta, reason from points_ledger where order_id = ${online.orderId} order by reason`,
     )
     expect(after.map((r) => [r.delta, r.reason])).toEqual([
-      [12, 'order'],
-      [-12, 'order_reversed'],
+      [2, 'order'],
+      [-2, 'order_reversed'],
     ])
   })
 
@@ -894,9 +894,9 @@ describe('every route as kennko_api', () => {
     await ok('POST', `/v1/stamps/${stampIds[0]}/apply`, managerJwt)
     await ok('POST', `/v1/stamps/${stampIds[1]}/discard`, managerJwt)
     expect((await ok('GET', '/v1/attention/count', ownerJwt)).count).toBe(before - 2)
-    // Paper customers still earn: 14 for each sale, then the adjustment.
+    // Paper customers still earn: 2 for each sale, then the adjustment.
     expect(await ok('POST', `/v1/customers/${member}/points`, ownerJwt, { delta: 25, note: 'Welcome back' })).toEqual({
-      points: 53,
+      points: 29,
     })
 
     const state = await asSuper(async () => ({

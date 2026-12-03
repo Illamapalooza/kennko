@@ -1,4 +1,4 @@
-import { LOOKUPS_PER_MINUTE, normalisePublicCode, POINTS_PER_CARD_SCAN, POINTS_PER_SOCIAL_SHARE, type TillCustomer } from '@kennko/core'
+import { LOOKUPS_PER_MINUTE, normalisePublicCode, POINTS_PER_SOCIAL_SHARE, type TillCustomer } from '@kennko/core'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { requireDevice, requireStaff, type AppEnv } from '../auth.js'
@@ -76,13 +76,6 @@ export function customerRoutes(deps: AppDeps): Hono<AppEnv> {
     const found = await deps.sql.begin(async (tx) => {
       const customer = await customerByCode(tx, bare)
       if (!customer) return null
-      await creditDailyBonus(tx, {
-        customerId: customer.id,
-        reason: 'card_scan',
-        delta: POINTS_PER_CARD_SCAN,
-        note: 'Scanned Kennko card at counter',
-        now,
-      })
       return await tillCustomer(tx, customer.id)
     })
     if (!found) throw unknownCustomer()

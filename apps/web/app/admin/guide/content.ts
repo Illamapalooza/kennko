@@ -402,7 +402,7 @@ export const TOPICS: GuideTopic[] = [
       {
         heading: 'Points',
         steps: [
-          'Customers earn 1 point for every ₱10 spent. Discounts, the free drink and the delivery fee earn none.',
+          'Customers earn 1 point for every ₱50 spent. Discounts, the free drink and the delivery fee earn none.',
           'Online orders earn points when the payment is confirmed.',
           'Customers spend points on cosmetics for their cat.',
           'Owner only: adjust points on the customer\'s page in Customers.',

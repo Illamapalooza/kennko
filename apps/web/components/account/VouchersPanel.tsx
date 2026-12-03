@@ -45,7 +45,7 @@ export function VouchersPanel({
       <h2 className="panel-title" id="vouchers-h">Vouchers</h2>
       <p className="cat-points">Order points: <strong>{orderPoints}</strong></p>
       <p className="account-guest" style={{ marginTop: -6 }}>
-        Earned from orders (1 pt per ₱10) &amp; daily bonuses. Order points redeem vouchers; arcade points buy cat cosmetics.
+        Earned from orders (1 pt per ₱50) &amp; daily bonuses. Order points redeem vouchers; arcade points buy cat cosmetics.
       </p>
 
       {message ? (

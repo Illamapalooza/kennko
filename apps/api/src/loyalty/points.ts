@@ -119,3 +119,22 @@ export async function creditArcadePoints(
     returning id`
   return written.length > 0 ? o.delta : 0
 }
+
+/**
+ * Credits a daily arcade bonus (walk-in cat check-in) into arcade_points_ledger at most once per Manila day
+ * per customer. Never touches order points.
+ */
+export async function creditDailyArcadeBonus(
+  tx: Tx,
+  o: { customerId: string; reason: 'checkin'; delta: number; note: string; now: Date },
+): Promise<{ awarded: number; alreadyAwarded: boolean }> {
+  if (o.delta <= 0) return { awarded: 0, alreadyAwarded: false }
+  await mustLock(tx, o.customerId)
+  const day = manilaDay(o.now.getTime())
+  const written = await tx`
+    insert into arcade_points_ledger (customer_id, delta, reason, note, bonus_day, created_at)
+    values (${o.customerId}, ${o.delta}, ${o.reason}, ${o.note}, ${day}, ${o.now})
+    on conflict (customer_id, reason, bonus_day) where bonus_day is not null do nothing
+    returning id`
+  return written.length > 0 ? { awarded: o.delta, alreadyAwarded: false } : { awarded: 0, alreadyAwarded: true }
+}

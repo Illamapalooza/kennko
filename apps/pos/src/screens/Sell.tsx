@@ -211,7 +211,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
               }
             }}
           >
-            +25 pts Story
+            +1 pt Story
           </button>
           <button type="button" className="link" onClick={() => setCustomer(null)}>Remove</button>
         </div>

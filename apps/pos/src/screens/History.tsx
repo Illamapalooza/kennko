@@ -332,7 +332,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
                       }
                     }}
                   >
-                    +25 pts Story
+                    +1 pt Story
                   </button>
                 </>
               ) : null}

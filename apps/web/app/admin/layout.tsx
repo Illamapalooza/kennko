@@ -69,9 +69,10 @@ export default async function AdminLayout({
         <img className="admin-wordmark" src="/brand/wordmark-white.png" alt="Kennko Coffee" />
         <AdminNav ordersToCheck={ordersToCheck} role={staff.role} attentionCount={attentionCount} />
         <div className="admin-user">
-          <span>
-            {staff.fullName} · {staff.role}
-          </span>
+          <div className="admin-user-meta">
+            <span className="admin-user-name">{staff.fullName}</span>
+            <span className="admin-user-role">{staff.role}</span>
+          </div>
           <a className="admin-user-link" href="/admin/password">Set a password</a>
           <SignOutButton />
         </div>

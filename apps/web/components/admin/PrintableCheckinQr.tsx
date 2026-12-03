@@ -59,7 +59,7 @@ export function PrintableCheckinQr({ url, svg, pngDataUrl }: PrintableCheckinQrP
         <section className="qr-standee" aria-label="Printable walk-in QR card">
           <div className="qr-standee-brand">KENNKO COFFEE</div>
           <h2 className="qr-standee-title">Walk your cat in!</h2>
-          <div className="qr-standee-badge">+15 ORDER PTS DAILY · PLAY WALL ARCADE</div>
+          <div className="qr-standee-badge">+15 ARCADE PTS DAILY · PLAY WALL ARCADE</div>
           <div
             className="qr-standee-frame"
             role="img"

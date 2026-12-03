@@ -193,7 +193,7 @@ describe('the push engine knows every kind', () => {
 })
 
 describe('linking and stamping counter sales', () => {
-  test('offline batch in till order: shift, sale (₱245), link, stamp in one push all apply; 24 points, one stamp', async () => {
+  test('offline batch in till order: shift, sale (₱245), link, stamp in one push all apply; 4 points, one stamp', async () => {
     const c = await customer()
     const open = shiftOpened({}, { staffId: bea })
     shiftId = open.payload.shiftId
@@ -208,7 +208,7 @@ describe('linking and stamping counter sales', () => {
       ['applied', null],
     ])
     expect((await orderRow(s.payload.orderId)).customer_id).toBe(c.id)
-    expect(await ledgerOf(s.payload.orderId)).toEqual([{ customer_id: c.id, delta: 24, reason: 'order' }])
+    expect(await ledgerOf(s.payload.orderId)).toEqual([{ customer_id: c.id, delta: 4, reason: 'order' }])
     const stamps = await stampsOf(s.payload.orderId)
     expect(stamps).toHaveLength(1)
     expect(stamps[0]).toMatchObject({ id: stamp.payload.stampId, customer_id: c.id })
@@ -249,7 +249,7 @@ describe('linking and stamping counter sales', () => {
     expect(await receipt(stamp.id)).toEqual({ result: 'applied', reason: null })
     expect((await orderRow(s.payload.orderId)).customer_id).toBe(c.id)
     expect(await stampsOf(s.payload.orderId)).toHaveLength(1)
-    expect(await balanceOf(c.id)).toBe(24)
+    expect(await balanceOf(c.id)).toBe(4)
   })
 
   test('online orders cannot be linked from the till', async () => {
@@ -288,7 +288,7 @@ describe('stamps need a drink', () => {
       ['flagged', 'no_drink'],
     ])
     expect(await stampsOf(s.payload.orderId)).toHaveLength(0)
-    expect(await balanceOf(c.id)).toBe(6)
+    expect(await balanceOf(c.id)).toBe(1)
   })
 
   test('an online order not yet paid is flagged not_paid', async () => {
@@ -314,7 +314,7 @@ describe('paper customers (Ruling 13)', () => {
     expect(stamps).toHaveLength(1)
     expect(stamps[0]).toMatchObject({ card_id: null, flags: ['mode_was_paper'] })
     // Paper customers still earn points.
-    expect(await balanceOf(c.id)).toBe(24)
+    expect(await balanceOf(c.id)).toBe(4)
 
     const r = await api.app.request('/v1/attention?show=open', { headers: { Authorization: `Bearer ${ownerLogin}` } })
     expect(r.status).toBe(200)
@@ -365,7 +365,7 @@ describe('unlink (Ruling 8)', () => {
     const s = sale()
     const orderId = s.payload.orderId
     await api.push(token, [s, customerLinked({ orderId, publicCode: a.code }), stampAdded({ orderId })])
-    expect(await balanceOf(a.id)).toBe(24)
+    expect(await balanceOf(a.id)).toBe(4)
 
     const res = await api.push(token, [customerUnlinked({ orderId })])
     expect(answers(res)).toEqual([['applied', null]])
@@ -383,7 +383,7 @@ describe('unlink (Ruling 8)', () => {
       ['applied', null],
     ])
     expect((await stampsOf(orderId)).map((x) => x.customer_id)).toEqual([b.id])
-    expect(await ledgerOf(orderId)).toEqual([{ customer_id: b.id, delta: 24, reason: 'order' }])
+    expect(await ledgerOf(orderId)).toEqual([{ customer_id: b.id, delta: 4, reason: 'order' }])
     expect(await balanceOf(a.id)).toBe(0)
   })
 })
@@ -401,13 +401,13 @@ describe('void (order.cancelled)', () => {
       customerLinked({ orderId: second.payload.orderId, publicCode: c.code }),
       stampAdded({ orderId: second.payload.orderId }),
     ])
-    expect(await balanceOf(c.id)).toBe(48)
+    expect(await balanceOf(c.id)).toBe(8)
 
     const res = await api.push(token, [orderCancelled({ orderId: first.payload.orderId })])
     expect(answers(res)).toEqual([['applied', null]])
     expect(await ledgerOf(first.payload.orderId)).toEqual([
-      { customer_id: c.id, delta: 24, reason: 'order' },
-      { customer_id: c.id, delta: -24, reason: 'order_reversed' },
+      { customer_id: c.id, delta: 4, reason: 'order' },
+      { customer_id: c.id, delta: -4, reason: 'order_reversed' },
     ])
     expect(await stampsOf(first.payload.orderId)).toHaveLength(0)
     const cards = await db.sql<{ id: string; filled_at: Date | null; n: number }[]>`
@@ -415,7 +415,7 @@ describe('void (order.cancelled)', () => {
       from stamp_cards c where c.customer_id = ${c.id}`
     expect(cards).toHaveLength(1)
     expect(cards[0]).toMatchObject({ filled_at: null, n: 1 })
-    expect(await balanceOf(c.id)).toBe(24)
+    expect(await balanceOf(c.id)).toBe(4)
 
     // A stamp or a link arriving after the void changes nothing.
     expect(answers(await api.push(token, [stampAdded({ orderId: first.payload.orderId })]))).toEqual([['applied', 'already_cancelled']])
@@ -457,7 +457,7 @@ describe('free drink', () => {
       { is_reward: true, line_total_centavos: 3500 },
     ])
     expect((await orderRow(orderId)).flags).not.toContain('reprice_mismatch')
-    expect(await ledgerOf(orderId)).toEqual([{ customer_id: c.id, delta: 18, reason: 'order' }])
+    expect(await ledgerOf(orderId)).toEqual([{ customer_id: c.id, delta: 3, reason: 'order' }])
 
     // Used twice on another order: flagged claim_reused, the card stays with the first order.
     const other = sale([latte()])
@@ -475,8 +475,8 @@ describe('free drink', () => {
     expect(after).toMatchObject({ claimed_at: null, claim_id: null, n: 8 })
     expect(after!.filled_at).not.toBeNull()
     expect(await ledgerOf(orderId)).toEqual([
-      { customer_id: c.id, delta: 18, reason: 'order' },
-      { customer_id: c.id, delta: -18, reason: 'order_reversed' },
+      { customer_id: c.id, delta: 3, reason: 'order' },
+      { customer_id: c.id, delta: -3, reason: 'order_reversed' },
     ])
   })
 
@@ -552,12 +552,12 @@ describe('online payments', () => {
     expect(await ledgerOf(orderId)).toHaveLength(0)
     const staff = await seedStaff(db.sql, { fullName: 'Mia', role: 'manager' })
     expect((await decidePayment(deps, { paymentId, staffId: staff, decision: 'verify' })).ok).toBe(true)
-    expect(await ledgerOf(orderId)).toEqual([{ customer_id: c.id, delta: 24, reason: 'order' }])
+    expect(await ledgerOf(orderId)).toEqual([{ customer_id: c.id, delta: 4, reason: 'order' }])
 
     expect((await cancelOrder(deps, { orderId, staffId: staff, reason: 'out of beans' })).ok).toBe(true)
     expect(await ledgerOf(orderId)).toEqual([
-      { customer_id: c.id, delta: 24, reason: 'order' },
-      { customer_id: c.id, delta: -24, reason: 'order_reversed' },
+      { customer_id: c.id, delta: 4, reason: 'order' },
+      { customer_id: c.id, delta: -4, reason: 'order_reversed' },
     ])
   })
 
