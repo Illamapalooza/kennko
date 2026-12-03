@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 112,
-    "versionName": "0.1.12",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-054706/kennko-pos.apk",
-    "notes": "Static check-in QR for POS and wall"
+    "versionCode": 113,
+    "versionName": "0.1.13",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-061134/kennko-pos.apk",
+    "notes": "Updated points labels (+1 pt Story, +15 arcade pts)"
   },
   "wall": {
     "versionCode": 8,
