@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 113,
-    "versionName": "0.1.13",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-061134/kennko-pos.apk",
-    "notes": "Updated points labels (+1 pt Story, +15 arcade pts)"
+    "versionCode": 114,
+    "versionName": "0.1.14",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-063134/kennko-pos.apk",
+    "notes": "Custom customer & online/delivery cat sprites on Wall and POS"
   },
   "wall": {
-    "versionCode": 8,
-    "versionName": "0.0.8",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261201-025646/kennko-wall.apk",
-    "notes": "Keep seated dine-in cats sipping at their tables after Wall relaunch or reinstall"
+    "versionCode": 9,
+    "versionName": "0.0.9",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-063134/kennko-wall.apk",
+    "notes": "Custom customer & online/delivery cat sprites on Wall and POS"
   }
 }
