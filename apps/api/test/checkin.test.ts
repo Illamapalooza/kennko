@@ -247,5 +247,32 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       expect(visitors.map((v) => v.key)).toEqual(started.slice(0, MAX_VISITORS).map((s) => s.key))
       now = T
     })
+
+    it('DELETE /v1/checkin lets a customer remove their own cat; DELETE /v1/checkin/visitors/:key lets a till remove a visitor', async () => {
+      now = T
+      const a = await person()
+      const b = await person()
+      const s = await staticWallCode(secret)
+      expect((await checkin(a.jwt, s)).status).toBe(200)
+      expect((await checkin(b.jwt, s)).status).toBe(200)
+      const va = (await visitOf(a.id))!
+      const vb = (await visitOf(b.id))!
+
+      const resSelf = await app.request('/v1/checkin', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${a.jwt}` },
+      })
+      expect(resSelf.status).toBe(200)
+      expect(await resSelf.json()).toEqual({ ok: true, removed: true })
+      expect((await pull()).visitors!.map((x) => x.key)).not.toContain(va.visit_key)
+
+      const resTill = await app.request(`/v1/checkin/visitors/${encodeURIComponent(vb.visit_key)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${device}` },
+      })
+      expect(resTill.status).toBe(200)
+      expect(await resTill.json()).toEqual({ ok: true, removed: true })
+      expect((await pull()).visitors!.map((x) => x.key)).not.toContain(vb.visit_key)
+    })
   })
 })

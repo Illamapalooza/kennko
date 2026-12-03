@@ -1,12 +1,12 @@
 import { CHECKIN_URL, CHECKINS_PER_MINUTE, checkinLink, POINTS_PER_CHECKIN, staticWallCode } from '@kennko/core'
 import { Hono } from 'hono'
-import { requireStaff, requireUser, type AppEnv } from '../auth.js'
+import { requireDevice, requireStaff, requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
 import { creditDailyArcadeBonus } from '../loyalty/points.js'
-import { checkinSecret, codeMatches, startOrExtendVisit } from '../loyalty/visits.js'
+import { checkinSecret, codeMatches, endVisit, endVisitByKey, startOrExtendVisit } from '../loyalty/visits.js'
 import { hit } from '../rate-limit.js'
 
 const BAD_WALL_CODE = () => apiError(400, 'BAD_WALL_CODE', 'That code has changed. Scan the wall again.')
@@ -51,6 +51,23 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!out) throw apiError(NOT_JOINED.status, NOT_JOINED.code, NOT_JOINED.message)
     c.header('cache-control', 'no-store')
     return c.json(out)
+  })
+
+  app.delete('/', requireUser(deps), async (c) => {
+    const userId = c.get('userId')!
+    const removed = await endVisit(deps.sql, userId, deps.now())
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true, removed })
+  })
+
+  app.delete('/visitors/:key', requireDevice(deps), async (c) => {
+    const key = c.req.param('key').trim()
+    if (!key || key.length > 64) {
+      throw apiError(400, 'INVALID', 'Invalid visitor key.')
+    }
+    const removed = await endVisitByKey(deps.sql, key, deps.now())
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true, removed })
   })
 
   app.get('/qr', requireStaff(deps), async (c) => {

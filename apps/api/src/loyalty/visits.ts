@@ -95,3 +95,25 @@ export async function readVisitors(sql: Sql, now: Date): Promise<WallVisitor[]> 
   }
   return out
 }
+
+/** Ends a customer's active visit early so their cat walks off the wall right away. */
+export async function endVisit(sql: Sql, customerId: string, now: Date): Promise<boolean> {
+  const rows = await sql<{ visit_key: string }[]>`
+    update visits
+    set started_at = least(started_at, ${now}::timestamptz - interval '1 millisecond'),
+        ends_at = ${now}
+    where customer_id = ${customerId} and ends_at > ${now}
+    returning visit_key`
+  return rows.length > 0
+}
+
+/** Ends an active visit by its public `visit_key` (used by the POS till to remove a walked-in cat). */
+export async function endVisitByKey(sql: Sql, visitKey: string, now: Date): Promise<boolean> {
+  const rows = await sql<{ visit_key: string }[]>`
+    update visits
+    set started_at = least(started_at, ${now}::timestamptz - interval '1 millisecond'),
+        ends_at = ${now}
+    where visit_key = ${visitKey} and ends_at > ${now}
+    returning visit_key`
+  return rows.length > 0
+}

@@ -1178,6 +1178,12 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return (db.prepare('select data from visitors where ends_at > ? order by rowid').all(now) as any[]).map((r) => JSON.parse(r.data))
     },
 
+    /** Manually removes a walked-in cat from the local wall cache right away. */
+    removeVisitor(key: string): boolean {
+      const res = db.prepare('delete from visitors where key = ?').run(key)
+      return Number(res.changes) > 0
+    },
+
     /**
      * Takes the pulled list of customers linked through this till lately (Ruling 15). Only `TillCustomer` fields are
      * kept, picked one by one; an entry that is not a customer is skipped, never stopping the pull (P4-4).

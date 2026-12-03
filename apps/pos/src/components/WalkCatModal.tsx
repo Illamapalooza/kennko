@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { WallVisitor } from '@kennko/core'
 import { api } from '../api.ts'
 import { Modal } from './Modal.tsx'
 
@@ -42,6 +43,8 @@ function QrMatrix({ modules }: { modules: string[] }) {
 
 export function WalkCatModal({ onClose }: { onClose: () => void }) {
   const [qr, setQr] = useState<CheckinQr | null>(null)
+  const [visitors, setVisitors] = useState<WallVisitor[]>([])
+  const [removing, setRemoving] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -49,9 +52,13 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
     let alive = true
     const load = async () => {
       try {
-        const res = await api.checkinQr()
+        const [res, list] = await Promise.all([
+          api.checkinQr(),
+          api.visitors().catch(() => [] as WallVisitor[]),
+        ])
         if (!alive) return
         setQr(res.checkin)
+        setVisitors(list)
         setError(res.checkin ? '' : 'Check-in QR is not ready yet. Make sure this till is connected to Kennko and tap Menu → Check now.')
       } catch (err) {
         if (!alive) return
@@ -65,6 +72,18 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
       alive = false
     }
   }, [])
+
+  const removeCat = async (key: string) => {
+    setRemoving(key)
+    try {
+      await api.removeVisitor(key)
+      setVisitors((prev) => prev.filter((v) => v.key !== key))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove cat from wall.')
+    } finally {
+      setRemoving(null)
+    }
+  }
 
   return (
     <Modal title="Walk your cat in" onClose={onClose}>
@@ -84,6 +103,45 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
         ) : (
           <p className="note-amber" role="status" style={{ margin: '12px 0' }}>{error}</p>
         )}
+
+        <div style={{ width: '100%', borderTop: '1px solid #e2e8f0', paddingTop: 12, textAlign: 'left' }}>
+          <div style={{ fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', marginBottom: 8 }}>
+            Walked-in cats on the wall ({visitors.length})
+          </div>
+          {visitors.length === 0 ? (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>No walked-in cats on the wall right now.</p>
+          ) : (
+            <div style={{ display: 'grid', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
+              {visitors.map((v) => (
+                <div
+                  key={v.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '6px 10px',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 14 }}>{v.name}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={removing === v.key}
+                    onClick={() => void removeCat(v.key)}
+                    style={{ background: '#fee2e2', color: '#991b1b', borderColor: '#fca5a5', minHeight: 34, padding: '4px 10px' }}
+                  >
+                    {removing === v.key ? 'Removing…' : 'Remove'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <button type="button" className="btn btn-primary" onClick={onClose} style={{ minWidth: 140 }}>
           Done
         </button>

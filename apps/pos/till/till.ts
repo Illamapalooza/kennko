@@ -617,6 +617,26 @@ export function createTill(host: TillHost) {
       return done(closed)
     }
 
+    if (route === '/api/visitors/remove') {
+      const key = typeof body?.key === 'string' ? body.key.trim() : ''
+      if (!key || key.length > 64) return { status: 400, body: { error: 'Missing visitor key.' } }
+      const removed = store.removeVisitor(key)
+      sendWall()
+      broadcast()
+      const device = loadDevice(files)
+      if (device && device.revokedAt === null && config.apiUrl) {
+        try {
+          await fetchFn(`${config.apiUrl.replace(/\/+$/, '')}/v1/checkin/visitors/${encodeURIComponent(key)}`, {
+            method: 'DELETE',
+            headers: { authorization: `Bearer ${device.token}` },
+          })
+        } catch {
+          // Local removal already applied; next sync will reconcile if offline.
+        }
+      }
+      return { status: 200, body: { ok: true, removed } }
+    }
+
     if (route === '/api/wall/derby') {
       const action = body?.action === 'start' || body?.action === 'cancel' ? body.action : 'open'
       const game = body?.game === 'catch' || body?.game === 'pour' ? body.game : 'derby'

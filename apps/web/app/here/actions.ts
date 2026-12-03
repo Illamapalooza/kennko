@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { NotSignedInError, userFetch } from '@/lib/api/client'
 import { parseWallCode, type CheckinResult } from './here'
 
@@ -38,4 +39,19 @@ export async function checkIn(code: string): Promise<CheckinResult> {
   if (body?.code === 'NOT_JOINED') return { status: 'error', reason: 'NOT_JOINED' }
   console.error('[here] check-in answered', res.status)
   return { status: 'error', reason: 'FAILED' }
+}
+
+/** Ends the signed-in customer's active visit early so their cat walks off the Kennko wall. */
+export async function leaveWall(): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const res = await userFetch('/v1/checkin', { method: 'DELETE' })
+    if (res.status === 401) return { ok: false, message: 'Sign in again to remove your cat.' }
+    if (!res.ok) return { ok: false, message: 'Could not remove your cat right now. Try again.' }
+    revalidatePath('/account')
+    revalidatePath('/here')
+    return { ok: true }
+  } catch (err) {
+    if (err instanceof NotSignedInError) return { ok: false, message: 'Sign in again to remove your cat.' }
+    return { ok: false, message: 'Could not reach Kennko. Try again.' }
+  }
 }

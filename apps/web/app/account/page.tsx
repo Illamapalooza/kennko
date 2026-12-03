@@ -6,6 +6,7 @@ import { EmailSignIn } from '@/components/account/EmailSignIn'
 import { JoinForm } from '@/components/account/JoinForm'
 import { StampCard } from '@/components/account/StampCard'
 import { CatCustomiser } from '@/components/account/CatCustomiser'
+import { WallVisitBanner } from '@/components/account/WallVisitBanner'
 import { VouchersPanel } from '@/components/account/VouchersPanel'
 import { DeleteAccount } from '@/components/account/DeleteAccount'
 import { RenameCard } from '@/components/account/RenameCard'
@@ -155,6 +156,7 @@ export default async function AccountPage({
       </div>
 
       <div className="area-cat">
+        <WallVisitBanner catName={card.cat.name} visitEndsAt={card.cat.visitEndsAt} />
         <CatCustomiser cat={card.cat} owned={card.owned} points={card.arcadePoints ?? 0} catalogue={catalogue} />
       </div>
 
