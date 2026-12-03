@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { CHECKIN_URL, checkinLink, wallCode, wallMinute } from '@kennko/core'
+import { CHECKIN_URL, checkinLink, staticWallCode } from '@kennko/core'
 import { currentCheckin, msToNextMinute, storedSkew } from '../till/checkin.ts'
 import { createStore } from '../till/store.ts'
 import { openNodeSqlite } from '../server/node-sqlite.ts'
@@ -23,19 +23,11 @@ describe('currentCheckin', () => {
     expect(await currentCheckin(store, T)).toBeNull()
   })
 
-  it('is null with a secret but no measured skew yet (Ruling 6)', async () => {
-    expect(await currentCheckin(withSecret(null), T)).toBeNull()
-  })
-
-  it("uses the server's minute (the till's clock plus the skew), not the till's own", async () => {
-    const store = withSecret(90_000)
+  it('uses the static shop code even without a measured skew', async () => {
+    const store = withSecret(null)
     const c = (await currentCheckin(store, T))!
-    const serverMinute = wallMinute(T + 90_000)
-    expect(serverMinute).not.toBe(wallMinute(T))
-    expect(c.minute).toBe(serverMinute)
-    const code = await wallCode(SECRET, serverMinute)
+    const code = await staticWallCode(SECRET)
     expect(c.url).toBe(checkinLink(CHECKIN_URL, code))
-    expect(c.url).not.toContain(await wallCode(SECRET, wallMinute(T)))
   })
 
   it('links to the pulled URL with ?c= and 8 base32 characters, never the secret', async () => {
@@ -53,14 +45,11 @@ describe('currentCheckin', () => {
     }
   })
 
-  it('changes the next minute, and is the same object within a minute (memoised)', async () => {
+  it('stays the same static object across minutes (memoised)', async () => {
     const store = withSecret()
     const a = (await currentCheckin(store, T))!
     expect(await currentCheckin(store, T + 20_000)).toBe(a)
-    const b = (await currentCheckin(store, T + 60_000))!
-    expect(b.minute).toBe(a.minute + 1)
-    expect(b.url).not.toBe(a.url)
-    expect(b.modules).not.toEqual(a.modules)
+    expect(await currentCheckin(store, T + 60_000)).toBe(a)
   })
 
   it('follows a new secret or a cleared one at once', async () => {

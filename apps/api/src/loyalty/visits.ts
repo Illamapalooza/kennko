@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { MAX_VISITORS, parseLook, VISIT_MS, wallCode, wallMinute, WALL_CODE_LENGTH, type WallVisitor } from '@kennko/core'
+import { MAX_VISITORS, parseLook, staticWallCode, VISIT_MS, wallCode, wallMinute, WALL_CODE_LENGTH, type WallVisitor } from '@kennko/core'
 import type postgres from 'postgres'
 
 type Tx = postgres.TransactionSql
@@ -26,17 +26,18 @@ export async function checkinSecret(sql: Sql, now: Date): Promise<string> {
 }
 
 /**
- * Whether `code` is the wall's code for the minute holding `now` or the minute before it (never a later minute).
- * Anything that is not 8 lower-case base32 characters is refused before any hashing; the comparison itself is
- * constant-time on equal-length buffers.
+ * Whether `code` is the static shop check-in code, or the wall's code for the minute holding `now` or the minute
+ * before it (never a later minute). Anything that is not 8 lower-case base32 characters is refused before any hashing;
+ * the comparison itself is constant-time on equal-length buffers.
  */
 export async function codeMatches(secret: string, code: string, now: Date): Promise<boolean> {
   if (!WALL_CODE.test(code)) return false
   const given = Buffer.from(code, 'utf8')
   const m = wallMinute(now.getTime())
+  const candidates = [await staticWallCode(secret), await wallCode(secret, m), await wallCode(secret, m - 1)]
   let match = false
-  for (const minute of [m, m - 1]) {
-    const want = Buffer.from(await wallCode(secret, minute), 'utf8')
+  for (const candidate of candidates) {
+    const want = Buffer.from(candidate, 'utf8')
     // Both sides are 8 ASCII characters; check anyway, as timingSafeEqual throws on a length mismatch.
     if (want.length === given.length && timingSafeEqual(want, given)) match = true
   }

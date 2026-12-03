@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CHECKINS_PER_MINUTE, MAX_VISITORS, wallCode, wallMinute, type PullState } from '@kennko/core'
+import { CHECKINS_PER_MINUTE, MAX_VISITORS, staticWallCode, wallCode, wallMinute, type PullState } from '@kennko/core'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -133,6 +133,16 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
         expect(r.body.code).toBe('BAD_WALL_CODE')
       }
       expect(await visitOf(g.id)).toBeUndefined()
+    })
+
+    it('accepts the static shop code at any time', async () => {
+      const p = await person()
+      const s = await staticWallCode(secret)
+      now = T
+      expect((await checkin(p.jwt, s)).status).toBe(200)
+      now = at(6 * 60 * MIN)
+      expect((await checkin(p.jwt, s)).status).toBe(200)
+      now = T
     })
   })
 

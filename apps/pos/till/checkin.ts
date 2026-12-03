@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import { checkinLink, wallCode, wallMinute } from '@kennko/core'
+import { checkinLink, staticWallCode } from '@kennko/core'
 import type { Store } from './store.ts'
 
 /** What the wall may show for the check-in: the link and its QR modules. Never the secret. */
@@ -25,20 +25,18 @@ export function msToNextMinute(now: number, skew: number): number {
 const memo = new WeakMap<Store, { key: string; value: Promise<WallCheckin> }>()
 
 /**
- * The wall's check-in for the server's current minute (Ruling 5/6): `wallCode` of the pulled secret, as a link and the
- * QR modules (rows of '0'/'1', made here so the wall needs no QR library). null without a secret or a measured skew;
- * the wall then shows no QR. Memoised per minute, secret and URL; the secret never leaves this function.
+ * The static shop check-in QR: `staticWallCode` of the pulled secret, as a link and the QR modules
+ * (rows of '0'/'1', made here so the wall needs no QR library). null without a secret; the wall then shows no QR.
+ * Memoised per secret and URL; the secret never leaves this function.
  */
-export async function currentCheckin(store: Store, now: number): Promise<WallCheckin | null> {
+export async function currentCheckin(store: Store, _now?: number): Promise<WallCheckin | null> {
   const config = store.checkinConfig()
-  const skew = storedSkew(store)
-  if (!config || skew === null) return null
-  const minute = wallMinute(now + skew)
-  const key = `${minute}\n${config.url}\n${config.secret}`
+  if (!config) return null
+  const key = `${config.url}\n${config.secret}`
   const hit = memo.get(store)
   if (hit && hit.key === key) return hit.value
   const value = (async (): Promise<WallCheckin> => {
-    const url = checkinLink(config.url, await wallCode(config.secret, minute))
+    const url = checkinLink(config.url, await staticWallCode(config.secret))
     const { size, data } = QRCode.create(url, { errorCorrectionLevel: 'M' }).modules
     const modules: string[] = []
     for (let r = 0; r < size; r++) {
@@ -46,7 +44,7 @@ export async function currentCheckin(store: Store, now: number): Promise<WallChe
       for (let c = 0; c < size; c++) row += data[r * size + c] ? '1' : '0'
       modules.push(row)
     }
-    return { url, modules, minute }
+    return { url, modules, minute: 0 }
   })()
   memo.set(store, { key, value })
   // A failed computation is not kept, so the next frame tries again.

@@ -39,6 +39,7 @@ export async function joinKennko(form: FormData): Promise<ActionResult> {
   const res = await call('/v1/me/join', 'POST', { ageConfirmed: true, privacyVersion: PRIVACY_VERSION })
   if (!res || !res.ok) return { ok: false, message: 'We could not make your card. Try again in a minute.' }
   revalidatePath('/account')
+  revalidatePath('/here')
   return { ok: true }
 }
 
@@ -50,6 +51,7 @@ export async function renameCard(name: string): Promise<ActionResult> {
   const res = await call('/v1/me', 'PATCH', { displayName })
   if (!res || !res.ok) return { ok: false, message: 'We could not save the name. Try again.' }
   revalidatePath('/account')
+  revalidatePath('/here')
   return { ok: true }
 }
 

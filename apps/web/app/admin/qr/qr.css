@@ -1,0 +1,119 @@
+.qr-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 24px;
+}
+
+.qr-print-sheet {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.qr-standee {
+  width: 100%;
+  max-width: 420px;
+  background: #ffffff;
+  border: 2px solid #0055ff;
+  border-radius: 24px;
+  padding: 28px 24px 24px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 85, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.qr-standee-brand {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0055ff;
+}
+
+.qr-standee-title {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.qr-standee-badge {
+  display: inline-block;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.qr-standee-frame {
+  background: #ffffff;
+  border: 2px solid #0f172a;
+  border-radius: 18px;
+  padding: 12px;
+  width: 264px;
+  height: 264px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-standee-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-standee-steps {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qr-standee-url {
+  margin: 4px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: #64748b;
+  word-break: break-all;
+}
+
+@media print {
+  .admin-side,
+  .publish-bar,
+  .qr-no-print {
+    display: none !important;
+  }
+
+  .admin-shell,
+  .admin-column,
+  .admin-main {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    background: #ffffff !important;
+  }
+
+  .qr-print-sheet {
+    justify-content: center;
+    padding-top: 24px;
+  }
+
+  .qr-standee {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}

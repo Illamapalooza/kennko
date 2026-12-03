@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { joinKennko } from '@/app/account/actions'
 
-export function JoinForm() {
+export function JoinForm({ next }: { next?: string } = {}) {
+  const router = useRouter()
   const [message, setMessage] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
@@ -14,7 +16,14 @@ export function JoinForm() {
     setMessage(null)
     start(async () => {
       const result = await joinKennko(form)
-      if (!result.ok) setMessage(result.message)
+      if (!result.ok) {
+        setMessage(result.message)
+        return
+      }
+      if (next && next !== '/account') {
+        router.push(next)
+      }
+      router.refresh()
     })
   }
 

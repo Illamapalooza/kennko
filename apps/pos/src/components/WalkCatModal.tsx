@@ -61,10 +61,8 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
       }
     }
     void load()
-    const timer = window.setInterval(load, 15_000)
     return () => {
       alive = false
-      window.clearInterval(timer)
     }
   }, [])
 
@@ -80,7 +78,7 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
           <>
             <QrMatrix modules={qr.modules} />
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-              Refreshes automatically every minute · {qr.url.replace(/^https?:\/\//, '')}
+              {qr.url.replace(/^https?:\/\//, '')}
             </p>
           </>
         ) : (

@@ -54,12 +54,11 @@ export function wallMinute(serverMs: number): number {
 
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 
-/** First 40 bits of HMAC-SHA256(secret, "kennko-wall:" + minute) as 8 lower-case base32 characters. */
-export async function wallCode(secret: string, minute: number): Promise<string> {
+async function hmacCode(secret: string, label: string): Promise<string> {
   const enc = new TextEncoder()
   const subtle = globalThis.crypto.subtle
   const key = await subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await subtle.sign('HMAC', key, enc.encode(`kennko-wall:${minute}`)))
+  const mac = new Uint8Array(await subtle.sign('HMAC', key, enc.encode(label)))
   let out = ''
   let buffer = 0
   let have = 0
@@ -73,6 +72,16 @@ export async function wallCode(secret: string, minute: number): Promise<string> 
     }
   }
   return out
+}
+
+/** First 40 bits of HMAC-SHA256(secret, "kennko-wall:" + minute) as 8 lower-case base32 characters. */
+export async function wallCode(secret: string, minute: number): Promise<string> {
+  return hmacCode(secret, `kennko-wall:${minute}`)
+}
+
+/** Permanent static shop check-in code: first 40 bits of HMAC-SHA256(secret, "kennko-wall:static") as 8 base32 chars. */
+export async function staticWallCode(secret: string): Promise<string> {
+  return hmacCode(secret, 'kennko-wall:static')
 }
 
 export function checkinLink(url: string, code: string): string {

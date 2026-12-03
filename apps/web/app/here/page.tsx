@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import type { MeView } from '@kennko/core'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { HereCheckin } from '@/components/here/HereCheckin'
+import { JoinForm } from '@/components/account/JoinForm'
 import { OrderNav } from '@/components/order/OrderNav'
 import { loadMe } from '@/app/account/me'
 import { hereNextPath, parseWallCode } from './here'
@@ -35,7 +36,7 @@ export default async function HerePage({ searchParams }: { searchParams: Promise
         <div className="panel account-card here">
           <h1>Sign in to bring your cat in</h1>
           <p className="checkout-sub">
-            The code on the wall changes every minute, so sign in quickly. If it has changed, scan the wall again.
+            Sign in to walk your cat onto the Kennko wall, play arcade games, and earn daily check-in points.
           </p>
           <Link className="btn btn-primary here-link" href={hereNextPath(code)}>Sign in</Link>
         </div>
@@ -66,8 +67,10 @@ export default async function HerePage({ searchParams }: { searchParams: Promise
       <Shell signedIn name={customer.name}>
         <div className="panel account-card here">
           <h1>Get your Kennko card first</h1>
-          <p className="checkout-sub">Your cat comes with your card. Get one, then scan the wall again.</p>
-          <Link className="btn btn-primary here-link" href="/account">Get my Kennko card</Link>
+          <p className="checkout-sub">
+            Your cat comes with your free Kennko card. Tick both boxes below and you&apos;ll go straight to walking your cat in.
+          </p>
+          <JoinForm next={`/here?c=${code}`} />
         </div>
       </Shell>
     )

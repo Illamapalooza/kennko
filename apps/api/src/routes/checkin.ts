@@ -1,6 +1,6 @@
-import { CHECKINS_PER_MINUTE, POINTS_PER_CHECKIN } from '@kennko/core'
+import { CHECKIN_URL, CHECKINS_PER_MINUTE, checkinLink, POINTS_PER_CHECKIN, staticWallCode } from '@kennko/core'
 import { Hono } from 'hono'
-import { requireUser, type AppEnv } from '../auth.js'
+import { requireStaff, requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
@@ -51,6 +51,13 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!out) throw apiError(NOT_JOINED.status, NOT_JOINED.code, NOT_JOINED.message)
     c.header('cache-control', 'no-store')
     return c.json(out)
+  })
+
+  app.get('/qr', requireStaff(deps), async (c) => {
+    const secret = await checkinSecret(deps.sql, deps.now())
+    const code = await staticWallCode(secret)
+    c.header('cache-control', 'no-store')
+    return c.json({ url: checkinLink(CHECKIN_URL, code) })
   })
 
   return app

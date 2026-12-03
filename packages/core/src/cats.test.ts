@@ -1,6 +1,6 @@
 import { COAT_KEYS, SLOTS } from '@kennko/cats/pixel'
 import { describe, expect, it } from 'vitest'
-import { COSMETIC_SLOTS, STARTER_COATS, checkCatName, normaliseCatName, checkinLink, CHECKIN_URL, isWallVisitor, parseLook, wallCode, wallMinute, cleanVisitorKey, findVisitor, sameLook } from './index.ts'
+import { COSMETIC_SLOTS, STARTER_COATS, checkCatName, normaliseCatName, checkinLink, CHECKIN_URL, isWallVisitor, parseLook, staticWallCode, wallCode, wallMinute, cleanVisitorKey, findVisitor, sameLook } from './index.ts'
 
 const ok = (raw: string) => {
   const r = checkCatName(raw)
@@ -79,6 +79,13 @@ describe('wall code', () => {
   })
   it('floors the minute', () => expect(wallMinute(60_000 * 5 + 59_999)).toBe(5))
   it('builds the link', () => expect(checkinLink(CHECKIN_URL, 'abcd2345')).toBe('https://kennkokape.com/here?c=abcd2345'))
+  it('derives a deterministic static wall code distinct from minute codes and other secrets', async () => {
+    const s = await staticWallCode('test-secret')
+    expect(s).toMatch(/^[a-z2-7]{8}$/)
+    expect(await staticWallCode('test-secret')).toBe(s)
+    expect(await staticWallCode('other-secret')).not.toBe(s)
+    expect(await wallCode('test-secret', 29_000_000)).not.toBe(s)
+  })
 })
 
 describe('parseLook', () => {
