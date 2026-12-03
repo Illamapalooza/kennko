@@ -12,6 +12,25 @@ export function drawCup(ctx, x, y) {
   ctx.fillStyle = BLUE; ctx.fillRect(x + 1, y + 2, 2, 2);
 }
 
+/** An insulated Kennko delivery backpack, 6 x 7, strapped to a courier cat's back. */
+export function drawDeliveryBag(ctx, catX, catY, flip) {
+  const bx = flip ? catX + 11 : catX - 3;
+  const by = catY + 7;
+  ctx.fillStyle = INK; ctx.fillRect(bx, by, 6, 7);
+  ctx.fillStyle = BLUE; ctx.fillRect(bx + 1, by + 1, 4, 5);
+  ctx.fillStyle = AMBER; ctx.fillRect(bx + 1, by + 2, 4, 1);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(bx + 2, by + 4, 2, 1);
+}
+
+/** A tiny glowing phone held by an online pickup customer waiting for their drink. */
+export function drawOnlinePhone(ctx, catX, catY, flip) {
+  const px = flip ? catX - 2 : catX + 13;
+  const py = catY + 9;
+  ctx.fillStyle = INK; ctx.fillRect(px, py, 3, 5);
+  ctx.fillStyle = "#d6ecff"; ctx.fillRect(px + 1, py + 1, 1, 3);
+  ctx.fillStyle = BLUE; ctx.fillRect(px + 1, py + 2, 1, 1);
+}
+
 // Pixel glyphs, 5 rows tall. Most are 3 wide; M, N and W need more room to read.
 const g3 = (bits) => [0, 3, 6, 9, 12].map((i) => bits.slice(i, i + 3));
 export const GLYPHS = {

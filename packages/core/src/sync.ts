@@ -133,6 +133,8 @@ export type OnlineQueueOrder = {
   card?: 'stamp' | 'stamped' | 'paper' | null
   /** Customer's dressed cat look for the wall, or null/absent when none or hidden. */
   catLook?: CatLook | null
+  /** Customer's cat name for the wall, or null/absent when none or hidden. */
+  catName?: string | null
 }
 
 /** An online order awaiting GCash payment verification. */

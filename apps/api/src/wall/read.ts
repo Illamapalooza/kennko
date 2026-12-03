@@ -50,6 +50,7 @@ type OrderRow = {
   created_at: Date
   updated_at: Date
   cat_equipped: unknown
+  cat_name: string | null
 }
 
 /**
@@ -91,10 +92,11 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
 
   const rows = await sql<OrderRow[]>`
     select o.id, o.channel, o.ticket_number, o.fulfilment, o.prep_status, o.created_at, o.updated_at,
-      case when ca.hidden_by_admin then null else ca.equipped end as cat_equipped
+      case when ca.hidden_by_admin then null else ca.equipped end as cat_equipped,
+      case when ca.hidden_by_admin then null else ca.name end as cat_name
     from orders o
-    left join cats ca on ca.customer_id = o.customer_id
-    where o.payment_status = 'paid'
+    left join cats ca on ca.customer_id = coalesce(o.customer_id, o.customer_user_id)
+    where (o.payment_status = 'paid' or (o.channel = 'online' and o.payment_status = 'unpaid' and o.fulfilment = 'pickup'))
       and (
         (o.prep_status in ('placed', 'preparing', 'ready', 'out_for_delivery') and o.updated_at >= ${activeSince})
         or (o.prep_status = 'completed' and o.updated_at >= ${since})
@@ -135,7 +137,7 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
       number: r.ticket_number,
       series: online ? 'W' : 'C',
       ...(online ? { label: `W${r.ticket_number}` } : {}),
-      name: '',
+      name: r.cat_name ?? '',
       items,
       status: PREP_TO_WALL[r.prep_status],
       fulfilment: r.fulfilment,

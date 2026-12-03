@@ -1,6 +1,6 @@
 // The cat cafe: a 288 x 152 pixel room drawn on a canvas, with crisp DOM labels laid over it.
 // Table service: customers sit down, a barista makes the drink, a server cat carries it over.
-import { drawCat, drawLoaf, drawCup, drawText, textWidth, catBounds, COAT_COLOURS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
+import { drawCat, drawLoaf, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
 import { coatFor, assignBaristas, assignSlots, claimVisitors, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
 
 export const W = 288;
@@ -261,11 +261,20 @@ export function createScene(canvas, tagLayer, opts = {}) {
     }
     waitSlots = assignSlots(waitSlots, active.filter((o) => !seatOf.has(o.id)).map((o) => o.id), WAIT.length);
 
+    const isOnlineOrder = (o) => o.series === "W" || o.fulfilment === "delivery" || o.fulfilment === "pickup";
+    const defaultOrderCoat = (o) => {
+      if (o.fulfilment === "delivery") return { coat: "tuxedo", hat: "visor", neck: "bandana" };
+      if (isOnlineOrder(o)) return { coat: "calico", hat: "visor" };
+      return coatFor(o.id);
+    };
+
     const seen = new Set();
     for (const o of orders) {
       seen.add(o.id);
       let c = custs.get(o.id);
       const claim = claims.get(o.id) ?? null;
+      const online = isOnlineOrder(o);
+      const delivery = o.fulfilment === "delivery";
       if (!c && (isActive(o) || (isSeatedDineIn(o) && seatOf.has(o.id)))) {
         // The visiting cat itself becomes the order's cat and walks from where it stands; anyone else comes in by the door.
         const walking = claim ? visitors.get(claim) : null;
@@ -273,7 +282,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
         const alreadySipping = isSeatedDineIn(o);
         c = {
           id: o.id,
-          coat: o.look ?? walking?.look ?? coatFor(o.id),
+          coat: o.look ?? walking?.look ?? defaultOrderCoat(o),
+          online,
+          delivery,
           x: walking?.x ?? DOOR.x,
           y: walking?.y ?? DOOR.y,
           tx: DOOR.x,
@@ -294,6 +305,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
         }
         custs.set(o.id, c);
       } else if (c) {
+        c.online = online;
+        c.delivery = delivery;
         if (c.phase !== "leave" && claim !== c.visitorKey) {
           if (claim) {
             // A cat was assigned after the order was placed: the stand-in is replaced by the real cat, which walks over from its spot.
@@ -315,7 +328,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
         } else if (o.name && !c.catName) {
           c.catName = o.name;
         }
-        c.coat = o.look ?? (c.visitorKey ? c.coat : coatFor(o.id));
+        c.coat = o.look ?? (c.visitorKey ? c.coat : defaultOrderCoat(o));
       }
       if (!c) continue;
       if (isActive(o)) {
@@ -897,7 +910,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const x = Math.round(c.x) - 7, y = Math.round(c.y) - CAT_H - bob;
     const flip = !c.moving && c.act === "look" && c.lookFlip !== undefined ? c.lookFlip : c.flip;
     ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(c.y) - 1, 12, 2);
+    if (c.delivery) drawDeliveryBag(ctx, x, y, flip);
     drawCat(ctx, x, y, c.coat, { flip, blink: blink(c.id) });
+    if (c.online && !c.delivery && !c.cup) drawOnlinePhone(ctx, x, y, flip);
     if (!c.moving && c.act === "happy") drawHeart(x + 5, y - 6, t - (c.actAt ?? t));
     if (!c.cup) return;
     const seat = c.moving ? null : SEATS[seatOf.get(c.id)];

@@ -91,7 +91,7 @@ export function wallOnlineOrders(orders: OnlineQueueOrder[]): WallOrder[] {
     id: order.ticketNumber,
     number: order.ticketNumber,
     series: 'W',
-    name: order.customerName.trim().split(/\s+/)[0] ?? '',
+    name: order.catName || order.customerName.trim().split(/\s+/)[0] || '',
     items: byName(order.lines),
     status: ONLINE_TO_WALL[order.prepStatus],
     createdAt: Date.parse(order.createdAt),

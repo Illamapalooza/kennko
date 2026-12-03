@@ -151,17 +151,17 @@ async function loadLinesByOrder(sql: postgres.Sql, orderIds: string[]): Promise<
   return linesByOrder
 }
 
-async function readCatLooks(sql: postgres.Sql, customerIds: string[]): Promise<Map<string, CatLook>> {
-  const looks = new Map<string, CatLook>()
-  if (customerIds.length === 0) return looks
-  const rows = await sql<{ customer_id: string; equipped: unknown }[]>`
-    select customer_id, equipped from cats
+async function readOrderCats(sql: postgres.Sql, customerIds: string[]): Promise<Map<string, { name: string; look: CatLook }>> {
+  const cats = new Map<string, { name: string; look: CatLook }>()
+  if (customerIds.length === 0) return cats
+  const rows = await sql<{ customer_id: string; name: string; equipped: unknown }[]>`
+    select customer_id, name, equipped from cats
     where customer_id in ${sql(customerIds)} and not hidden_by_admin`
   for (const r of rows) {
     const look = parseLook(r.equipped)
-    if (look) looks.set(r.customer_id, look)
+    if (look) cats.set(r.customer_id, { name: r.name, look })
   }
-  return looks
+  return cats
 }
 
 /** Paid (and Cash-on-Pickup unpaid) online orders for the till queue: unfinished first, then finished within the last 24 h (Ruling 1). */
@@ -179,10 +179,10 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
   const orderIds = orders.map((o) => o.id)
   const customerIds = [...new Set(orders.map((o) => o.customer_id).filter((id): id is string => id !== null))]
 
-  const [linesByOrder, cards, catLooks, paymentRows] = await Promise.all([
+  const [linesByOrder, cards, orderCats, paymentRows] = await Promise.all([
     loadLinesByOrder(sql, orderIds),
     readCards(sql, orders),
-    readCatLooks(sql, customerIds),
+    readOrderCats(sql, customerIds),
     sql<{ order_id: string; method: PaymentMethod; status: string }[]>`
       select order_id, method, status from payments
       where order_id in ${sql(orderIds)} and status <> 'rejected'
@@ -194,7 +194,7 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
   }
 
   return orders.map((o) => {
-    const catLook = o.customer_id ? catLooks.get(o.customer_id) ?? null : null
+    const cat = o.customer_id ? orderCats.get(o.customer_id) ?? null : null
     const paymentMethod = paymentByOrder.get(o.id)
     return {
       id: o.id,
@@ -218,7 +218,7 @@ export async function readOnlineQueue(sql: postgres.Sql, now: Date): Promise<Onl
           ? { address: o.delivery_address ?? '', barangay: o.delivery_barangay ?? '', phone: o.customer_phone ?? '' }
           : null,
       card: cards.get(o.id) ?? null,
-      ...(catLook ? { catLook } : {}),
+      ...(cat ? { catLook: cat.look, catName: cat.name } : {}),
     }
   })
 }
