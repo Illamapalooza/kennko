@@ -1,7 +1,7 @@
 import { CupSticker } from './CupSticker'
 import { CatToon } from '@kennko/cats'
 
-const TICKER = ['Premium coffee', 'Sweet sips', 'Matcha series', 'Cookies & fries', 'Free upsize at 4 stamps', 'Free drink at 8 stamps', 'Made with love']
+const TICKER = ['Premium coffee', 'Sweet sips', 'Matcha series', 'Cookies & fries', 'Voucher on your 5th', 'Free drink on your 10th', 'Made with love']
 
 export function Hero() {
   const orderingOn = process.env.NEXT_PUBLIC_ORDERING_ENABLED === 'true'
@@ -57,7 +57,7 @@ export function Hero() {
             <img className="hero-sticker hero-sticker-smiley" src="/brand/sticker-smiley.png" alt="" />
             <span className="hero-badge">
               Free drink
-              <small>at 8 stamps</small>
+              <small>on your 10th</small>
             </span>
           </div>
         </div>

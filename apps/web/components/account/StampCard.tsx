@@ -27,10 +27,10 @@ export function StampCard({ customer }: { customer: Customer }) {
       />
       <p className="stamp-help">
         {freeDrinkReady
-          ? 'Show your code at the counter to use it.'
+          ? 'Free drink ready on your 10th! Show your code at the counter to use it.'
           : stamped >= 4
-            ? 'Free upsize unlocked at 4 stamps! 8 stamps gets you a free drink. Show your code at the counter.'
-            : '4 stamps = free upsize · 8 stamps = free drink. Show your code when you order.'}
+            ? 'Voucher unlocked on your 5th! Collect 4 more stamps for a free drink on your 10th. Show your code at the counter.'
+            : 'Voucher on your 5th · Free drink on your 10th. Show your code when you order.'}
       </p>
     </section>
   )
