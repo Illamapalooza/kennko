@@ -700,7 +700,7 @@ describe('every route as kennko_api', () => {
 
   it('Kennko cats: catalogue, join with a cat, buy, equip and view as kennko_api', async () => {
     const shop = (await ok('GET', '/v1/cosmetics')) as unknown as { id: string; key: string }[]
-    expect(shop).toHaveLength(22)
+    expect(shop).toHaveLength(38)
     const beanie = shop.find((x) => x.key === 'beanie')!
 
     const catLover = '00000000-0000-4000-8000-0000000000a6'
@@ -782,7 +782,7 @@ describe('every route as kennko_api', () => {
     expect((await ok('POST', `/v1/customers/${fan}/cat/hidden`, managerJwt, { hidden: false })).cat).toMatchObject({ hiddenByAdmin: false })
 
     const all = (await ok('GET', '/v1/cosmetics/all', ownerJwt)) as unknown as { id: string; key: string }[]
-    expect(all).toHaveLength(23)
+    expect(all).toHaveLength(39)
     const crown = all.find((x) => x.key === 'crown')!
     expect(await ok('PATCH', `/v1/cosmetics/${crown.id}`, ownerJwt, { pricePoints: 120, name: 'Crown!' })).toMatchObject({ pricePoints: 120, name: 'Crown!' })
     expect(await ok('PATCH', `/v1/cosmetics/${crown.id}`, ownerJwt, { isActive: false })).toMatchObject({ isActive: false })

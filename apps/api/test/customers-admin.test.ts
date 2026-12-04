@@ -494,7 +494,7 @@ describe('the cosmetics catalogue (owner)', () => {
   test('the owner lists every row; a manager is 403', async () => {
     const r = await all()
     expect(r.status).toBe(200)
-    expect(r.body as unknown as unknown[]).toHaveLength(23)
+    expect(r.body as unknown as unknown[]).toHaveLength(39)
     expect((await all(managerLogin)).status).toBe(403)
     expect((await all(null)).status).toBe(401)
   })

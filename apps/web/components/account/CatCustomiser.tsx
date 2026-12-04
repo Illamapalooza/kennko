@@ -20,6 +20,7 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
   const [look, setLook] = useState<CatLook>(cat.look)
   const [showOnWall, setShowOnWall] = useState(cat.showOnWall)
   const [slot, setSlot] = useState<CosmeticSlot>('coat')
+  const [previewItem, setPreviewItem] = useState<{ slot: CosmeticSlot; key: string; name: string } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, start] = useTransition()
@@ -29,6 +30,7 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
   const items = rows.find((r) => r.slot === slot)!.items
   const nameCheck = checkCatName(name)
   const dirty = name !== cat.name || showOnWall !== cat.showOnWall || JSON.stringify(look) !== JSON.stringify(cat.look)
+  const displayedLook = previewItem ? draftLook(look, previewItem.slot, previewItem.key) : look
 
   function save() {
     const f = new FormData()
@@ -47,8 +49,13 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
     start(async () => {
       const r = await buyCosmetic(id)
       setConfirming(null)
+      if (r.ok) setPreviewItem(null)
       setMessage({ ok: r.ok, text: r.ok ? 'It is yours. Tap it to try it on.' : r.message })
     })
+  }
+
+  function togglePreview(itemSlot: CosmeticSlot, key: string, itemName: string) {
+    setPreviewItem((cur) => (cur && cur.slot === itemSlot && cur.key === key ? null : { slot: itemSlot, key, name: itemName }))
   }
 
   return (
@@ -64,8 +71,16 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
       ) : null}
 
       <div className="cat-stage">
-        <CatCanvas look={look} label={catLabel(nameCheck.ok ? nameCheck.name : cat.name, look, names)} />
+        <CatCanvas look={displayedLook} label={catLabel(nameCheck.ok ? nameCheck.name : cat.name, displayedLook, names)} />
       </div>
+      {previewItem ? (
+        <div className="cat-preview-bar" role="status">
+          <span>Previewing <strong>{previewItem.name}</strong></span>
+          <button type="button" className="quiet-btn cat-preview-clear" onClick={() => setPreviewItem(null)}>
+            Clear preview
+          </button>
+        </div>
+      ) : null}
       <p className="cat-points">Arcade points: <strong>{points}</strong></p>
       <p className="account-guest" style={{ marginTop: -6 }}>Earned from Wall Arcade minigames — cosmetics use arcade points only.</p>
 
@@ -107,25 +122,40 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
           <button
             type="button"
             className="cat-item"
-            aria-pressed={!look[slot]}
-            onClick={() => setLook(draftLook(look, slot, null))}
+            aria-pressed={!look[slot] && (!previewItem || previewItem.slot !== slot)}
+            onClick={() => {
+              if (previewItem?.slot === slot) setPreviewItem(null)
+              setLook(draftLook(look, slot, null))
+            }}
           >
             <span className="cat-item-name">None</span>
           </button>
         ) : null}
-        {items.map((it) => (
+        {items.map((it) => {
+          const thumbLook = draftLook(slot === 'coat' ? { coat: it.key } : { coat: look.coat }, slot, it.key)
+          const isPreviewing = previewItem?.slot === slot && previewItem?.key === it.key
+          return (
           <div key={it.key} className="cat-cell">
             {it.state === 'equippable' ? (
               <button
                 type="button"
                 className="cat-item"
-                aria-pressed={look[slot] === it.key}
-                onClick={() => setLook(draftLook(look, slot, it.key))}
+                aria-pressed={look[slot] === it.key && !isPreviewing}
+                onClick={() => {
+                  if (previewItem?.slot === slot) setPreviewItem(null)
+                  setLook(draftLook(look, slot, it.key))
+                }}
               >
+                <span className="cat-thumb" aria-hidden="true">
+                  <CatCanvas look={thumbLook} label="" scale={3} />
+                </span>
                 <span className="cat-item-name">{it.name}</span>
               </button>
             ) : confirming === it.id ? (
               <div className="cat-item cat-confirm">
+                <span className="cat-thumb" aria-hidden="true">
+                  <CatCanvas look={thumbLook} label="" scale={3} />
+                </span>
                 <span className="cat-item-name">{it.name}</span>
                 <span className="cat-confirm-q">Spend {it.price} points?</span>
                 <span className="cat-confirm-row">
@@ -134,20 +164,42 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
                 </span>
               </div>
             ) : (
-              <div className="cat-item cat-shop">
+              <div className={`cat-item cat-shop${isPreviewing ? ' is-previewing' : ''}`}>
+                <span className="cat-thumb" aria-hidden="true">
+                  <CatCanvas look={thumbLook} label="" scale={3} />
+                </span>
                 <span className="cat-item-name">{it.name}</span>
                 <span className="price-chip">{it.price} points</span>
-                {it.state === 'buy' ? (
-                  <button type="button" className="quiet-btn" onClick={() => setConfirming(it.id)}>
-                    Buy for {it.price} points
+                <div className="cat-shop-actions">
+                  <button
+                    type="button"
+                    className="quiet-btn cat-preview-btn"
+                    aria-pressed={isPreviewing}
+                    onClick={() => togglePreview(slot, it.key, it.name)}
+                  >
+                    {isPreviewing ? 'Previewing' : 'Preview'}
                   </button>
-                ) : (
+                  {it.state === 'buy' ? (
+                    <button
+                      type="button"
+                      className="quiet-btn"
+                      onClick={() => {
+                        setPreviewItem({ slot, key: it.key, name: it.name })
+                        setConfirming(it.id)
+                      }}
+                    >
+                      Buy
+                    </button>
+                  ) : null}
+                </div>
+                {it.state === 'short' ? (
                   <span className="cat-short">{it.shortBy}</span>
-                )}
+                ) : null}
               </div>
             )}
           </div>
-        ))}
+          )
+        })}
       </div>
 
       <label className="check-row cat-switch">
