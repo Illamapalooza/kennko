@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CatToon } from '@kennko/cats'
-import { nextOpeningText } from '@kennko/core'
+import { cafeThemeMeta, nextOpeningText, parseCafeTheme, type CafeThemeId } from '@kennko/core'
 import { createScene } from '@/lib/cafe/scene/scene.mjs'
 import { boardView, deliveryView, itemsLabel, type WallBoardOrder } from '@/lib/cafe/scene/logic.mjs'
 
@@ -10,6 +10,7 @@ type WallPayload = {
   now: number
   baristas: number
   baristaCats?: Array<{ name: string; look: { coat: string; hat?: string; face?: string; neck?: string; held?: string } }>
+  theme?: CafeThemeId
   openNow?: boolean
   isOpen?: boolean
   closingTime?: string | null
@@ -32,11 +33,13 @@ function shownNumber(o: WallBoardOrder): string {
   return o.label || String(o.number)
 }
 
-export function LiveCafeWall({ initial }: { initial: WallPayload }) {
+export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPayload; previewTheme?: CafeThemeId | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tagsRef = useRef<HTMLDivElement>(null)
   const [snap, setSnap] = useState<WallPayload>(initial)
   const clockSkewRef = useRef(initial.now ? initial.now - Date.now() : 0)
+  const activeTheme = previewTheme ?? parseCafeTheme(snap.theme)
+  const themeInfo = cafeThemeMeta(activeTheme)
 
   useEffect(() => {
     let alive = true
@@ -66,14 +69,23 @@ export function LiveCafeWall({ initial }: { initial: WallPayload }) {
     const canvas = canvasRef.current
     const tagLayer = tagsRef.current
     if (!canvas || !tagLayer) return
-    const scene = createScene(canvas, tagLayer, { clock: () => Date.now() + clockSkewRef.current })
+    const scene = createScene(canvas, tagLayer, {
+      clock: () => Date.now() + clockSkewRef.current,
+      theme: previewTheme ?? parseCafeTheme(initial.theme),
+    })
     sceneRef.current = scene
     scene.sync(initial.orders, initial.baristas, true, initial.visitors, initial.baristaCats ?? [])
     return () => {
       scene.destroy()
       sceneRef.current = null
     }
-  }, [initial])
+  }, [initial, previewTheme])
+
+  useEffect(() => {
+    sceneRef.current?.setTheme(activeTheme)
+    const page = canvasRef.current?.closest('.cafe-page')
+    if (page instanceof HTMLElement) page.dataset.theme = activeTheme
+  }, [activeTheme])
 
   useEffect(() => {
     sceneRef.current?.sync(snap.orders, snap.baristas, false, snap.visitors, snap.baristaCats ?? [])
@@ -84,11 +96,18 @@ export function LiveCafeWall({ initial }: { initial: WallPayload }) {
   const deliveries = deliveryView(snap.orders)
 
   return (
-    <div className="cafe-shell">
+    <div className="cafe-shell" data-theme={activeTheme}>
       <div className="cafe-status-bar">
-        <span className={`cafe-pill${closed ? ' is-closed' : ''}`}>
-          {snap.offline ? 'Live feed unavailable' : closed ? 'Kennko is closed' : 'Live from Kennko Butuan'}
-        </span>
+        <div className="cafe-status-pills">
+          <span className={`cafe-pill${closed ? ' is-closed' : ''}`}>
+            {snap.offline ? 'Live feed unavailable' : closed ? 'Kennko is closed' : 'Live from Kennko Butuan'}
+          </span>
+          {themeInfo.badge ? (
+            <span className="cafe-theme-pill">
+              {previewTheme ? `Preview · ${themeInfo.badge}` : themeInfo.badge}
+            </span>
+          ) : null}
+        </div>
         <span className="cafe-meta">
           {closed
             ? nextOpeningText(snap.now || Date.now())

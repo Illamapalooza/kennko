@@ -15,13 +15,13 @@ export const dynamic = 'force-dynamic'
 
 async function loadShopStatus(): Promise<ShopStatusState> {
   const base = apiBase()
-  if (!base) return { isOpen: true, closingTime: '23:00', updatedAt: 0, openNow: true }
+  if (!base) return { isOpen: true, closingTime: '23:00', cafeTheme: 'classic', updatedAt: 0, openNow: true }
   try {
     const res = await fetch(`${base}/v1/shop`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
     if (!res.ok) throw new Error('bad status')
     return (await res.json()) as ShopStatusState
   } catch {
-    return { isOpen: true, closingTime: '23:00', updatedAt: 0, openNow: true }
+    return { isOpen: true, closingTime: '23:00', cafeTheme: 'classic', updatedAt: 0, openNow: true }
   }
 }
 

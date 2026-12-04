@@ -58,6 +58,14 @@ export const COSMETICS = {
     rows: [".p...a...p..", "gpgagwgagpg."] },
   crown: { slot: "hat", dx: 2, dy: -1, colours: { a: AMBER, d: "#c77d00", r: "#e5384f" },
     rows: ["a...aa...a", "aa.aaaa.aa", "aaaaaaaaaa", "dddrddrddd"] },
+  "doom-hood": { slot: "hat", dx: 0, dy: -1, colours: { o: INK, g: "#146c3a", l: "#1d8a4c", d: "#0c4223" },
+    rows: ["...oooooooo...", "..ogllllllgo..", ".oggggggggggo.", ".ogdd....ddgo.", ".og........go."] },
+  "iron-helm": { slot: "hat", dx: 1, dy: -1, colours: { o: INK, r: "#c81e1e", y: "#f5c451", c: "#7dd3fc" },
+    rows: ["..oooooooo..", ".orrrrrrrro.", ".orryyyyyrro", ".oryyyyyyyro", ".oryyyyyyyro", ".orccyyyccro", ".oryyyyyyyro", "..oorrrroo.."] },
+  "cap-helm": { slot: "hat", dx: 0, dy: -1, colours: { o: INK, b: "#1d4ed8", w: WHITE, d: "#1e3a8a" },
+    rows: ["...oooooooo...", "..obbbwwbbbo..", ".wobbbwwbbbow.", "wwobbbbbbbboww", "..obd....dbo..", "..oo......oo.."] },
+  "thor-helm": { slot: "hat", dx: 0, dy: -2, colours: { o: INK, s: "#cbd5e1", d: "#94a3b8", w: WHITE },
+    rows: ["ww..oooooo..ww", ".wwossssssoww.", ".wosssssssow..", "..oddddddddo..", "..oooooooooo.."] },
   // face
   blush: { slot: "face", dx: 2, dy: 7, colours: { p: "#ff8fa3" },
     rows: ["pp.....pp"] },
@@ -65,6 +73,10 @@ export const COSMETICS = {
     rows: ["bbb...bbb", "b.bbbbb.b", "b.b...b.b", "bbb...bbb"] },
   sunnies: { slot: "face", dx: 2, dy: 5, colours: { k: "#10162f", w: WHITE },
     rows: ["kwkkkkkwk", ".kkk.kkk."] },
+  "doom-mask": { slot: "face", dx: 2, dy: 4, colours: { o: INK, s: "#cbd5e1", d: "#94a3b8", g: "#4ade80" },
+    rows: [".osssssso.", "osgoooogso", "osssssssso", "ossddddsso", ".oooooooo."] },
+  "spidey-mask": { slot: "face", dx: 2, dy: 3, colours: { o: INK, r: "#dc2626", d: "#991b1b", w: WHITE },
+    rows: [".orrdrrro.", "orrrrrrrro", "orwwoowwro", "orwwoowwro", "orrdrrdrro", ".oooooooo."] },
   // neck
   bandana: { slot: "neck", dx: 2, dy: 9, colours: { a: AMBER },
     rows: ["aaaaaaaaa", ".aaaaaaa.", "..aaaaa..", "...aaa...", "....a...."] },
@@ -74,6 +86,10 @@ export const COSMETICS = {
     rows: ["bbbbbbbbb", "....a....", "....d...."] },
   "checkered-scarf": { slot: "neck", dx: 2, dy: 9, colours: { b: BLUE, w: WHITE, a: AMBER },
     rows: ["bwbwbwbwb", "wbwbwbwbw", "..bwa....", "..wab...."] },
+  "doom-cloak": { slot: "neck", dx: 1, dy: 9, colours: { o: INK, g: "#146c3a", d: "#0c4223", y: "#f5c451" },
+    rows: [".oggggggggo.", "ogygggggggyo", "ogggddddgggo", "ogggddddgggo", "ogggddddgggo", ".oo......oo."] },
+  "strange-cloak": { slot: "neck", dx: 1, dy: 8, colours: { o: INK, r: "#b91c1c", y: "#f5c451", g: "#4ade80" },
+    rows: ["yo........oy", "yrroooooorry", "orrrryyrrrro", "orrrrggrrrro", "orrrrrrrrrro", "orrrrrrrrrro", ".oo......oo."] },
   // held: in the paw on the cat's right
   "kennko-cup": { slot: "held", dx: 11, dy: 9, colours: { o: INK, w: WHITE, b: BLUE },
     rows: ["wwww", "owwo", "obbo", "obbo", "owwo", "oooo"] },
@@ -81,6 +97,10 @@ export const COSMETICS = {
     rows: [".ooo.", "outuo", "otuto", ".ooo."] },
   fish: { slot: "held", dx: 9, dy: 11, colours: { o: INK, e: WHITE, l: "#7fb2ff" },
     rows: [".oooo.oo", "oellllo.", ".oooo.oo"] },
+  "cap-shield": { slot: "held", dx: 9, dy: 8, colours: { o: INK, r: "#dc2626", w: WHITE, b: "#1d4ed8" },
+    rows: ["..ooo..", ".orrro.", "orwwwro", "orwbwro", "orwwwro", ".orrro.", "..ooo.."] },
+  mjolnir: { slot: "held", dx: 10, dy: 8, colours: { o: INK, s: "#cbd5e1", d: "#94a3b8", b: "#8a572a" },
+    rows: ["ooooo", "ossso", "odddo", "ooooo", "..b..", "..b..", "..o.."] },
 };
 
 // Exclusive barista & owner cosmetics (not sold in the customer shop; usable by staff behind the counter).

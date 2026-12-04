@@ -29,6 +29,24 @@
   gap: 10px;
 }
 
+.cafe-status-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cafe-theme-pill {
+  background: #116638;
+  color: #dcfce7;
+  border: 3px solid #081510;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.02em;
+}
+
 .cafe-pill {
   background: #0055ff;
   color: #fff;
@@ -353,4 +371,81 @@
   .cafe-shell {
     padding-top: 14px;
   }
+}
+
+/* Marvel Doomsday theme chrome for /cafe */
+.cafe-page[data-theme='doomsday'] {
+  background:
+    linear-gradient(rgba(17, 102, 56, 0.14) 2px, transparent 2px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgba(17, 102, 56, 0.14) 2px, transparent 2px) 0 0 / 44px 44px,
+    #eef8f1;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-pill {
+  background: #116638;
+  border-color: #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-pill.is-closed {
+  background: #f5c451;
+  color: #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-theme-pill {
+  background: #081510;
+  color: #4ade80;
+  border-color: #16a34a;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-meta {
+  color: #116638;
+  border-color: #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-frame {
+  border-color: #081510;
+  box-shadow: 0 8px 0 #081510;
+  background: #091714;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-board {
+  background: #0b3d26;
+  border-color: #081510;
+  box-shadow: 0 8px 0 #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-serving h2,
+.cafe-shell[data-theme='doomsday'] .cafe-serving .cafe-rows li strong {
+  color: #f5c451;
+  border-color: #f5c451;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-chips span {
+  color: #116638;
+  border-color: #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-deliveries {
+  border-color: #081510;
+  box-shadow: 0 4px 0 #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-deliveries h2,
+.cafe-shell[data-theme='doomsday'] .cafe-deliveries li strong {
+  color: #116638;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-tags .tag {
+  color: #116638;
+  border-color: #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-tags .tag.bubble {
+  background: #116638;
+  color: #dcfce7;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-tags .tag.visitor {
+  background: #f5c451;
+  color: #081510;
 }

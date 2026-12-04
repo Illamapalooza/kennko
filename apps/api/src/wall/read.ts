@@ -1,4 +1,13 @@
-import { isShopOpenNow, parseLook, type CatLook, type PrepStatus, type WallBarista, type WallVisitor } from '@kennko/core'
+import {
+  DEFAULT_CAFE_THEME,
+  isShopOpenNow,
+  parseLook,
+  type CafeThemeId,
+  type CatLook,
+  type PrepStatus,
+  type WallBarista,
+  type WallVisitor,
+} from '@kennko/core'
 import type postgres from 'postgres'
 import { readVisitors } from '../loyalty/visits.js'
 import { readShopStatus } from '../shop/status.js'
@@ -25,6 +34,7 @@ export type PublicWallSnapshot = {
   now: number
   baristas: number
   baristaCats?: WallBarista[]
+  theme: CafeThemeId
   openNow: boolean
   isOpen: boolean
   closingTime: string | null
@@ -78,10 +88,13 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
     : []
   const baristas = openNow ? (baristaCats.length > 0 ? baristaCats.length : openShift ? 2 : 0) : 0
 
+  const theme = shopStatus.cafeTheme ?? DEFAULT_CAFE_THEME
+
   if (!openNow) {
     return {
       now: now.getTime(),
       baristas: 0,
+      theme,
       openNow: false,
       isOpen: shopStatus.isOpen,
       closingTime: shopStatus.closingTime,
@@ -153,6 +166,7 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
     now: now.getTime(),
     baristas,
     ...(baristaCats.length > 0 ? { baristaCats } : {}),
+    theme,
     openNow,
     isOpen: shopStatus.isOpen,
     closingTime: shopStatus.closingTime,

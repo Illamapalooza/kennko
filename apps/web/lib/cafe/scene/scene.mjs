@@ -2,6 +2,7 @@
 // Table service: customers sit down, a barista makes the drink, a server cat carries it over.
 import { drawCat, drawLoaf, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
 import { coatFor, assignBaristas, assignSlots, claimVisitors, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
+import { resolveTheme, paintWallPosters, paintFramedArt } from "./themes.mjs";
 
 export const W = 288;
 export const H = 152;
@@ -22,149 +23,149 @@ const RAIL_END = 154; // the ticket rail runs from x 58 to here
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
-function paintRoom(g) {
+function paintRoom(g, theme) {
   const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const P = theme.room;
   const IN_W = 182;
-  // indoor walls: charcoal-slate left wall (0..33), deep Kennko blue counter wall (34..181)
-  R("#2c3242", 0, 0, 34, 64);
-  R("#0d2c7a", 34, 0, IN_W - 34, 64);
-  // red/terracotta tile backsplash & storefront header trim
-  R("#9c332b", 34, 44, IN_W - 34, 20);
-  for (let y = 44; y < 64; y += 4) R("#7c241d", 34, y, IN_W - 34, 1);
-  for (let x = 36; x < IN_W; x += 4) R("#7c241d", x, 44, 1, 20);
-  R("#9c332b", 148, 2, 34, 6);
-  for (let x = 150; x < IN_W; x += 4) R("#7c241d", x, 2, 1, 6);
-  R("#1e2433", 0, 63, IN_W, 1);
-  // 3 posters on the charcoal left wall (quote, sausage dogs, vinyl)
-  R(INK, 6, 12, 7, 9); R("#d9432b", 7, 13, 5, 7); R("#ffd8c8", 8, 15, 3, 1); R("#ffd8c8", 8, 17, 3, 1);
-  R(INK, 15, 12, 7, 9); R("#f7f2ea", 16, 13, 5, 7); R("#a86a44", 17, 15, 3, 1); R("#a86a44", 17, 18, 3, 1);
-  R(INK, 24, 12, 7, 9); R("#e8523f", 25, 13, 5, 7); R(INK, 26, 14, 3, 3);
-  // vertical warm corner floor lamp (left)
-  R("#fff3c4", 2, 34, 2, 28); R("#ffd27d", 1, 34, 1, 28);
-  // white fridge with black-cat portrait on left
-  R(INK, 10, 26, 16, 37); R("#eef2f8", 11, 27, 14, 35); R("#d0d8e8", 11, 44, 14, 1);
-  R(INK, 13, 30, 8, 8); R("#d9432b", 14, 31, 6, 6); R(INK, 15, 33, 4, 4);
-  // cream-marble indoor floor (0..181) and al fresco grassy camp floor (184..288)
+  // indoor walls: charcoal/obsidian left wall (0..33), main counter wall (34..181)
+  R(P.leftWall, 0, 0, 34, 64);
+  R(P.mainWall, 34, 0, IN_W - 34, 64);
+  // tile backsplash & storefront header trim
+  R(P.backsplash, 34, 44, IN_W - 34, 20);
+  for (let y = 44; y < 64; y += 4) R(P.backsplashTile, 34, y, IN_W - 34, 1);
+  for (let x = 36; x < IN_W; x += 4) R(P.backsplashTile, x, 44, 1, 20);
+  R(P.backsplash, 148, 2, 34, 6);
+  for (let x = 150; x < IN_W; x += 4) R(P.backsplashTile, x, 2, 1, 6);
+  R(P.wallTrim, 0, 63, IN_W, 1);
+  // 3 themed posters on the left wall
+  paintWallPosters(R, theme);
+  // vertical corner floor lamp (left)
+  R(P.floorLampA, 2, 34, 2, 28); R(P.floorLampB, 1, 34, 1, 28);
+  // fridge with themed magnet on left
+  R(INK, 10, 26, 16, 37); R(P.fridgeBody, 11, 27, 14, 35); R(P.fridgeLine, 11, 44, 14, 1);
+  R(INK, 13, 30, 8, 8); R(P.fridgeMagnet, 14, 31, 6, 6); R(INK, 15, 33, 4, 4);
+  // indoor floor (0..181) and al fresco grassy camp floor (184..288)
   for (let y = 64, row = 0; y < H; y += 12, row++) {
-    for (let x = 0, col = 0; x < IN_W; x += 12, col++) R((row + col) % 2 ? "#ebe5dc" : "#e1dad0", x, y, Math.min(12, IN_W - x), 12);
+    for (let x = 0, col = 0; x < IN_W; x += 12, col++) R((row + col) % 2 ? P.floorA : P.floorB, x, y, Math.min(12, IN_W - x), 12);
   }
-  R("#79c46b", 184, 64, 104, 88);
-  // grassy texture patches, tufts, and tiny camp wildflowers
+  R(P.grassBase, 184, 64, 104, 88);
+  // grassy texture patches, tufts, and wildflowers / arcane crystals
   for (let y = 68, row = 0; y < H; y += 10, row++) {
     for (let x = 188, col = 0; x < W - 4; x += 14, col++) {
       const gx = x + ((row * 5 + col * 3) % 6);
-      R((row + col) % 2 ? "#87d178" : "#6bb55d", gx, y, 4, 2);
-      R("#599e4c", gx + 1, y - 1, 1, 1);
-      R("#599e4c", gx + 3, y - 1, 1, 1);
-      if ((row + col) % 5 === 0) R("#fff5b8", gx + 6, y + 3, 2, 2);
-      else if ((row * 3 + col) % 7 === 0) R("#ffffff", gx + 5, y + 4, 1, 1);
+      R((row + col) % 2 ? P.grassA : P.grassB, gx, y, 4, 2);
+      R(P.grassTuft, gx + 1, y - 1, 1, 1);
+      R(P.grassTuft, gx + 3, y - 1, 1, 1);
+      if ((row + col) % 5 === 0) R(P.flowerA, gx + 6, y + 3, 2, 2);
+      else if ((row * 3 + col) % 7 === 0) R(P.flowerB, gx + 5, y + 4, 1, 1);
     }
   }
   // wooden stepping planks at the glass door into the grass camp
-  R("#b3834c", 184, 104, 6, 18); R("#cfa067", 184, 105, 5, 4); R("#cfa067", 184, 111, 5, 4); R("#cfa067", 184, 117, 5, 4);
-  R("#cbc3b8", 12, 64, 166, 12);
+  R(P.plankDark, 184, 104, 6, 18); R(P.plankLight, 184, 105, 5, 4); R(P.plankLight, 184, 111, 5, 4); R(P.plankLight, 184, 117, 5, 4);
+  R(P.counterFloor, 12, 64, 166, 12);
   // glass storefront doorway divider with frosted stripes
-  R(INK, 181, 0, 3, 64); R("#9fc3f5", 182, 2, 1, 60);
-  R("#1e2433", 181, 64, 3, 88); R("#d8e4f5", 182, 66, 1, 84);
+  R(INK, 181, 0, 3, 64); R(P.glassTop, 182, 2, 1, 60);
+  R(P.wallTrim, 181, 64, 3, 88); R(P.glassBottom, 182, 66, 1, 84);
   R("#ffffff", 181, 108, 3, 3); R("#ffffff", 181, 114, 3, 3);
-  // 3 black hanging pendant lamps over the counter
+  // 3 hanging pendant lamps over the counter
   for (const x of [66, 102, 136]) {
-    R(INK, x, 0, 1, 7); R("#1a1e2b", x - 2, 7, 5, 4); R("#fff3c4", x - 1, 11, 3, 1);
+    R(INK, x, 0, 1, 7); R(P.pendantShade, x - 2, 7, 5, 4); R(P.pendantBulb, x - 1, 11, 3, 1);
   }
   // convex safety mirror in corner above glass door
-  R("#d9432b", 142, 4, 7, 7); R("#9bb6db", 143, 5, 5, 5); R("#ffffff", 144, 6, 2, 1);
-  // menu board on the blue back wall
-  R(INK, 30, 10, 32, 30); R("#162344", 31, 11, 30, 28);
-  drawText(g, "MENU", 46 - Math.floor(textWidth("MENU") / 2), 14, "#ffffff");
-  for (let i = 0; i < 4; i++) { R("#9db6ee", 34, 22 + i * 4, 15, 1); R(AMBER, 53, 22 + i * 4, 4, 1); }
+  R(P.mirrorRim, 142, 4, 7, 7); R(P.mirrorGlass, 143, 5, 5, 5); R("#ffffff", 144, 6, 2, 1);
+  // menu board on the back wall
+  R(INK, 30, 10, 32, 30); R(P.menuBg, 31, 11, 30, 28);
+  drawText(g, "MENU", 46 - Math.floor(textWidth("MENU") / 2), 14, P.menuText);
+  for (let i = 0; i < 4; i++) { R(P.menuLine, 34, 22 + i * 4, 15, 1); R(P.menuPrice, 53, 22 + i * 4, 4, 1); }
   // ticket rail
   R(INK, 64, 28, 80, 1);
-  // 2 framed cat paintings (red two-cats & cream/black cat from the sofa wall)
-  R(INK, 113, 31, 10, 10); R("#d9432b", 114, 32, 8, 8);
-  R("#ffffff", 115, 35, 2, 4); R(INK, 115, 34, 1, 1); R(INK, 119, 35, 2, 4); R(INK, 119, 34, 1, 1);
-  R(INK, 125, 31, 10, 10); R("#f2ebd9", 126, 32, 8, 8);
-  R(INK, 127, 34, 3, 5); R(INK, 131, 35, 2, 4);
-  // plush pure-red velvet sofa with rounded armrests, seat crease, legs & throw pillows behind In 3 (y=128)
+  // 2 framed artworks above the sofa
+  paintFramedArt(R, theme);
+  // plush velvet sofa with rounded armrests, seat crease, legs & throw pillows behind In 3 (y=128)
   R(INK, 139, 102, 32, 1); R(INK, 137, 103, 36, 13); R(INK, 135, 107, 40, 10); // silhouette
-  R("#b8252d", 138, 103, 34, 9); R("#d1363e", 140, 103, 30, 2); // rounded backrest
-  R("#941b22", 136, 107, 4, 9); R("#b8252d", 137, 107, 2, 3); // left rounded armrest
-  R("#941b22", 170, 107, 4, 9); R("#b8252d", 171, 107, 2, 3); // right rounded armrest
-  R("#7a141a", 140, 111, 30, 1); // backrest-to-seat crease
-  R("#c9323b", 140, 112, 30, 3); // seat cushion
-  R("#8a1820", 136, 115, 38, 2); // front skirt
+  R(P.sofaBack, 138, 103, 34, 9); R(P.sofaBackHi, 140, 103, 30, 2); // rounded backrest
+  R(P.sofaArm, 136, 107, 4, 9); R(P.sofaBack, 137, 107, 2, 3); // left rounded armrest
+  R(P.sofaArm, 170, 107, 4, 9); R(P.sofaBack, 171, 107, 2, 3); // right rounded armrest
+  R(P.sofaCrease, 140, 111, 30, 1); // backrest-to-seat crease
+  R(P.sofaSeat, 140, 112, 30, 3); // seat cushion
+  R(P.sofaSkirt, 136, 115, 38, 2); // front skirt
   R(INK, 137, 117, 36, 1); R(INK, 138, 118, 2, 2); R(INK, 170, 118, 2, 2); // sofa legs
-  // soft throw pillows (tucked at corners, not stiff squares)
-  R("#f2e6d5", 141, 107, 4, 4); R("#dfd0bc", 141, 110, 4, 1);
-  R("#ffffff", 162, 107, 4, 4); R("#e2e8f5", 162, 110, 4, 1);
-  R("#e8b85d", 165, 108, 4, 3); R("#c99438", 165, 110, 4, 1);
+  // soft throw pillows
+  R(P.pillow1, 141, 107, 4, 4); R(P.pillow1Shade, 141, 110, 4, 1);
+  R(P.pillow2, 162, 107, 4, 4); R(P.pillow2Shade, 162, 110, 4, 1);
+  R(P.pillow3, 165, 108, 4, 3); R(P.pillow3Shade, 165, 110, 4, 1);
   // indoor window frame and sill (the sky is painted live, matching the outdoor camp sky)
-  R(INK, 150, 9, 30, 27); R("#ffffff", 148, 34, 34, 3); R(INK, 148, 37, 34, 1);
+  R(INK, 150, 9, 30, 27); R(P.sill, 148, 34, 34, 3); R(INK, 148, 37, 34, 1);
   // striped cafe awning peeking outside the storefront doorway
-  for (let i = 0; i < 6; i++) R(i % 2 ? "#ffffff" : "#1c2b4f", 184 + i * 4, 48, 4, 5);
+  for (let i = 0; i < 6; i++) R(i % 2 ? P.awningB : P.awningA, 184 + i * 4, 48, 4, 5);
   R(INK, 184, 53, 24, 1);
   // al fresco wooden camp fence, string-light poles, and leafy bushes (the sky above y=53 is painted live)
-  R(INK, 184, 5, 3, 59); R("#9c6635", 185, 6, 1, 58);
-  R(INK, 285, 5, 3, 59); R("#9c6635", 286, 6, 1, 58);
-  R("#257344", 189, 50, 18, 13); R("#349658", 192, 47, 12, 10); R("#43b36b", 195, 49, 6, 5);
-  R("#257344", 267, 49, 17, 14); R("#349658", 270, 46, 11, 11); R("#43b36b", 273, 48, 5, 5);
-  R(INK, 184, 55, 104, 5); R("#b37943", 184, 56, 104, 3);
-  R(INK, 184, 62, 104, 2); R("#61a654", 184, 63, 104, 1);
-  for (const x of [198, 218, 238, 258, 276]) { R(INK, x, 53, 4, 11); R("#9c6635", x + 1, 54, 2, 9); }
-  // raised wooden acoustic stage against the al fresco fence (x: 207..265, y: 62..75)
+  R(INK, 184, 5, 3, 59); R(P.poleWood, 185, 6, 1, 58);
+  R(INK, 285, 5, 3, 59); R(P.poleWood, 286, 6, 1, 58);
+  R(P.bushDark, 189, 50, 18, 13); R(P.bushMid, 192, 47, 12, 10); R(P.bushLight, 195, 49, 6, 5);
+  R(P.bushDark, 267, 49, 17, 14); R(P.bushMid, 270, 46, 11, 11); R(P.bushLight, 273, 48, 5, 5);
+  R(INK, 184, 55, 104, 5); R(P.fenceWood, 184, 56, 104, 3);
+  R(INK, 184, 62, 104, 2); R(P.fenceGrass, 184, 63, 104, 1);
+  for (const x of [198, 218, 238, 258, 276]) { R(INK, x, 53, 4, 11); R(P.poleWood, x + 1, 54, 2, 9); }
+  // raised acoustic stage against the al fresco fence (x: 207..265, y: 62..75)
   R("rgba(26,35,64,.22)", 206, 75, 60, 2);
   R(INK, 207, 62, 58, 13);
-  R("#c99052", 208, 63, 56, 7);
-  R("#b87d40", 208, 65, 56, 1); R("#b87d40", 208, 68, 56, 1);
-  for (const px of [222, 236, 250]) R("#a86e37", px, 63, 1, 7);
-  R("#8a572a", 208, 70, 56, 4); R("#6e431e", 208, 73, 56, 1);
-  for (let px = 214; px < 262; px += 8) R("#6e431e", px, 70, 1, 4);
-  R(INK, 231, 73, 10, 3); R("#b37943", 232, 73, 8, 2); // center stage step
-  for (const lx of [216, 236, 256]) { R(INK, lx - 1, 69, 3, 2); R(AMBER, lx, 69, 1, 1); } // footlights
-  R(INK, 209, 63, 5, 5); R("#3a2a20", 210, 64, 3, 3); R("#c99052", 211, 65, 1, 1); // mini acoustic amp
+  R(P.stageTop, 208, 63, 56, 7);
+  R(P.stageLine, 208, 65, 56, 1); R(P.stageLine, 208, 68, 56, 1);
+  for (const px of [222, 236, 250]) R(P.stageSeam, px, 63, 1, 7);
+  R(P.stageFront, 208, 70, 56, 4); R(P.stageShadow, 208, 73, 56, 1);
+  for (let px = 214; px < 262; px += 8) R(P.stageShadow, px, 70, 1, 4);
+  R(INK, 231, 73, 10, 3); R(P.fenceWood, 232, 73, 8, 2); // center stage step
+  for (const lx of [216, 236, 256]) { R(INK, lx - 1, 69, 3, 2); R(P.stageFootlight, lx, 69, 1, 1); } // footlights
+  R(INK, 209, 63, 5, 5); R(P.ampBody, 210, 64, 3, 3); R(P.ampCone, 211, 65, 1, 1); // mini acoustic amp
   // welcome mat at the glass storefront door (al fresco side)
-  R(AMBER, 174, 104, 7, 18); R("#e09a1c", 174, 104, 7, 1); R("#e09a1c", 174, 121, 7, 1);
+  R(P.mat, 174, 104, 7, 18); R(P.matTrim, 174, 104, 7, 1); R(P.matTrim, 174, 121, 7, 1);
 }
 
-function paintCounter(g) {
+function paintCounter(g, theme) {
   const R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const C = theme.counter;
   R(INK, 26, 75, 152, 27);
-  // warm wood countertop + subtle LED under-glow
-  R("#b37943", 27, 76, 150, 4); R("#8a572a", 27, 80, 150, 1);
-  R("#9ec2ff", 27, 81, 150, 1);
-  R(BLUE, 27, 82, 150, 17); R("#0041c4", 27, 99, 150, 2);
-  for (const x of [50, 72, 130, 152]) R("#0047d9", x, 84, 1, 13);
-  // crisp pixel-art KENNKO lettering centered on the blue counter (always behind floor cats)
+  // countertop + subtle LED under-glow
+  R(C.top, 27, 76, 150, 4); R(C.topEdge, 27, 80, 150, 1);
+  R(C.led, 27, 81, 150, 1);
+  R(C.front, 27, 82, 150, 17); R(C.frontBottom, 27, 99, 150, 2);
+  for (const x of [50, 72, 130, 152]) R(C.frontSeam, x, 84, 1, 13);
+  // crisp pixel-art KENNKO lettering centered on the counter (always behind floor cats)
   const kx = 101 - Math.floor(textWidth("KENNKO", 2) / 2);
-  drawText(g, "KENNKO", kx + 1, 87, "#0035a3", 2);
-  drawText(g, "KENNKO", kx, 86, "#ffffff", 2);
+  drawText(g, "KENNKO", kx + 1, 87, C.signShadow, 2);
+  drawText(g, "KENNKO", kx, 86, C.signText, 2);
   // espresso machine
-  R(INK, 34, 57, 29, 20); R("#2a3040", 35, 58, 27, 18); R("#40485e", 35, 58, 27, 3); R(BLUE, 35, 63, 27, 2);
-  R(INK, 40, 67, 5, 3); R(INK, 51, 67, 5, 3); R("#8d97b3", 37, 74, 23, 2); R(AMBER, 57, 59, 2, 1);
+  R(INK, 34, 57, 29, 20); R(C.espressoBody, 35, 58, 27, 18); R(C.espressoTop, 35, 58, 27, 3); R(C.espressoBand, 35, 63, 27, 2);
+  R(INK, 40, 67, 5, 3); R(INK, 51, 67, 5, 3); R(C.espressoTray, 37, 74, 23, 2); R(C.espressoLight, 57, 59, 2, 1);
   // the counter tablet
-  R(INK, 84, 71, 2, 5); R(INK, 78, 62, 14, 10); R("#7fb0ff", 79, 63, 12, 8); R("#ffffff", 81, 65, 5, 1); R("#ffffff", 81, 67, 8, 1);
+  R(INK, 84, 71, 2, 5); R(INK, 78, 62, 14, 10); R(C.tabletScreen, 79, 63, 12, 8); R("#ffffff", 81, 65, 5, 1); R("#ffffff", 81, 67, 8, 1);
   // milk pitcher
-  R(INK, 115, 68, 8, 8); R("#e9eefb", 116, 69, 6, 6); R(INK, 123, 70, 2, 4);
+  R(INK, 115, 68, 8, 8); R(C.pitcher, 116, 69, 6, 6); R(INK, 123, 70, 2, 4);
   // serving tray
-  R(INK, 145, 74, 30, 3); R(AMBER, 146, 74, 28, 2);
+  R(INK, 145, 74, 30, 3); R(C.tray, 146, 74, 28, 2);
 }
 
-function skyFor(hour) {
-  if (hour >= 6 && hour < 16) return { phase: "day", top: "#7cc4ff", low: "#c6e8ff", stars: false };
-  if (hour >= 16 && hour < 18.5) return { phase: "afternoon", top: "#ff9f6b", low: "#ffd98a", stars: false };
-  if (hour >= 5 && hour < 6) return { phase: "dawn", top: "#8fa6e8", low: "#ffd0b0", stars: false };
-  return { phase: "night", top: "#1e2b5e", low: "#36478c", stars: true };
+function skyFor(hour, theme) {
+  const S = theme.sky;
+  if (hour >= 6 && hour < 16) return S.day;
+  if (hour >= 16 && hour < 18.5) return S.afternoon;
+  if (hour >= 5 && hour < 6) return S.dawn;
+  return S.night;
 }
 
 /**
  * @param {HTMLCanvasElement} canvas 288 x 152
  * @param {HTMLElement} tagLayer positioned box exactly over the canvas
- * @param {{manilaHour?: () => number, clock?: () => number}} [opts] clock: now on the till's clock (visitors' end times are on it)
+ * @param {{manilaHour?: () => number, clock?: () => number, theme?: string}} [opts] clock: now on the till's clock (visitors' end times are on it)
  */
 export function createScene(canvas, tagLayer, opts = {}) {
   const ctx = canvas.getContext("2d");
+  let theme = resolveTheme(opts.theme);
   const room = document.createElement("canvas");
   room.width = W; room.height = H;
-  paintRoom(room.getContext("2d"));
+  const roomCtx = room.getContext("2d");
+  paintRoom(roomCtx, theme);
   const manilaHour = opts.manilaHour ?? (() => ((Date.now() / 3600000 + 8) % 24));
   const clock = opts.clock ?? Date.now;
 
@@ -710,8 +711,29 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
   const blink = (seed) => ((t * 1000 + seed * 733) % 4200) < 140;
 
+  function drawIncursionPortal(cx, cy, r) {
+    const pulse = Math.sin(t * 2.6) * 0.8;
+    const outerR = Math.max(3, Math.round(r + pulse * 0.6));
+    ctx.fillStyle = "rgba(34, 197, 94, 0.25)";
+    ctx.fillRect(cx - outerR - 2, cy - outerR - 1, (outerR + 2) * 2, (outerR + 1) * 2);
+    // swirling emerald & gold pixel ring
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2 + t * 1.4;
+      const px = Math.round(cx + Math.cos(ang) * outerR);
+      const py = Math.round(cy + Math.sin(ang) * (outerR * 0.72));
+      ctx.fillStyle = a % 3 === 0 ? "#f5c451" : a % 2 === 0 ? "#4ade80" : "#16a34a";
+      ctx.fillRect(px, py, 2, 2);
+    }
+    // dark rift core + bright center spark
+    ctx.fillStyle = "#04120c";
+    ctx.fillRect(cx - Math.max(1, outerR - 2), cy - Math.max(1, Math.round(outerR * 0.5) - 1), Math.max(2, (outerR - 2) * 2), Math.max(2, Math.round(outerR * 0.5) * 2));
+    ctx.fillStyle = Math.floor(t * 4) % 2 === 0 ? "#dcfce7" : "#4ade80";
+    ctx.fillRect(cx - 1, cy - 1, 2, 2);
+  }
+
   function drawWindow() {
-    const sky = skyFor(manilaHour());
+    const sky = skyFor(manilaHour(), theme);
+    const S = theme.sky;
     // indoor window sky (x: 152..178, y: 10..34)
     ctx.save();
     ctx.beginPath(); ctx.rect(152, 10, 26, 24); ctx.clip();
@@ -722,9 +744,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
       for (const [x, y] of [[156, 13], [164, 16], [173, 12], [160, 21]]) {
         if (Math.floor(t * 1.5 + x) % 5) ctx.fillRect(x, y, 1, 1);
       }
-      ctx.fillStyle = "#fff3c4"; ctx.fillRect(171, 14, 3, 3);
+      if (theme.effects.incursionPortal) {
+        drawIncursionPortal(170, 16, 4);
+      } else {
+        ctx.fillStyle = S.moon; ctx.fillRect(171, 14, 3, 3);
+      }
     } else {
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = S.cloud;
       for (const [speed, y, w] of [[2.2, 14, 9], [1.4, 21, 7]]) {
         const x = 146 + ((t * speed + y * 5) % 40);
         ctx.fillRect(Math.round(x), y, w, 2); ctx.fillRect(Math.round(x) + 2, y - 1, w - 4, 1);
@@ -745,9 +771,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
       for (const [x, y] of [[194, 8], [212, 15], [228, 6], [244, 18], [260, 10], [276, 20], [202, 26], [238, 29], [268, 32]]) {
         if (Math.floor(t * 1.5 + x) % 5) ctx.fillRect(x, y, 1, 1);
       }
-      ctx.fillStyle = "#fff3c4"; ctx.fillRect(264, 10, 6, 6);
+      if (theme.effects.incursionPortal) {
+        drawIncursionPortal(258, 19, 8);
+      } else {
+        ctx.fillStyle = S.moon; ctx.fillRect(264, 10, 6, 6);
+      }
     } else {
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = S.cloud;
       for (const [speed, y, w] of [[2.2, 11, 16], [1.4, 23, 12], [1.8, 34, 14]]) {
         const x = 176 + ((t * speed + y * 7) % 124);
         ctx.fillRect(Math.round(x), y, w, 3); ctx.fillRect(Math.round(x) + 3, y - 2, w - 6, 2);
@@ -759,12 +789,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const sag = Math.round(Math.sin(((px - 184) / 104) * Math.PI) * 7);
       ctx.fillRect(px, 5 + sag, 2, 1);
     }
-    for (const bx of [196, 214, 234, 254, 274]) {
+    const bulbs = [196, 214, 234, 254, 274];
+    bulbs.forEach((bx, bi) => {
       const sag = Math.round(Math.sin(((bx - 184) / 104) * Math.PI) * 7);
       ctx.fillStyle = INK; ctx.fillRect(bx, 6 + sag, 1, 2);
-      ctx.fillStyle = AMBER; ctx.fillRect(bx - 1, 8 + sag, 3, 2);
-      ctx.fillStyle = "#fff7d6"; ctx.fillRect(bx, 8 + sag, 1, 1);
-    }
+      ctx.fillStyle = S.bulbColors[bi % S.bulbColors.length]; ctx.fillRect(bx - 1, 8 + sag, 3, 2);
+      ctx.fillStyle = S.bulbCore; ctx.fillRect(bx, 8 + sag, 1, 1);
+    });
     ctx.restore();
   }
 
@@ -794,16 +825,17 @@ export function createScene(canvas, tagLayer, opts = {}) {
   /** Solo acoustic cat performing on the al fresco wooden stage, or resting instruments on stage when closed. */
   function drawAcousticBand() {
     const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const ST = theme.stage;
     const cx = 236, cy = 68;
     const mx = cx + 7;
 
     if (baristaCount === 0) {
       // Shop closed: band rests, leaving their guitar & mic stand on the stage
       R("rgba(26,35,64,.16)", cx - 5, cy - 1, 7, 2);
-      R(INK, cx - 2, cy - 10, 2, 4); R("#8a572a", cx - 2, cy - 9, 1, 3); // guitar neck leaning
+      R(INK, cx - 2, cy - 10, 2, 4); R(ST.guitarNeck, cx - 2, cy - 9, 1, 3); // guitar neck leaning
       R(INK, cx - 4, cy - 6, 6, 5);
-      R("#d99b52", cx - 3, cy - 5, 4, 3);
-      R("#2a1d15", cx - 2, cy - 4, 2, 1); // soundhole
+      R(ST.guitarBody, cx - 3, cy - 5, 4, 3);
+      R(ST.guitarHole, cx - 2, cy - 4, 2, 1); // soundhole
       // mic stand left on stage
       R(INK, mx - 2, cy - 1, 5, 1);
       R("#3b4459", mx, cy - 10, 1, 9);
@@ -816,20 +848,30 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const bob = Math.floor(beat) % 2;
     const strum = Math.floor(beat * 2) % 2;
 
-    // Centered ginger cat playing acoustic guitar & singing at the mic (feet at x=236, y=68)
+    // Centered ginger cat playing guitar & singing at the mic (feet at x=236, y=68)
     const cTop = cy - CAT_H - bob;
     R("rgba(26,35,64,.2)", cx - 5, cy - 1, 11, 2);
+    if (ST.cloak) {
+      // Latverian cloak behind the musician cat
+      R(INK, cx - 8, cTop + 5, 16, 10);
+      R(ST.cloak, cx - 7, cTop + 6, 14, 8);
+    }
     drawCat(ctx, cx - 7, cTop, "ginger", { flip: false, blink: blink(501) });
+    if (ST.cloak) {
+      // gold cloak clasp
+      R("#f5c451", cx - 3, cTop + 8, 2, 1);
+      R("#f5c451", cx + 2, cTop + 8, 2, 1);
+    }
     if (Math.floor(beat * 1.5) % 2 === 0) {
       R("#ff8fab", cx - 1, cTop + 7, 2, 1); // singing mouth
     }
-    // acoustic guitar slung across chest
+    // guitar slung across chest
     const gTop = cTop + 9;
     R(INK, cx - 4, gTop, 6, 5);
-    R("#d99b52", cx - 3, gTop + 1, 4, 3);
-    R("#2a1d15", cx - 2, gTop + 2, 2, 1); // soundhole
+    R(ST.guitarBody, cx - 3, gTop + 1, 4, 3);
+    R(ST.guitarHole, cx - 2, gTop + 2, 2, 1); // soundhole / pickup
     R(INK, cx + 2, gTop - 2, 4, 2);
-    R("#8a572a", cx + 2, gTop - 1, 3, 1); // guitar neck
+    R(ST.guitarNeck, cx + 2, gTop - 1, 3, 1); // guitar neck
     R("#f7d7b5", cx - 1 + strum, gTop + 2, 2, 1); // strumming paw
 
     // mic stand slightly to the right in front of the singer
@@ -840,8 +882,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
     // floating pixel musical notes drifting up from the solo performance
     const notes = [
-      { ox: 231, oy: 48, phase: 0.0, col: "#fff7d6", dbl: false },
-      { ox: 241, oy: 46, phase: 0.5, col: AMBER, dbl: true },
+      { ox: 231, oy: 48, phase: 0.0, col: ST.noteA, dbl: false },
+      { ox: 241, oy: 46, phase: 0.5, col: ST.noteB, dbl: true },
     ];
     for (const n of notes) {
       const p = (t * 0.45 + n.phase) % 1;
@@ -855,33 +897,34 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
   function drawTable(tb) {
     const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+    const TB = theme.table;
     const outdoor = tb.x >= 184;
     R("rgba(26,35,64,.14)", tb.x - 7, tb.y, 14, 2);
     if (outdoor) {
       // wooden camp table
       R(INK, tb.x - 5, tb.y - 7, 2, 7); R(INK, tb.x + 3, tb.y - 7, 2, 7);
-      R("#8a572a", tb.x - 4, tb.y - 7, 1, 6); R("#8a572a", tb.x + 3, tb.y - 7, 1, 6);
+      R(TB.leg, tb.x - 4, tb.y - 7, 1, 6); R(TB.leg, tb.x + 3, tb.y - 7, 1, 6);
       R(INK, tb.x - 8, tb.y - 12, 16, 5);
-      R("#d19858", tb.x - 7, tb.y - 11, 14, 2);
-      R("#a86e37", tb.x - 7, tb.y - 9, 14, 1);
-      if (skyFor(manilaHour()).phase !== "day") {
+      R(TB.campTop, tb.x - 7, tb.y - 11, 14, 2);
+      R(TB.campEdge, tb.x - 7, tb.y - 9, 14, 1);
+      if (theme.lighting.alwaysOn || skyFor(manilaHour(), theme).phase !== "day") {
         // tiny lit camp lantern on the table
         R(INK, tb.x - 1, tb.y - 16, 3, 4);
-        R(AMBER, tb.x, tb.y - 15, 1, 2);
-        R("#fff7d6", tb.x, tb.y - 14, 1, 1);
+        R(TB.lanternOuter, tb.x, tb.y - 15, 1, 2);
+        R(TB.lanternInner, tb.x, tb.y - 14, 1, 1);
       }
     } else if (tb.x > 130) {
-      // flat long wooden table in front of the big red sofa (In 3)
+      // flat long wooden table in front of the sofa (In 3)
       R("rgba(26,35,64,.14)", tb.x - 13, tb.y, 26, 2);
       R(INK, tb.x - 11, tb.y - 7, 2, 7); R(INK, tb.x + 9, tb.y - 7, 2, 7);
-      R(INK, tb.x - 14, tb.y - 11, 28, 4); R("#cfa067", tb.x - 13, tb.y - 10, 26, 2);
-      R("#a86e37", tb.x - 13, tb.y - 8, 26, 1);
+      R(INK, tb.x - 14, tb.y - 11, 28, 4); R(TB.indoorTop, tb.x - 13, tb.y - 10, 26, 2);
+      R(TB.indoorEdge, tb.x - 13, tb.y - 8, 26, 1);
     } else {
       // flat circular wooden tables on black pedestal (In 1 & In 2)
       R(INK, tb.x - 1, tb.y - 7, 2, 7); R(INK, tb.x - 4, tb.y - 1, 8, 2);
       R(INK, tb.x - 7, tb.y - 12, 14, 4); R(INK, tb.x - 8, tb.y - 11, 16, 2);
-      R("#cfa067", tb.x - 6, tb.y - 11, 12, 2);
-      R("#a86e37", tb.x - 7, tb.y - 10, 14, 1);
+      R(TB.indoorTop, tb.x - 6, tb.y - 11, 12, 2);
+      R(TB.indoorEdge, tb.x - 7, tb.y - 10, 14, 1);
     }
   }
 
@@ -905,13 +948,28 @@ export function createScene(canvas, tagLayer, opts = {}) {
     return Math.abs(Math.round(Math.sin(age * Math.PI * 3) * 2));
   }
 
+  function themedCustLook(c) {
+    if (typeof c.coat !== "string") return c.coat;
+    const pool = theme.costumes?.randomCustomers;
+    if (!pool?.length) return c.coat;
+    const outfit = pool[Math.abs(c.id) % pool.length];
+    return { coat: c.coat, ...outfit };
+  }
+
+  function themedStaffLook(baseLook) {
+    const staffCostume = theme.costumes?.staff;
+    if (!staffCostume) return { look: baseLook, apron: true };
+    const coat = typeof baseLook === "string" ? baseLook : baseLook?.coat ?? "tuxedo";
+    return { look: { coat, ...staffCostume }, apron: false };
+  }
+
   function drawCust(c) {
     const bob = (c.moving ? Math.floor(t * 7 + c.id) % 2 : 0) + hopOffset(c);
     const x = Math.round(c.x) - 7, y = Math.round(c.y) - CAT_H - bob;
     const flip = !c.moving && c.act === "look" && c.lookFlip !== undefined ? c.lookFlip : c.flip;
     ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(c.y) - 1, 12, 2);
     if (c.delivery) drawDeliveryBag(ctx, x, y, flip);
-    drawCat(ctx, x, y, c.coat, { flip, blink: blink(c.id) });
+    drawCat(ctx, x, y, themedCustLook(c), { flip, blink: blink(c.id) });
     if (c.online && !c.delivery && !c.cup) drawOnlinePhone(ctx, x, y, flip);
     if (!c.moving && c.act === "happy") drawHeart(x + 5, y - 6, t - (c.actAt ?? t));
     if (!c.cup) return;
@@ -997,7 +1055,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const bob = server.moving ? Math.floor(t * 7) % 2 : busyChore ? Math.floor(t * 5) % 2 : 0;
     const x = Math.round(server.x) - 7, y = Math.round(server.y) - CAT_H - bob;
     ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(server.y) - 1, 12, 2);
-    drawCat(ctx, x, y, "white", { apron: true, flip: server.flip, blink: blink(77) });
+    const srv = themedStaffLook("white");
+    drawCat(ctx, x, y, srv.look, { apron: srv.apron, flip: server.flip, blink: blink(77) });
     if (server.carrying) {
       drawCup(ctx, server.flip ? x - 2 : x + CAT_W - 2, y + 8);
       return;
@@ -1050,11 +1109,11 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const sway = Math.round(Math.sin(t * 2 + i) * 0.6);
       ctx.fillStyle = INK; ctx.fillRect(x + sway, 29, w, 11);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(x + 1 + sway, 29, w - 2, 10);
-      ctx.fillStyle = AMBER; ctx.fillRect(x + Math.floor(w / 2) - 1 + sway, 28, 3, 2);
+      ctx.fillStyle = theme.ticket.clip; ctx.fillRect(x + Math.floor(w / 2) - 1 + sway, 28, 3, 2);
       if (ambient) {
-        ctx.fillStyle = "#9db6ee"; ctx.fillRect(x + 3 + sway, 32, 7, 1); ctx.fillRect(x + 3 + sway, 34, 5, 1); ctx.fillRect(x + 3 + sway, 36, 6, 1);
+        ctx.fillStyle = theme.ticket.ambientLine; ctx.fillRect(x + 3 + sway, 32, 7, 1); ctx.fillRect(x + 3 + sway, 34, 5, 1); ctx.fillRect(x + 3 + sway, 36, 6, 1);
       } else {
-        drawText(ctx, label, x + sway + 2, 32, BLUE);
+        drawText(ctx, label, x + sway + 2, 32, theme.ticket.text);
       }
       x += w + 2;
     }
@@ -1065,7 +1124,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const choreActive = !working && !b.moving && b.chore != null;
       const bob = (working || choreActive) ? Math.floor(t * 6 + i) % 2 : b.moving ? Math.floor(t * 7 + i) % 2 : 0;
       const x = Math.round(b.x) - 7;
-      drawCat(ctx, x, BARISTA_TOP - bob, b.look ?? b.coat, { apron: true, flip: b.flip, blink: blink(100 + i) });
+      const bar = themedStaffLook(b.look ?? b.coat);
+      drawCat(ctx, x, BARISTA_TOP - bob, bar.look, { apron: bar.apron, flip: b.flip, blink: blink(100 + i) });
       if (working) drawCup(ctx, x + CAT_W - 3, BARISTA_TOP + 6 + (Math.floor(t * 3 + i) % 2));
       else if (b.chore === "fridge" && b.choreStage === 1) {
         // carrying milk carton from fridge to pitcher
@@ -1077,7 +1137,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
         ctx.fillStyle = "#ffffff"; ctx.fillRect(wx, BARISTA_TOP + 11, 3, 2);
       }
     });
-    paintCounter(ctx);
+    paintCounter(ctx, theme);
     if (baristaCount === 0) {
       drawLoaf(ctx, 96, 67, "tuxedo", Math.floor(t / 1.8) % 2);
       drawZzz(116, 60);
@@ -1106,24 +1166,40 @@ export function createScene(canvas, tagLayer, opts = {}) {
     ];
     if (baristaCount > 0) things.push({ y: server.y, draw: drawServer });
     things.sort((a, b) => a.y - b.y).forEach((th) => th.draw());
-    drawLighting(skyFor(manilaHour()));
+    if (theme.effects.arcaneEmbers) drawArcaneEmbers();
+    drawLighting(skyFor(manilaHour(), theme));
+  }
+
+  function drawArcaneEmbers() {
+    // Gentle rising emerald & gold arcane embers in the outdoor camp and near the portal
+    for (let i = 0; i < 12; i++) {
+      const cycle = (t * (0.14 + (i % 4) * 0.035) + i * 0.27) % 1;
+      const baseX = i < 9 ? 190 + ((i * 23) % 92) : 154 + ((i * 7) % 22);
+      const x = Math.round(baseX + Math.sin(cycle * Math.PI * 2 + i) * 3);
+      const y = Math.round((i < 9 ? 142 : 42) - cycle * (i < 9 ? 96 : 26));
+      ctx.globalAlpha = cycle < 0.2 ? cycle / 0.2 : Math.max(0, (1 - cycle) * 0.9);
+      ctx.fillStyle = i % 3 === 0 ? "#f5c451" : i % 2 === 0 ? "#4ade80" : "#bbf7d0";
+      ctx.fillRect(x, y, 1, 1);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawLighting(sky) {
-    if (sky.phase === "day") return;
+    const L = theme.lighting;
+    if (!L.alwaysOn && sky.phase === "day") return;
     const warmPool = (cx, cy, rx, ry, outer, inner) => {
       const r = Math.max(rx, ry);
       const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, r);
       grad.addColorStop(0, inner);
       grad.addColorStop(0.55, outer);
-      grad.addColorStop(1, "rgba(255, 200, 90, 0)");
+      grad.addColorStop(1, L.poolFade);
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     };
-    const lampCone = (lx, alphaOuter, alphaInner) => {
-      ctx.fillStyle = `rgba(255, 210, 115, ${alphaOuter})`;
+    const lampCone = (lx, outerColor, innerColor) => {
+      ctx.fillStyle = outerColor;
       ctx.beginPath();
       ctx.moveTo(lx - 4, 10);
       ctx.lineTo(lx + 5, 10);
@@ -1131,7 +1207,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
       ctx.lineTo(lx - 25, 62);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = `rgba(255, 240, 185, ${alphaInner})`;
+      ctx.fillStyle = innerColor;
       ctx.beginPath();
       ctx.moveTo(lx - 2, 10);
       ctx.lineTo(lx + 3, 10);
@@ -1141,7 +1217,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
       ctx.fill();
     };
 
-    if (sky.phase === "afternoon") {
+    if (!L.alwaysOn && sky.phase === "afternoon") {
       // warm golden-hour wash indoors & outdoors
       ctx.fillStyle = "rgba(255, 168, 76, 0.12)";
       ctx.fillRect(0, 0, 181, H);
@@ -1152,7 +1228,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
       ctx.beginPath();
       ctx.moveTo(152, 10); ctx.lineTo(178, 10); ctx.lineTo(164, 76); ctx.lineTo(128, 76);
       ctx.closePath(); ctx.fill();
-      for (const lx of [66, 102, 136]) lampCone(lx, 0.12, 0.14);
+      for (const lx of [66, 102, 136]) lampCone(lx, "rgba(255, 210, 115, 0.12)", "rgba(255, 240, 185, 0.14)");
       for (const bx of [196, 214, 234, 254, 274]) {
         const sag = Math.round(Math.sin(((bx - 184) / 104) * Math.PI) * 7);
         warmPool(bx, 9 + sag, 4, 4, "rgba(255, 210, 100, 0.22)", "rgba(255, 242, 185, 0.25)");
@@ -1161,12 +1237,12 @@ export function createScene(canvas, tagLayer, opts = {}) {
       return;
     }
 
-    if (sky.phase === "dawn") {
+    if (!L.alwaysOn && sky.phase === "dawn") {
       ctx.fillStyle = "rgba(125, 148, 225, 0.12)";
       ctx.fillRect(0, 0, 181, H);
       ctx.fillStyle = "rgba(110, 132, 210, 0.16)";
       ctx.fillRect(184, 53, 104, H - 53);
-      for (const lx of [66, 102, 136]) lampCone(lx, 0.10, 0.12);
+      for (const lx of [66, 102, 136]) lampCone(lx, "rgba(255, 210, 115, 0.10)", "rgba(255, 240, 185, 0.12)");
       for (const bx of [196, 214, 234, 254, 274]) {
         const sag = Math.round(Math.sin(((bx - 184) / 104) * Math.PI) * 7);
         warmPool(bx, 9 + sag, 4, 4, "rgba(255, 210, 100, 0.18)", "rgba(255, 242, 185, 0.20)");
@@ -1174,32 +1250,35 @@ export function createScene(canvas, tagLayer, opts = {}) {
       return;
     }
 
-    // night mode: cozy twilight indoors, starry camp outdoors with warm lamps, string lights & table lanterns
-    ctx.fillStyle = "rgba(16, 26, 66, 0.30)";
+    // night mode (or always-on themed lighting like Marvel Doomsday)
+    ctx.fillStyle = L.indoorWash;
     ctx.fillRect(0, 0, 181, H);
-    ctx.fillStyle = "rgba(14, 22, 56, 0.42)";
+    ctx.fillStyle = L.outdoorWash;
     ctx.fillRect(184, 53, 104, H - 53);
 
     for (const lx of [66, 102, 136]) {
-      lampCone(lx, 0.18, 0.20);
-      warmPool(lx, 11, 5, 4, "rgba(255, 214, 110, 0.30)", "rgba(255, 247, 214, 0.42)");
+      lampCone(lx, L.lampOuter, L.lampInner);
+      warmPool(lx, 11, 5, 4, L.poolOuter, L.poolInner);
     }
-    // left corner floor lamp & right couch mushroom lamp warm glow
-    warmPool(3, 48, 12, 18, "rgba(255, 210, 110, 0.24)", "rgba(255, 242, 185, 0.32)");
+    // left corner floor lamp glow
+    warmPool(3, 48, 12, 18, L.poolOuter, L.poolInner);
     // subtle counter POS screen glow
-    warmPool(85, 67, 8, 5, "rgba(127, 176, 255, 0.16)", "rgba(195, 224, 255, 0.18)");
+    warmPool(85, 67, 8, 5, L.tabletOuter, L.tabletInner);
     // outdoor festoon string light glow
     for (const bx of [196, 214, 234, 254, 274]) {
       const sag = Math.round(Math.sin(((bx - 184) / 104) * Math.PI) * 7);
-      warmPool(bx, 9 + sag, 6, 5, "rgba(255, 200, 90, 0.26)", "rgba(255, 242, 180, 0.36)");
+      warmPool(bx, 9 + sag, 6, 5, L.poolOuter, L.poolInner);
     }
     // outdoor camp table lantern pools
     for (const tb of TABLES.slice(3)) {
-      warmPool(tb.x, tb.y - 11, 14, 9, "rgba(255, 194, 85, 0.22)", "rgba(255, 238, 175, 0.24)");
+      warmPool(tb.x, tb.y - 11, 14, 9, L.poolOuter, L.poolInner);
     }
-    // warm footlight glow across the al fresco acoustic stage
+    // footlight glow across the al fresco acoustic stage
     for (const sx of [219, 236, 253]) {
-      warmPool(sx, 65, 13, 10, "rgba(255, 200, 95, 0.22)", "rgba(255, 240, 180, 0.28)");
+      warmPool(sx, 65, 13, 10, L.poolOuter, L.poolInner);
+    }
+    if (theme.effects.incursionPortal) {
+      warmPool(258, 19, 22, 16, "rgba(34, 197, 94, 0.22)", "rgba(187, 247, 208, 0.26)");
     }
   }
 
@@ -1261,8 +1340,17 @@ export function createScene(canvas, tagLayer, opts = {}) {
   }
   raf = requestAnimationFrame(frame);
 
+  function setTheme(nextId) {
+    const next = resolveTheme(nextId);
+    if (next.id === theme.id) return theme.id;
+    theme = next;
+    paintRoom(roomCtx, theme);
+    return theme.id;
+  }
+
   return {
     sync,
+    setTheme,
     setAmbient(on) { ambient = Boolean(on); },
     /** Where every floor cat is right now. Read-only; for checks and debugging, never for drawing. */
     cats() {

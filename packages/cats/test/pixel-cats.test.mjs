@@ -48,9 +48,9 @@ test("the 8 coats and the 5 slots", () => {
   assert.equal(CAT_H, 16);
 });
 
-test("there are 15 non-coat cosmetics (including Derby checkered-scarf), each in one of the four non-coat slots, with rectangular rows", () => {
+test("there are 25 non-coat cosmetics (including Derby checkered-scarf and Doomsday Avengers set), each in one of the four non-coat slots, with rectangular rows", () => {
   const keys = Object.keys(COSMETICS);
-  assert.equal(keys.length, 15);
+  assert.equal(keys.length, 25);
   for (const k of keys) {
     const c = COSMETICS[k];
     assert.ok(["hat", "face", "neck", "held"].includes(c.slot), `${k} slot`);
@@ -61,10 +61,10 @@ test("there are 15 non-coat cosmetics (including Derby checkered-scarf), each in
     for (const row of c.rows) for (const ch of row) if (ch !== ".") assert.ok(c.colours[ch], `${k} colour for '${ch}'`);
   }
   const bySlot = (s) => keys.filter((k) => COSMETICS[k].slot === s).sort();
-  assert.deepEqual(bySlot("hat"), ["beanie", "crown", "flower-crown", "party-hat", "visor"]);
-  assert.deepEqual(bySlot("face"), ["blush", "round-glasses", "sunnies"]);
-  assert.deepEqual(bySlot("neck"), ["bandana", "bell-collar", "bow-tie", "checkered-scarf"]);
-  assert.deepEqual(bySlot("held"), ["croissant", "fish", "kennko-cup"]);
+  assert.deepEqual(bySlot("hat"), ["beanie", "cap-helm", "crown", "doom-hood", "flower-crown", "iron-helm", "party-hat", "thor-helm", "visor"]);
+  assert.deepEqual(bySlot("face"), ["blush", "doom-mask", "round-glasses", "spidey-mask", "sunnies"]);
+  assert.deepEqual(bySlot("neck"), ["bandana", "bell-collar", "bow-tie", "checkered-scarf", "doom-cloak", "strange-cloak"]);
+  assert.deepEqual(bySlot("held"), ["cap-shield", "croissant", "fish", "kennko-cup", "mjolnir"]);
 });
 
 test("isKnownKey checks the key against its slot", () => {

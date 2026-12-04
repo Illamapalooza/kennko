@@ -2,9 +2,10 @@ declare module '@/lib/cafe/scene/scene.mjs' {
   export function createScene(
     canvas: HTMLCanvasElement,
     tagLayer: HTMLElement,
-    options?: { manilaHour?: () => number; clock?: () => number },
+    options?: { manilaHour?: () => number; clock?: () => number; theme?: string },
   ): {
     sync(orders: unknown[], baristas: number, initial?: boolean, visitors?: unknown[], baristaCats?: unknown[]): void
+    setTheme(themeId?: string): string
     setAmbient(on: boolean): void
     destroy(): void
   }

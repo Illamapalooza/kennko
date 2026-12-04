@@ -46,8 +46,10 @@ export function fromPosFeed(feed, baristas) {
   }
   orders.sort((a, b) => a.id - b.id);
   const baristaCats = cleanBaristas(feed.baristaCats);
+  const theme = typeof feed.theme === "string" && /^[a-z0-9_-]{1,24}$/.test(feed.theme) ? feed.theme : undefined;
   return {
     day: feed.day, seq: orders.reduce((max, o) => Math.max(max, o.id), 0),
+    ...(theme ? { theme } : {}),
     baristas: Number.isInteger(feed.baristas) ? feed.baristas : baristas,
     ...(baristaCats.length > 0 ? { baristaCats } : {}),
     orders,

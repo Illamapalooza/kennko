@@ -3,7 +3,7 @@ import type { SqlDb, SqlOpen } from './sql.ts'
 import {
   ADDON_LIMIT_MESSAGE, MAX_MODIFIERS, MAX_PUSH_EVENTS, NOTE_MAX, OrderError, TILL_TO_PREP, canMovePrep, cleanDiscount, isOnlineQueueOrder,
   formatPublicCode, hasDrink, manilaDay, nextPrepStatus, nextStatus, normalisePublicCode, prevStatus, priceLines, summarise, totals,
-  DEFAULT_SHOP_STATUS, parseClosingTime, type ShopStatus,
+  DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, parseCafeTheme, parseClosingTime, type ShopStatus,
   type CashMove, type CatLook, type CounterOrderPayload, type Discount, type LineInput, type Menu, type OnlineQueueOrder, type Order, type OrderStatus,
   type OrderType, type PaymentMethod, type PendingPaymentOrder, type PrepStatus, type PricedLine, type Shift, type Summary, type SyncEvent, type SyncEventKind,
   type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook,
@@ -1127,6 +1127,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         return {
           isOpen: typeof parsed.isOpen === 'boolean' ? parsed.isOpen : true,
           closingTime: parsed.closingTime === null ? null : parseClosingTime(parsed.closingTime) ?? DEFAULT_SHOP_STATUS.closingTime,
+          cafeTheme: parseCafeTheme(parsed.cafeTheme ?? DEFAULT_CAFE_THEME),
           updatedAt: typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
         }
       } catch {
@@ -1138,6 +1139,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       const next: ShopStatus = {
         isOpen: Boolean(status.isOpen),
         closingTime: status.closingTime === null ? null : parseClosingTime(status.closingTime) ?? DEFAULT_SHOP_STATUS.closingTime,
+        cafeTheme: parseCafeTheme(status.cafeTheme ?? DEFAULT_CAFE_THEME),
         updatedAt: status.updatedAt,
       }
       kvSet('shop_status', JSON.stringify(next))

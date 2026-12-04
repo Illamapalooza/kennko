@@ -35,6 +35,7 @@ describe('GET /v1/wall', () => {
     expect(await closedRes.json()).toEqual({
       now: NOW.getTime(),
       baristas: 0,
+      theme: 'classic',
       openNow: true,
       isOpen: true,
       closingTime: '23:00',
@@ -90,5 +91,13 @@ describe('GET /v1/wall', () => {
     expect(text).not.toContain('secret@x.test')
     expect(text).not.toContain('09171234567')
     expect(text).not.toContain('Unpaid Person')
+  })
+
+  it('reflects cafe_theme updates on /v1/wall', async () => {
+    await db.sql`update shop_settings set cafe_theme = 'doomsday' where id = 1`
+    const res = await app.request('/v1/wall')
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as PublicWallSnapshot
+    expect(body.theme).toBe('doomsday')
   })
 })

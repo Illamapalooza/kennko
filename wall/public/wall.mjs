@@ -1,5 +1,6 @@
 // The wall: listens for order changes, drives the scene and the board, plays sound effects.
 import { createScene, W, H } from "./scene/scene.mjs";
+import { THEME_IDS, resolveTheme } from "./scene/themes.mjs";
 import { boardView, deliveryView, itemsLabel, clockOffset, qrCell, sceneEvents } from "./scene/logic.mjs";
 import { createDerbyHost } from "./derby-overlay.mjs";
 import { createSfx } from "./sfx.mjs";
@@ -7,12 +8,35 @@ import { createSfx } from "./sfx.mjs";
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
 
-let boot = { volume: 0.5, boardSize: 5, padUrls: [], ambient: true };
+let boot = { volume: 0.5, boardSize: 5, padUrls: [], ambient: true, theme: "classic" };
 let opened = false;
+// Optional URL override (?theme=doomsday) or dev hotkey override for previewing themes locally.
+const urlThemeParam = new URLSearchParams(location.search).get("theme");
+let themeOverride = urlThemeParam && THEME_IDS.includes(urlThemeParam) ? urlThemeParam : null;
+let activeTheme = resolveTheme(themeOverride ?? boot.theme).id;
 // Visitors' end times are on the till's clock; the projector may be another PC with its own idea of the time.
 // Offset = the till's time when the feed was sent - this browser's time when it arrived.
 let tillOffset = 0;
-const scene = createScene($("scene"), $("tags"), { clock: () => Date.now() + tillOffset });
+const scene = createScene($("scene"), $("tags"), { clock: () => Date.now() + tillOffset, theme: activeTheme });
+document.documentElement.dataset.theme = activeTheme;
+
+function renderThemeCollab(themeId) {
+  const elCollab = $("theme-collab");
+  if (!elCollab) return;
+  const badge = resolveTheme(themeId).badge;
+  elCollab.hidden = !badge;
+  elCollab.textContent = badge || "";
+}
+renderThemeCollab(activeTheme);
+
+function applyTheme(nextId) {
+  const id = resolveTheme(themeOverride ?? nextId ?? boot.theme).id;
+  if (id === activeTheme) return;
+  activeTheme = id;
+  document.documentElement.dataset.theme = id;
+  renderThemeCollab(id);
+  scene.setTheme(id);
+}
 
 // ---------- layout ----------
 function fit() {
@@ -178,6 +202,7 @@ function apply(state, visit) {
     if (kind !== "ready") sfx.play(kind);
   }
   prevScene = { orders: state.orders, visitors };
+  if (state.theme) applyTheme(state.theme);
   scene.sync(state.orders, state.baristas, known === null, visitors, state.baristaCats ?? []);
   derby?.setAudience(visitors, state.baristaCats ?? []);
   setCheckin(boot.ambient ? null : visit?.checkin ?? null);
@@ -219,6 +244,11 @@ addEventListener("keydown", (e) => {
   else if (key === "2") { initDerby(); derby?.startDemo("catch"); }
   else if (key === "3") { initDerby(); derby?.startDemo("pour"); }
   else if (key === "l") { initDerby(); derby?.openLobbyDemo(); }
+  else if (key === "t") {
+    const idx = THEME_IDS.indexOf(activeTheme);
+    themeOverride = THEME_IDS[(idx + 1) % THEME_IDS.length];
+    applyTheme(themeOverride);
+  }
   else if (key === "f") {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});
@@ -233,11 +263,13 @@ async function start() {
       apply,
       setBoot: (next) => {
         boot = { ...boot, ...next };
+        if (boot.theme) applyTheme(boot.theme);
         document.body.classList.toggle("ambient", Boolean(boot.ambient));
         scene.setAmbient(boot.ambient);
         initDerby();
         fit();
       },
+      setTheme: (nextTheme) => applyTheme(nextTheme),
       setSfxMuted: (m) => { sfx.muted = Boolean(m); },
       setLink: (show, text) => {
         const pill = $("link");
@@ -248,6 +280,7 @@ async function start() {
     return;
   }
   try { boot = { ...boot, ...(await (await fetch("/api/bootstrap")).json()) }; } catch { /* keep defaults; events will retry */ }
+  applyTheme(boot.theme);
   document.body.classList.toggle("ambient", Boolean(boot.ambient));
   scene.setAmbient(boot.ambient);
   initDerby();

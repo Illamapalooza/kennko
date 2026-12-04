@@ -1,4 +1,4 @@
-import { OrderError, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type PrepStatus } from '@kennko/core'
+import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type PrepStatus } from '@kennko/core'
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
@@ -566,6 +566,7 @@ export function createTill(host: TillHost) {
       const next = store.setShopStatus({
         isOpen: typeof body.isOpen === 'boolean' ? body.isOpen : cur.isOpen,
         closingTime: body.closingTime === undefined ? cur.closingTime : body.closingTime === null ? null : parseClosingTime(body.closingTime),
+        cafeTheme: isCafeTheme(body.cafeTheme) ? body.cafeTheme : cur.cafeTheme,
         updatedAt: t,
       })
       const device = loadDevice(files)

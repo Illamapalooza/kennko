@@ -32,6 +32,8 @@ const BOARD = POS && !args.includes("--no-board");
 const VISUALS_ONLY = AMBIENT && !BOARD;
 const NO_OPEN = args.includes("--no-open");
 const portArg = args.indexOf("--port");
+const themeArg = args.indexOf("--theme");
+const themeValArg = themeArg >= 0 && args[themeArg + 1] && !args[themeArg + 1].startsWith("--") ? args[themeArg + 1] : "";
 
 const readJson = (file, fallback) => {
   try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch (err) {
@@ -48,6 +50,7 @@ const config = {
   autoclearMs: num(rawConfig.autoclearMinutes, 10, 0.1, 600) * 60000,
   boardSize: Math.round(num(rawConfig.boardSize, 5, 1, 10)),
   baristas: Math.round(num(rawConfig.baristas, 2, 1, 3)),
+  theme: themeValArg || (typeof rawConfig.theme === "string" && rawConfig.theme) || "classic",
 };
 const POS_URL = POS ? posUrlArg || (typeof rawConfig.posUrl === "string" && rawConfig.posUrl) || "http://localhost:4466" : "";
 // Drink names come from the till and are remembered here; the wall has no menu of its own.
@@ -315,7 +318,7 @@ const server = http.createServer(async (req, res) => {
           deviceToken: process.env.KENNKO_WALL_DEVICE_TOKEN ?? config.derby?.deviceToken ?? null,
         };
         return json(res, 200, {
-          menu, ambient: VISUALS_ONLY, pos: POS, volume: config.volume, boardSize: config.boardSize, pinRequired: Boolean(config.pin),
+          menu, ambient: VISUALS_ONLY, pos: POS, theme: config.theme, volume: config.volume, boardSize: config.boardSize, pinRequired: Boolean(config.pin),
           derby,
           padUrls: AMBIENT ? [] : lanAddresses().map((a) => `http://${a}:${config.port}/pad`),
         });

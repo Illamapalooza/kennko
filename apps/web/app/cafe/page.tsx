@@ -1,3 +1,4 @@
+import { isCafeTheme, parseCafeTheme, type CafeThemeId } from '@kennko/core'
 import { apiBase } from '@/lib/api/client'
 import { getServerClient } from '@/lib/supabase/server'
 import { OrderNav } from '@/components/order/OrderNav'
@@ -9,26 +10,32 @@ export const dynamic = 'force-dynamic'
 
 async function loadInitialWall() {
   const base = apiBase()
-  if (!base) return { now: Date.now(), baristas: 0, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
+  if (!base) return { now: Date.now(), baristas: 0, theme: 'classic' as CafeThemeId, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
   try {
     const res = await fetch(`${base}/v1/wall`, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   } catch {
-    return { now: Date.now(), baristas: 0, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
+    return { now: Date.now(), baristas: 0, theme: 'classic' as CafeThemeId, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
   }
 }
 
-export default async function CafePage() {
-  const [initial, supabase] = await Promise.all([loadInitialWall(), getServerClient()])
+export default async function CafePage({ searchParams }: { searchParams?: Promise<{ theme?: string }> }) {
+  const [initial, supabase, params] = await Promise.all([
+    loadInitialWall(),
+    getServerClient(),
+    searchParams ?? Promise.resolve({} as { theme?: string }),
+  ])
   const { data } = await supabase.auth.getUser()
+  const previewTheme: CafeThemeId | null = params?.theme && isCafeTheme(params.theme) ? params.theme : null
+  const activeTheme = previewTheme ?? parseCafeTheme(initial.theme)
 
   return (
-    <div className="cafe-page">
+    <div className="cafe-page" data-theme={activeTheme}>
       <div className="order-main order-main-nav">
         <OrderNav place="cafe" signedIn={Boolean(data.user)} />
       </div>
-      <LiveCafeWall initial={initial} />
+      <LiveCafeWall initial={initial} previewTheme={previewTheme} />
     </div>
   )
 }

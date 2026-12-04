@@ -1,12 +1,14 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import type { CafeThemeId } from '@kennko/core'
 import { staffFetch } from '@/lib/api/client'
 import { requireStaff } from '@/lib/auth/session'
 
 export type ShopStatusState = {
   isOpen: boolean
   closingTime: string | null
+  cafeTheme?: CafeThemeId
   updatedAt: number
   openNow: boolean
 }
@@ -14,6 +16,7 @@ export type ShopStatusState = {
 export async function updateShopStatusAction(patch: {
   isOpen?: boolean
   closingTime?: string | null
+  cafeTheme?: CafeThemeId
 }): Promise<{ ok: true; status: ShopStatusState } | { ok: false; error: string }> {
   await requireStaff()
   const res = await staffFetch('/v1/shop', {
@@ -22,7 +25,7 @@ export async function updateShopStatusAction(patch: {
   })
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null
-    return { ok: false, error: body?.message ?? 'Could not update shop hours.' }
+    return { ok: false, error: body?.message ?? 'Could not update shop settings.' }
   }
   const status = (await res.json()) as ShopStatusState
   revalidatePath('/admin')

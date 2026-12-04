@@ -1,8 +1,12 @@
+import { DEFAULT_CAFE_THEME, type CafeThemeId } from './cafe-themes.ts'
+
 export type ShopStatus = {
   isOpen: boolean
   /** 24-hour Manila time (`"HH:MM"`), or `null` when no automatic closing time is set. */
   closingTime: string | null
-  /** Epoch ms when `isOpen` or `closingTime` was last explicitly updated. */
+  /** Active visual theme for the projector wall and online live cafe. */
+  cafeTheme?: CafeThemeId
+  /** Epoch ms when `isOpen`, `closingTime`, or `cafeTheme` was last explicitly updated. */
   updatedAt: number
 }
 
@@ -11,6 +15,7 @@ export const DEFAULT_CLOSING_TIME = '23:00'
 export const DEFAULT_SHOP_STATUS: ShopStatus = {
   isOpen: true,
   closingTime: DEFAULT_CLOSING_TIME,
+  cafeTheme: DEFAULT_CAFE_THEME,
   updatedAt: 0,
 }
 

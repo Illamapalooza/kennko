@@ -1,4 +1,4 @@
-import { isValidClosingTime } from '@kennko/core'
+import { isCafeTheme, isValidClosingTime, type CafeThemeId } from '@kennko/core'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireStaff, type AppEnv } from '../auth.js'
@@ -12,8 +12,15 @@ export const shopStatusPatchSchema = z
     closingTime: z
       .union([z.string().refine((v) => isValidClosingTime(v), 'Use 24-hour HH:MM format, like 23:00.'), z.null()])
       .optional(),
+    cafeTheme: z
+      .string()
+      .refine((v): v is CafeThemeId => isCafeTheme(v), 'Unknown cafe theme.')
+      .optional(),
   })
-  .refine((b) => b.isOpen !== undefined || b.closingTime !== undefined, 'Provide isOpen or closingTime.')
+  .refine(
+    (b) => b.isOpen !== undefined || b.closingTime !== undefined || b.cafeTheme !== undefined,
+    'Provide isOpen, closingTime, or cafeTheme.',
+  )
 
 export function shopRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>()

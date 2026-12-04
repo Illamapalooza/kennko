@@ -1,4 +1,4 @@
-import { DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus } from '@kennko/core'
+import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, parseCafeTheme, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus } from '@kennko/core'
 import { storedSkew, type WallCheckin } from './checkin.ts'
 import type { Store } from './store.ts'
 
@@ -125,7 +125,9 @@ export function wallSnapshot(
   const since = now - WALL_LINGER_MS
   const activeSince = now - WALL_ACTIVE_MAX_MS
   const skew = storedSkew(store) ?? 0
-  const openNow = isShopOpenNow(store.shopStatus?.() ?? DEFAULT_SHOP_STATUS, now)
+  const shopStatus = store.shopStatus?.() ?? DEFAULT_SHOP_STATUS
+  const openNow = isShopOpenNow(shopStatus, now)
+  const theme = parseCafeTheme(shopStatus.cafeTheme ?? DEFAULT_CAFE_THEME)
   const visitors: WallFeedVisitor[] = openNow
     ? store.activeVisitors(now + skew).map((v) => ({
         key: v.key,
@@ -143,6 +145,7 @@ export function wallSnapshot(
     : []
   return {
     now, day: manilaDay(now),
+    theme,
     baristas: openNow ? (baristaCats.length > 0 ? baristaCats.length : 2) : 0,
     baristaCats,
     menu: wallMenu(menu),
