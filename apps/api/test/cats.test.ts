@@ -320,13 +320,13 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       expect(r.status).toBe(200)
       expect(r.headers.get('cache-control')).toBe('public, max-age=60')
       const list = r.body as unknown as CosmeticView[]
-      expect(list).toHaveLength(32)
+      expect(list).toHaveLength(38)
       expect(list.map((x) => x.key)).toEqual([
         'ginger', 'tabby', 'black', 'cream', 'tuxedo', 'white', 'calico', 'siamese',
-        'beanie', 'party-hat', 'visor', 'flower-crown', 'crown', 'doom-hood', 'iron-helm', 'cap-helm', 'thor-helm',
-        'blush', 'round-glasses', 'sunnies', 'doom-mask', 'spidey-mask',
-        'bandana', 'bow-tie', 'bell-collar', 'doom-cloak', 'strange-cloak',
-        'kennko-cup', 'croissant', 'fish', 'cap-shield', 'mjolnir',
+        'beanie', 'party-hat', 'visor', 'flower-crown', 'crown', 'doom-hood', 'iron-helm', 'cap-helm', 'thor-helm', 'wolverine-mask', 'magneto-helm',
+        'blush', 'round-glasses', 'sunnies', 'doom-mask', 'spidey-mask', 'cyclops-visor',
+        'bandana', 'bow-tie', 'bell-collar', 'doom-cloak', 'strange-cloak', 'x-cape',
+        'kennko-cup', 'croissant', 'fish', 'cap-shield', 'mjolnir', 'wolverine-claws', 'gambit-cards',
       ])
       expect(list[8]).toEqual({
         id: ids.beanie,
@@ -345,8 +345,8 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       await db.sql`update cosmetics set sort_order = 0 where key = 'fish'`
       try {
         const list = (await call('GET', '/v1/cosmetics')).body as unknown as CosmeticView[]
-        expect(list.at(-1)!.key).toBe('mjolnir')
-        expect(list.findIndex((x) => x.key === 'fish')).toBe(27)
+        expect(list.at(-1)!.key).toBe('gambit-cards')
+        expect(list.findIndex((x) => x.key === 'fish')).toBe(31)
       } finally {
         await db.sql`update cosmetics set sort_order = 22 where key = 'fish'`
       }

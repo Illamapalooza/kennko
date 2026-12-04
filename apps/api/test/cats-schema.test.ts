@@ -136,10 +136,10 @@ test('existing ledger rows are kept and pass the new checks', async () => {
 
 // The catalogue
 
-test('the catalogue matches the art: 33 rows (32 shop + 1 Derby unlock), 4 free starter coats, every key drawn in its slot', async () => {
+test('the catalogue matches the art: 39 rows (38 shop + 1 Derby unlock), 4 free starter coats, every key drawn in its slot', async () => {
   const rows = await db.sql<{ key: string; slot: string; price_points: number; is_starter: boolean; is_active: boolean }[]>`
     select key, slot, price_points, is_starter, is_active from cosmetics order by sort_order`
-  expect(rows).toHaveLength(33)
+  expect(rows).toHaveLength(39)
   for (const r of rows) {
     expect(COSMETIC_SLOTS).toContain(r.slot)
     if (r.slot === 'coat') expect(COAT_COLOURS[r.key], r.key).toBeDefined()
@@ -166,6 +166,10 @@ test('the catalogue rows, slots and prices are Ruling 3, in table order', async 
     'face:doom-mask:120', 'face:spidey-mask:100',
     'neck:doom-cloak:110', 'neck:strange-cloak:110',
     'held:cap-shield:120', 'held:mjolnir:120',
+    'hat:wolverine-mask:120', 'hat:magneto-helm:120',
+    'face:cyclops-visor:100',
+    'neck:x-cape:110',
+    'held:wolverine-claws:120', 'held:gambit-cards:100',
   ])
   const names = await db.sql`select name from cosmetics where char_length(name) not between 1 and 40`
   expect(names).toEqual([])
