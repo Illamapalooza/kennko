@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_THEME_ID, SCENE_THEMES, THEME_IDS, resolveTheme } from "../public/scene/themes.mjs";
 import { fromPosFeed } from "../public/pos-feed.mjs";
+import { selectOrdersForCats } from "../public/scene/logic.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
@@ -29,10 +30,29 @@ test("fromPosFeed preserves a valid theme and drops junk", () => {
   assert.equal("theme" in bad, false);
 });
 
+test("selectOrdersForCats keeps at most one cat per identified customer across repeated dine-in orders", () => {
+  const chunchunLook = { coat: "tuxedo", hat: "doom-hood" };
+  const kept = selectOrdersForCats([
+    { id: 10, status: "done", fulfilment: "dine_in", name: "Chunchun", look: chunchunLook },
+    { id: 14, status: "done", fulfilment: "dine_in", name: "Chunchun", look: chunchunLook },
+    { id: 21, status: "done", fulfilment: "dine_in", name: "Chunchun", look: chunchunLook },
+    { id: 22, status: "preparing", fulfilment: "dine_in", name: "" },
+    { id: 23, status: "preparing", fulfilment: "dine_in", name: "" },
+  ]);
+  assert.deepEqual([...kept].sort((a, b) => a - b), [10, 22, 23]);
+
+  // Active order takes precedence over an older finished dine-in order for the same customer.
+  const keptActive = selectOrdersForCats([
+    { id: 10, status: "done", fulfilment: "dine_in", name: "Chunchun", look: chunchunLook },
+    { id: 25, status: "preparing", fulfilment: "dine_in", name: "Chunchun", look: chunchunLook },
+  ]);
+  assert.deepEqual([...keptActive], [25]);
+});
+
 test("web live cafe scene files match wall/public/scene copies", (t) => {
   const webSceneDir = path.join(REPO, "apps", "web", "lib", "cafe", "scene");
   if (!fs.existsSync(webSceneDir)) return t.skip("wall checked out alone");
-  for (const file of ["themes.mjs", "scene.mjs"]) {
+  for (const file of ["themes.mjs", "scene.mjs", "logic.mjs"]) {
     const wallFile = fs.readFileSync(path.join(REPO, "wall", "public", "scene", file), "utf8");
     const webFile = fs.readFileSync(path.join(webSceneDir, file), "utf8");
     assert.equal(webFile, wallFile, `apps/web/lib/cafe/scene/${file} is out of date with wall/public/scene/${file}`);

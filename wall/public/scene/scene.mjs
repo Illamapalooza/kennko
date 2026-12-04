@@ -1,7 +1,7 @@
 // The cat cafe: a 288 x 152 pixel room drawn on a canvas, with crisp DOM labels laid over it.
 // Table service: customers sit down, a barista makes the drink, a server cat carries it over.
 import { drawCat, drawLoaf, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
-import { coatFor, assignBaristas, assignSlots, claimVisitors, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
+import { coatFor, assignBaristas, assignSlots, claimVisitors, selectOrdersForCats, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
 import { resolveTheme, paintWallPosters, paintFramedArt } from "./themes.mjs";
 
 export const W = 288;
@@ -239,14 +239,15 @@ export function createScene(canvas, tagLayer, opts = {}) {
     // Only an order that still has (or is about to get) a cat can hold one: a finished order whose cat already went
     // back to visiting must not keep the customer's next order from using it.
     const isSeatedDineIn = (o) => o.status === "done" && o.fulfilment === "dine_in";
-    const wantsCat = (o) => isActive(o) || isSeatedDineIn(o) || custs.has(o.id);
+    const allowedCats = selectOrdersForCats(orders);
+    const wantsCat = (o) => allowedCats.has(o.id);
     const claims = ambient ? new Map() : claimVisitors(orders.filter(wantsCat), visitorView(lastVisitors, clock()));
     const preparing = orders.filter((o) => o.status === "preparing").sort((a, b) => a.updatedAt - b.updatedAt || a.id - b.id).map((o) => o.id);
     assignment = assignBaristas(assignment, preparing, count);
 
     // seats first, oldest order first (including dine-in orders still seated & sipping after a wall reload)
-    const active = orders.filter(isActive).sort((a, b) => a.id - b.id);
-    const needSeat = orders.filter((o) => isActive(o) || isSeatedDineIn(o)).sort((a, b) => a.id - b.id);
+    const active = orders.filter((o) => isActive(o) && allowedCats.has(o.id)).sort((a, b) => a.id - b.id);
+    const needSeat = orders.filter((o) => allowedCats.has(o.id)).sort((a, b) => a.id - b.id);
     for (const o of needSeat) {
       if (seatOf.has(o.id)) {
         if (o.table >= 1 && o.table <= TABLES.length && Math.floor(seatOf.get(o.id) / 2) + 1 !== o.table) {
@@ -271,6 +272,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
     const seen = new Set();
     for (const o of orders) {
+      if (!allowedCats.has(o.id)) continue;
       seen.add(o.id);
       let c = custs.get(o.id);
       const claim = claims.get(o.id) ?? null;

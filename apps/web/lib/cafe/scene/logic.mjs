@@ -201,3 +201,49 @@ export function claimVisitors(orders, visitors) {
   }
   return out;
 }
+
+/**
+ * Stable per-customer cat identity for an order, or null for anonymous counter orders.
+ * Two orders with the same visitor key (or the same cat name + equipped look) belong to the same customer cat.
+ */
+export function orderCatIdentity(o) {
+  if (!o) return null;
+  if (typeof o.visitor === "string" && o.visitor.trim()) return `v:${o.visitor.trim()}`;
+  const name = String(o.name ?? "").trim().toLowerCase();
+  if (o.look && name) {
+    const sig = LOOK_SLOTS.map((slot) => o.look[slot] ?? "").join("|");
+    return `c:${name}:${sig}`;
+  }
+  return null;
+}
+
+/**
+ * Ensures at most one customer cat sprite is rendered per identified customer across active & lingering dine-in orders.
+ * Keeps an active order (queued/preparing/serving) over a finished dine-in order, and otherwise keeps the oldest order
+ * so the seated cat stays calmly at its table without spawning clones.
+ * @param {{id: number, status: string, fulfilment?: string, name?: string, look?: object, visitor?: string}[]} orders
+ * @returns {Set<number>} order ids that should render a cat sprite
+ */
+export function selectOrdersForCats(orders) {
+  const isActive = (o) => o.status === "queued" || o.status === "preparing" || o.status === "serving";
+  const isSeatedDineIn = (o) => o.status === "done" && o.fulfilment === "dine_in";
+  const eligible = (orders ?? []).filter((o) => isActive(o) || isSeatedDineIn(o)).sort((a, b) => a.id - b.id);
+  const chosenByIdentity = new Map();
+  const keep = new Set();
+
+  for (const o of eligible) {
+    const idKey = orderCatIdentity(o);
+    if (!idKey) {
+      keep.add(o.id);
+      continue;
+    }
+    const prev = chosenByIdentity.get(idKey);
+    if (!prev) {
+      chosenByIdentity.set(idKey, o);
+    } else if (!isActive(prev) && isActive(o)) {
+      chosenByIdentity.set(idKey, o);
+    }
+  }
+  for (const o of chosenByIdentity.values()) keep.add(o.id);
+  return keep;
+}
