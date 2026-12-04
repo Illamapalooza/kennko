@@ -17,6 +17,7 @@ export type ModifierGroup = {
   id: string
   name: string
   isMultiSelect: boolean
+  minSelect?: number
   modifiers: { id: string; name: string; priceCentavos: number }[]
 }
 
@@ -69,6 +70,9 @@ export function CustomiseSheet({
   const unit = base + chosen.reduce((sum, m) => sum + m.priceCentavos, 0)
   const total = lineTotal({ basePriceCentavos: base, modifiers: chosen, quantity: qty })
   const photo = drinkPhoto(null)
+  const missingRequired = groups.some(
+    (g) => (g.minSelect ?? 0) > 0 && g.modifiers.filter((m) => modIds.includes(m.id)).length < (g.minSelect ?? 0),
+  )
 
   function toggle(group: ModifierGroup, id: string) {
     setModIds((current) => {
@@ -155,15 +159,21 @@ export function CustomiseSheet({
                 </>
               ) : null}
             </>
-          ) : (
+          ) : size === 'HOT' ? (
             <p className="sheet-hint">Served hot — no ice.</p>
-          )}
+          ) : null}
 
           {groups.map((group) => (
             <div key={group.id}>
               <p className="sheet-label">
                 {group.name}
-                <span>{group.isMultiSelect ? 'choose any' : 'choose one'}</span>
+                <span>
+                  {(group.minSelect ?? 0) > 0
+                    ? `required · choose ${group.minSelect}`
+                    : group.isMultiSelect
+                      ? 'choose any'
+                      : 'choose one'}
+                </span>
               </p>
               <div className="chips">
                 {group.modifiers.map((m) => (
@@ -173,7 +183,8 @@ export function CustomiseSheet({
                     aria-pressed={modIds.includes(m.id)}
                     onClick={() => toggle(group, m.id)}
                   >
-                    {m.name} <span className="chip-plus">+{formatPesos(m.priceCentavos)}</span>
+                    {m.name}
+                    {m.priceCentavos > 0 ? <span className="chip-plus"> +{formatPesos(m.priceCentavos)}</span> : null}
                   </button>
                 ))}
               </div>
@@ -245,6 +256,7 @@ export function CustomiseSheet({
           <button
             type="button"
             className="sheet-add"
+            disabled={missingRequired}
             onClick={() =>
               onAdd(item, {
                 size, modIds, quantity: qty,
@@ -253,7 +265,7 @@ export function CustomiseSheet({
               })
             }
           >
-            Add to order · {formatPesos(total)}
+            {missingRequired ? 'Choose required option' : `Add to order · ${formatPesos(total)}`}
           </button>
         </footer>
       </div>

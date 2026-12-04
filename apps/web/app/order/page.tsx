@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { liveDrinkMenu, type MenuSnapshot } from '@kennko/core'
+import { liveTillMenu, type MenuSnapshot } from '@kennko/core'
 import { fetchMenuSnapshot } from '@/lib/menu/api'
-import { menuFromSnapshot } from '@/lib/menu/queries'
+import { orderMenuFromSnapshot } from '@/lib/menu/queries'
 import { getPublicClient } from '@/lib/supabase/public'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { ridingDistanceKm, deliveryFeeCentavos } from '@kennko/core'
@@ -30,17 +30,18 @@ export default async function OrderPage() {
 
   const db = getPublicClient()
   // The mapping sits inside the try too, so a malformed 200 shows the same "menu can't load" card.
-  let categories: ReturnType<typeof menuFromSnapshot>
+  let categories: ReturnType<typeof orderMenuFromSnapshot>
   let modifierGroups: ModifierGroup[]
   try {
     const snapshot: MenuSnapshot | null = await fetchMenuSnapshot()
     if (!snapshot) return <MenuUnavailable />
-    categories = menuFromSnapshot(snapshot)
+    categories = orderMenuFromSnapshot(snapshot)
     // An unavailable modifier is never offered.
-    modifierGroups = liveDrinkMenu(snapshot, Date.now()).modifierGroups.map((g) => ({
+    modifierGroups = liveTillMenu(snapshot, Date.now()).modifierGroups.map((g) => ({
       id: g.id,
       name: g.name,
       isMultiSelect: g.isMultiSelect,
+      ...(g.minSelect ? { minSelect: g.minSelect } : {}),
       modifiers: g.modifiers
         .filter((m) => m.isAvailable)
         .map((m) => ({ id: m.id, name: m.name, priceCentavos: m.priceCentavos })),

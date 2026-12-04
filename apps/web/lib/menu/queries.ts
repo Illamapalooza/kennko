@@ -1,4 +1,4 @@
-import { liveDrinkMenu, type MenuSnapshot } from '@kennko/core'
+import { liveDrinkMenu, liveTillMenu, type MenuSnapshot } from '@kennko/core'
 import { fetchMenuSnapshot } from './api'
 import type { AdminMenuCategory, MenuCategoryWithItems, VariantCode } from './types'
 
@@ -66,6 +66,28 @@ export function menuFromSnapshot(s: MenuSnapshot | null): MenuCategoryWithItems[
     s.categories.flatMap((c) => c.items).map((i) => [i.id, i] as const),
   )
   return liveDrinkMenu(s, 0).categories.map((category) => ({
+    id: category.id,
+    name: category.name,
+    items: category.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      description: extras.get(item.id)?.description ?? null,
+      imagePath: extras.get(item.id)?.imagePath ?? null,
+      isBestseller: item.isBestseller,
+      isAvailable: item.isAvailable,
+      prices: item.prices,
+      optionGroupIds: extras.get(item.id)?.optionGroupIds ?? [],
+    })),
+  }))
+}
+
+/** Drink and food categories for online ordering (`/order`), including REG food variants. */
+export function orderMenuFromSnapshot(s: MenuSnapshot | null): MenuCategoryWithItems[] {
+  if (!s) return []
+  const extras = new Map(
+    s.categories.flatMap((c) => c.items).map((i) => [i.id, i] as const),
+  )
+  return liveTillMenu(s, 0).categories.map((category) => ({
     id: category.id,
     name: category.name,
     items: category.items.map((item) => ({

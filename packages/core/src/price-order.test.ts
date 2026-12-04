@@ -79,12 +79,11 @@ describe('priceLineFromSnapshot', () => {
     expect(priceLineFromSnapshot(snapshot(), line({ menuItemId: 'nope' }))).toMatchObject({ ok: false, code: 'ITEM_UNAVAILABLE' })
   })
 
-  it('refuses a REG variant', () => {
-    expect(priceLineFromSnapshot(snapshot(), line({ size: 'REG' as never }))).toMatchObject({
-      ok: false,
-      status: 409,
-      code: 'SIZE_UNAVAILABLE',
-      message: 'Americano is not offered in size REG.',
+  it('accepts a REG food variant', () => {
+    expect(priceLineFromSnapshot(snapshot(), line({ size: 'REG' }))).toMatchObject({
+      ok: true,
+      name: 'Americano',
+      basePriceCentavos: 5000,
     })
   })
 

@@ -3,8 +3,8 @@ import type { CheckoutLine } from './checkout.ts'
 import { OrderError, MAX_QUANTITY, NOTE_MAX, lineTotal } from './cart.ts'
 import { normaliseIce, type IceLevel, type IceServe } from './ice.ts'
 
-// Only M/L/XL/HOT are accepted until the cart knows about other variants.
-export const SELLABLE_CODES = ['M', 'L', 'XL', 'HOT']
+// Drinks use M/L/XL/HOT; food items (Cookies, Empanada, Fries) use REG.
+export const SELLABLE_CODES = ['M', 'L', 'XL', 'HOT', 'REG']
 
 /** Result of pricing one line against a snapshot (not the till's `PricedLine`). */
 export type SnapshotPricedLine =
@@ -48,9 +48,8 @@ export function priceLineFromSnapshot(snapshot: MenuSnapshot, line: CheckoutLine
   }
 
   // An option is only valid on items whose option groups include it.
-  const allowed = snapshot.optionGroups
-    .filter((g) => item.optionGroupIds.includes(g.id))
-    .flatMap((g) => g.options)
+  const itemGroups = snapshot.optionGroups.filter((g) => item.optionGroupIds.includes(g.id))
+  const allowed = itemGroups.flatMap((g) => g.options)
   const modifiers: { id: string; name: string; priceCentavos: number }[] = []
   for (const id of line.modifierIds) {
     const option = allowed.find((o) => o.id === id)
@@ -63,6 +62,19 @@ export function priceLineFromSnapshot(snapshot: MenuSnapshot, line: CheckoutLine
       }
     }
     modifiers.push({ id: option.id, name: option.name, priceCentavos: option.priceCentavos })
+  }
+  for (const g of itemGroups) {
+    if (g.minSelect > 0) {
+      const picked = modifiers.filter((m) => g.options.some((o) => o.id === m.id)).length
+      if (picked < g.minSelect) {
+        return {
+          ok: false,
+          status: 400,
+          code: 'MODIFIER_UNAVAILABLE',
+          message: `Choose ${g.name.toLowerCase()} for ${item.name}.`,
+        }
+      }
+    }
   }
 
   return { ok: true, name: item.name, basePriceCentavos: variant.priceCentavos, modifiers }
