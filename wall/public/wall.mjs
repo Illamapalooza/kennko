@@ -35,6 +35,7 @@ function applyTheme(nextId) {
   activeTheme = id;
   document.documentElement.dataset.theme = id;
   renderThemeCollab(id);
+  derby?.setTheme?.(id);
   scene.setTheme(id);
 }
 
@@ -67,6 +68,7 @@ function initDerby() {
     getCafeCats: () => scene.cats(),
     sfx: { play: (k) => sfx.play(k), playArcade: (k) => sfx.playArcade(k) },
     config: boot.derby ?? null,
+    theme: activeTheme,
   });
 }
 

@@ -11,7 +11,9 @@ export const DERBY_MIN_TAPS_FOR_REWARD = 10
 export const DERBY_SCARF_WINS_REQUIRED = 3
 export const DERBY_SCARF_KEY = 'checkered-scarf'
 
-export type ArcadeGame = 'derby' | 'catch' | 'pour'
+export const ARCADE_GAMES = ['derby', 'catch', 'pour', 'hop', 'rush', 'tug', 'hockey', 'twin'] as const
+export type ArcadeGame = (typeof ARCADE_GAMES)[number]
+export type ArcadeMode = 'solo' | 'duel' | 'party'
 
 /** Separate Arcade Leaderboard Points awarded per game finish (distinct from cosmetic points). */
 export function arcadePointsForRank(rank: number, tapCount: number): number {
@@ -49,6 +51,7 @@ export type DerbyEntryInput = {
 export type DerbyRaceInput = {
   raceId: string
   game?: ArcadeGame
+  mode?: ArcadeMode
   startedAt: Date
   endedAt: Date
   totalRacers: number
@@ -194,15 +197,16 @@ export async function recordDerbyRace(
     const winnerCustomerId =
       input.winnerCustomerId && validIds.has(input.winnerCustomerId) ? input.winnerCustomerId : null
 
-    const game: ArcadeGame = input.game === 'catch' || input.game === 'pour' ? input.game : 'derby'
+    const game: ArcadeGame = input.game && ARCADE_GAMES.includes(input.game) ? input.game : 'derby'
+    const mode: ArcadeMode = input.mode === 'solo' || input.mode === 'duel' ? input.mode : 'party'
 
     await tx`
       insert into derby_races (
-        id, game, shop_day, started_at, ended_at, human_count, total_racers,
+        id, game, mode, shop_day, started_at, ended_at, human_count, total_racers,
         winner_customer_id, winner_name, winner_time_ms
       )
       values (
-        ${input.raceId}, ${game}, ${day}, ${input.startedAt}, ${input.endedAt},
+        ${input.raceId}, ${game}, ${mode}, ${day}, ${input.startedAt}, ${input.endedAt},
         ${validEntries.length}, ${Math.max(validEntries.length, input.totalRacers)},
         ${winnerCustomerId}, ${input.winnerName.slice(0, 16)}, ${input.winnerTimeMs}
       )`

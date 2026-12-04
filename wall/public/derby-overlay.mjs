@@ -4,6 +4,7 @@
 import { drawCat, COAT_COLOURS, COSMETICS, BARISTA_COSMETICS, BLUE, AMBER, INK } from "./scene/cats.mjs";
 import { createDerbyEngine, TRACK_LENGTH } from "./scene/derby.mjs";
 import { createBeanCatchEngine, createPerfectPourEngine } from "./scene/arcade.mjs";
+import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine } from "./scene/duel-games.mjs";
 import { createRealtimeChannel } from "./derby-realtime.mjs";
 
 const W = 288;
@@ -158,17 +159,25 @@ function formatSec(ms) {
 function gameTitle(game) {
   if (game === "catch") return "Bean Catch";
   if (game === "pour") return "Perfect Pour";
+  if (game === "tug") return "Tug-of-Brew";
+  if (game === "hockey") return "Cafe Air Hockey";
+  if (game === "twin") return "Twin Baristas";
   return "Kennko Cat Derby";
 }
 
-export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, config }) {
+export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, config, theme = "classic" }) {
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
+  let themeId = theme;
+  const isDoom = () => themeId === "doomsday";
 
   const engines = {
     derby: createDerbyEngine(),
     catch: createBeanCatchEngine(),
     pour: createPerfectPourEngine(),
+    tug: createTugOfBrewEngine(),
+    hockey: createAirHockeyEngine(),
+    twin: createTwinBaristasEngine(),
   };
   let activeGame = "derby";
   const currentEngine = () => engines[activeGame];
@@ -191,7 +200,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   }
 
   function switchGame(nextGame) {
-    const valid = nextGame === "catch" || nextGame === "pour" ? nextGame : "derby";
+    const valid = ["derby", "catch", "pour", "tug", "hockey", "twin"].includes(nextGame) ? nextGame : "derby";
     if (valid !== activeGame) {
       currentEngine().reset();
       activeGame = valid;
@@ -229,12 +238,21 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
     const snap = currentEngine().snapshot();
     channel.send("derby_state", {
       game: activeGame,
+      mode: snap.mode ?? "party",
+      maxPlayers: snap.maxPlayers ?? 6,
+      roomCode: snap.roomCode ?? null,
       phase: snap.phase,
       raceId: snap.raceId,
       remainingMs: snap.remainingMs,
       round: snap.round ?? null,
       totalRounds: snap.totalRounds ?? null,
       drink: snap.drink ? { name: snap.drink.name, targetMin: snap.drink.targetMin, targetMax: snap.drink.targetMax } : null,
+      rope: snap.rope ?? null,
+      ticket: snap.ticket ?? null,
+      step: snap.step ?? null,
+      teamScore: snap.teamScore ?? null,
+      combo: snap.combo ?? null,
+      ordersDone: snap.ordersDone ?? null,
       winner: snap.winner,
       racers: snap.racers.map((r) => ({
         id: r.id,
@@ -344,16 +362,17 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
 
   // ---------- Pixel-Art Game Renderers (NO canvas text!) ----------
   function drawDerbyCanvas(snap, tSec) {
-    // Rich cafe stadium backdrop
-    ctx.fillStyle = "#fff5f0";
+    const doom = isDoom();
+    // Rich cafe stadium backdrop (Latverian emerald in Doomsday theme)
+    ctx.fillStyle = doom ? "#0a1f16" : "#fff5f0";
     ctx.fillRect(0, 0, W, H);
 
     // Top spectator gallery behind wooden railing
-    ctx.fillStyle = "#dce9ff";
+    ctx.fillStyle = doom ? "#0d2b1e" : "#dce9ff";
     ctx.fillRect(0, 0, W, 34);
     // Festive bunting pennants
     for (let bx = 8; bx < W - 8; bx += 14) {
-      ctx.fillStyle = (bx / 14) % 2 === 0 ? BLUE : AMBER;
+      ctx.fillStyle = (bx / 14) % 2 === 0 ? (doom ? "#16a34a" : BLUE) : (doom ? "#f5c451" : AMBER);
       ctx.fillRect(bx, 18, 9, 4);
       ctx.fillRect(bx + 2, 22, 5, 2);
       ctx.fillRect(bx + 4, 24, 1, 1);
@@ -377,14 +396,16 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
     ctx.fillRect(0, 31, W, 1);
     ctx.fillRect(0, 36, W, 1);
 
-    // Warm wood/cafe racetrack lanes
-    const laneCount = Math.max(4, snap.racers.length);
+    // Warm wood/cafe racetrack lanes (or Latverian steel lanes in Doomsday)
+    const laneCount = Math.max(snap.mode === "duel" ? 2 : 4, snap.racers.length);
     for (let i = 0; i < laneCount; i++) {
       const y = DERBY_TOP + i * DERBY_LANE_H;
-      ctx.fillStyle = i % 2 === 0 ? "#fff9f0" : "#eef4ff";
+      ctx.fillStyle = doom
+        ? (i % 2 === 0 ? "#132920" : "#0f221a")
+        : (i % 2 === 0 ? "#fff9f0" : "#eef4ff");
       ctx.fillRect(0, y, W, DERBY_LANE_H);
       // Lane divider dashes
-      ctx.fillStyle = "rgba(0, 85, 255, 0.22)";
+      ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.25)" : "rgba(0, 85, 255, 0.22)";
       for (let dx = 6; dx < W; dx += 12) {
         ctx.fillRect(dx, y + DERBY_LANE_H - 1, 6, 1);
       }
@@ -443,16 +464,17 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   }
 
   function drawCatchCanvas(snap, tSec) {
-    // Bright cream grid backdrop
-    ctx.fillStyle = "#fff8f0";
+    const doom = isDoom();
+    // Backdrop
+    ctx.fillStyle = doom ? "#0a1f16" : "#fff8f0";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(0, 85, 255, 0.06)";
+    ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.08)" : "rgba(0, 85, 255, 0.06)";
     for (let gx = 0; gx < W; gx += 16) ctx.fillRect(gx, 0, 1, H);
     for (let gy = 0; gy < H; gy += 16) ctx.fillRect(0, gy, W, 1);
 
-    // Blue & white striped Kennko awning along top
+    // Striped awning along top
     for (let ax = 0; ax < W; ax += 18) {
-      ctx.fillStyle = (ax / 18) % 2 === 0 ? BLUE : "#ffffff";
+      ctx.fillStyle = (ax / 18) % 2 === 0 ? (doom ? "#15803d" : BLUE) : (doom ? "#11181c" : "#ffffff");
       ctx.fillRect(ax, 22, 18, 10);
       ctx.fillStyle = INK;
       ctx.fillRect(ax, 32, 18, 1);
@@ -464,7 +486,9 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
     ctx.fillRect(0, floorY - 1, W, 2);
     for (let fy = floorY; fy < H; fy += 8) {
       for (let fx = 0; fx < W; fx += 12) {
-        ctx.fillStyle = (((fx / 12) | 0) + ((fy / 8) | 0)) % 2 === 0 ? "#ffe8cc" : "#fff5e6";
+        ctx.fillStyle = doom
+          ? ((((fx / 12) | 0) + ((fy / 8) | 0)) % 2 === 0 ? "#183326" : "#11241b")
+          : ((((fx / 12) | 0) + ((fy / 8) | 0)) % 2 === 0 ? "#ffe8cc" : "#fff5e6");
         ctx.fillRect(fx, fy, 12, 8);
       }
     }
@@ -504,21 +528,22 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   }
 
   function drawPourCanvas(snap, tSec) {
-    // Cream subway-tile Kennko espresso bar backsplash
-    ctx.fillStyle = "#fff9f2";
+    const doom = isDoom();
+    // Subway-tile espresso bar backsplash
+    ctx.fillStyle = doom ? "#0d2219" : "#fff9f2";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(13, 27, 61, 0.08)";
+    ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.1)" : "rgba(13, 27, 61, 0.08)";
     for (let ty = 24; ty < 118; ty += 10) {
       ctx.fillRect(0, ty, W, 1);
       const off = ((ty / 10) % 2) * 10;
       for (let tx = off; tx < W; tx += 20) ctx.fillRect(tx, ty, 1, 10);
     }
 
-    // Electric-blue espresso bar counter
+    // Espresso bar counter
     const counterY = 118;
-    ctx.fillStyle = BLUE;
+    ctx.fillStyle = doom ? "#116638" : BLUE;
     ctx.fillRect(0, counterY, W, H - counterY);
-    ctx.fillStyle = "#003fc0";
+    ctx.fillStyle = doom ? "#4ade80" : "#003fc0";
     ctx.fillRect(0, counterY + 4, W, 3);
     ctx.fillStyle = INK;
     ctx.fillRect(0, counterY - 1, W, 2);
@@ -598,6 +623,126 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
     }
   }
 
+  function drawTugCanvas(snap, tSec) {
+    const doom = isDoom();
+    ctx.fillStyle = doom ? "#091b14" : "#fff5f0";
+    ctx.fillRect(0, 0, W, H);
+    // Countertop arena
+    ctx.fillStyle = doom ? "#143525" : "#dce9ff";
+    ctx.fillRect(0, 24, W, 92);
+    ctx.fillStyle = doom ? "#116638" : BLUE;
+    ctx.fillRect(0, 116, W, 36);
+    ctx.fillStyle = INK;
+    ctx.fillRect(0, 115, W, 2);
+
+    // Center line & win zones
+    ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.25)" : "rgba(0, 85, 255, 0.2)";
+    ctx.fillRect(W / 2 - 1, 34, 2, 80);
+    ctx.fillStyle = doom ? "#22c55e" : AMBER;
+    ctx.fillRect(46, 34, 2, 80);
+    ctx.fillRect(W - 48, 34, 2, 80);
+
+    const ropeOffset = Math.round(((snap.rope ?? 0) / 100) * 90);
+    const centerX = Math.round(W / 2 + ropeOffset);
+    const ropeY = 92;
+
+    // Tug rope
+    ctx.fillStyle = doom ? "#f5c451" : "#8a572a";
+    ctx.fillRect(centerX - 72, ropeY, 144, 3);
+    ctx.fillStyle = INK;
+    ctx.fillRect(centerX - 72, ropeY - 1, 144, 1);
+    ctx.fillRect(centerX - 72, ropeY + 3, 144, 1);
+
+    // Center prize: glowing Doomsday Multiverse Relic OR giant Kennko Iced Latte
+    const pulse = Math.round(Math.sin(tSec * 8));
+    if (doom) {
+      ctx.fillStyle = "rgba(74, 222, 128, 0.35)";
+      ctx.fillRect(centerX - 9, ropeY - 12 + pulse, 18, 18);
+      ctx.fillStyle = INK; ctx.fillRect(centerX - 6, ropeY - 9 + pulse, 12, 12);
+      ctx.fillStyle = "#22c55e"; ctx.fillRect(centerX - 5, ropeY - 8 + pulse, 10, 10);
+      ctx.fillStyle = "#dcfce7"; ctx.fillRect(centerX - 2, ropeY - 5 + pulse, 4, 4);
+    } else {
+      ctx.fillStyle = INK; ctx.fillRect(centerX - 6, ropeY - 14 + pulse, 12, 16);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(centerX - 5, ropeY - 13 + pulse, 10, 14);
+      ctx.fillStyle = BLUE; ctx.fillRect(centerX - 5, ropeY - 8 + pulse, 10, 6);
+    }
+
+    // Two rival cats pulling on opposite ends
+    const bob = Math.floor(tSec * 10) % 2;
+    const p0 = snap.racers[0];
+    const p1 = snap.racers[1];
+    if (p0) drawCat(ctx, Math.max(8, centerX - 80), ropeY - 10 - bob, p0.look, { flip: true });
+    if (p1) drawCat(ctx, Math.min(W - 22, centerX + 66), ropeY - 10 - (1 - bob), p1.look, { flip: false });
+  }
+
+  function drawHockeyCanvas(snap, tSec) {
+    const doom = isDoom();
+    ctx.fillStyle = doom ? "#071811" : "#eef6ff";
+    ctx.fillRect(0, 0, W, H);
+    // Rink border & center circle
+    ctx.strokeStyle = doom ? "#22c55e" : BLUE;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 26, W - 16, H - 34);
+    ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.2)" : "rgba(0, 85, 255, 0.15)";
+    ctx.fillRect(W / 2 - 1, 26, 2, H - 34);
+    ctx.strokeRect(W / 2 - 18, 26 + (H - 34) / 2 - 18, 36, 36);
+
+    const rinkTop = 28;
+    const rinkH = H - 38;
+    const p0 = snap.racers[0];
+    const p1 = snap.racers[1];
+    const drawPaddle = (p, x, flip) => {
+      if (!p) return;
+      const py = Math.round(rinkTop + ((p.y ?? 50) / 100) * rinkH);
+      ctx.fillStyle = INK; ctx.fillRect(x - 3, py - 14, 6, 28);
+      ctx.fillStyle = doom ? (p.lane === 0 ? "#22c55e" : "#f5c451") : (p.lane === 0 ? BLUE : AMBER);
+      ctx.fillRect(x - 2, py - 13, 4, 26);
+      drawCat(ctx, flip ? x + 4 : x - 18, py - 8, p.look, { flip });
+    };
+    drawPaddle(p0, 28, false);
+    drawPaddle(p1, W - 28, true);
+
+    // Puck (glowing emerald orb in Doomsday, coffee bean puck in Classic)
+    const puck = snap.puck ?? { x: 50, y: 50 };
+    const px = Math.round(10 + (puck.x / 100) * (W - 20));
+    const py = Math.round(rinkTop + (puck.y / 100) * rinkH);
+    if (doom) {
+      ctx.fillStyle = "rgba(74, 222, 128, 0.45)";
+      ctx.fillRect(px - 5, py - 5, 10, 10);
+      ctx.fillStyle = "#dcfce7";
+      ctx.fillRect(px - 2, py - 2, 4, 4);
+    } else {
+      ctx.fillStyle = INK; ctx.fillRect(px - 4, py - 4, 8, 8);
+      ctx.fillStyle = "#6b4226"; ctx.fillRect(px - 3, py - 3, 6, 6);
+      ctx.fillStyle = AMBER; ctx.fillRect(px - 1, py - 2, 2, 4);
+    }
+    void tSec;
+  }
+
+  function drawTwinCanvas(snap, tSec) {
+    const doom = isDoom();
+    ctx.fillStyle = doom ? "#0b2218" : "#fff8f0";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = doom ? "#116638" : BLUE;
+    ctx.fillRect(0, 102, W, 50);
+    ctx.fillStyle = INK;
+    ctx.fillRect(0, 101, W, 2);
+
+    // Station 1 (Brewer, left) & Station 2 (Finisher, right)
+    const p0 = snap.racers[0];
+    const p1 = snap.racers[1];
+    const bob = Math.floor(tSec * 6) % 2;
+    if (p0) drawCat(ctx, 64, 86 - (snap.step === "brew" ? bob : 0), p0.look, { flip: false });
+    if (p1) drawCat(ctx, 204, 86 - (snap.step === "finish" ? bob : 0), p1.look, { flip: true });
+
+    // Active cup sliding from Brewer (x=96) to Finisher (x=184)
+    const cupX = snap.step === "brew" ? 96 : 182;
+    ctx.fillStyle = INK; ctx.fillRect(cupX, 88, 12, 14);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(cupX + 1, 89, 10, 12);
+    ctx.fillStyle = snap.step === "finish" ? (doom ? "#22c55e" : AMBER) : "#8a572a";
+    ctx.fillRect(cupX + 2, 93, 8, 7);
+  }
+
   function drawConfetti() {
     for (const p of confetti) {
       ctx.fillStyle = p.color;
@@ -627,14 +772,15 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
       const tEl = document.createElement("span");
       tEl.className = "arcade-lobby-title";
       tEl.textContent = `🏁 ${gameTitle(activeGame)} Lobby`;
+      const maxP = snap.maxPlayers ?? 6;
       const cEl = document.createElement("span");
       cEl.className = "arcade-lobby-count";
-      cEl.textContent = `${snap.racers.length}/6`;
+      cEl.textContent = snap.roomCode ? `Code ${snap.roomCode} · ${snap.racers.length}/${maxP}` : `${snap.racers.length}/${maxP}`;
       top.append(tEl, cEl);
 
       const slots = document.createElement("div");
       slots.className = "arcade-lobby-slots";
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < maxP; i++) {
         const r = snap.racers[i];
         const s = document.createElement("span");
         s.className = r ? "arcade-slot is-joined" : "arcade-slot";
@@ -644,7 +790,9 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
 
       const hint = document.createElement("div");
       hint.className = "arcade-lobby-hint";
-      hint.textContent = "Scan QR to join · Starts at 6/6 or from POS";
+      hint.textContent = maxP === 2
+        ? "2P Duel · Auto-starts when Player 2 joins!"
+        : "Scan QR to join · Starts at 6/6 or from POS";
       card.append(top, slots, hint);
       frag.append(card);
 
@@ -686,6 +834,14 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
       sub.textContent = `Time ${Math.ceil(snap.remainingMs / 1000)}s`;
     } else if (activeGame === "pour") {
       sub.textContent = `${snap.drink?.name ?? "Drink"} · ${snap.round}/${snap.totalRounds}`;
+    } else if (activeGame === "tug") {
+      sub.textContent = `Tap Fast! · ${Math.ceil(snap.remainingMs / 1000)}s`;
+    } else if (activeGame === "hockey") {
+      const s0 = snap.racers[0]?.score ?? 0;
+      const s1 = snap.racers[1]?.score ?? 0;
+      sub.textContent = `${s0} - ${s1} · First to 5`;
+    } else if (activeGame === "twin") {
+      sub.textContent = `${snap.ticket?.name ?? "Order"} · Team ${snap.teamScore ?? 0}/${snap.targetScore ?? 500} pts`;
     }
     head.append(title, sub);
     frag.append(head);
@@ -812,6 +968,9 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
       const tSec = now / 1000;
       if (activeGame === "catch") drawCatchCanvas(snap, tSec);
       else if (activeGame === "pour") drawPourCanvas(snap, tSec);
+      else if (activeGame === "tug") drawTugCanvas(snap, tSec);
+      else if (activeGame === "hockey") drawHockeyCanvas(snap, tSec);
+      else if (activeGame === "twin") drawTwinCanvas(snap, tSec);
       else drawDerbyCanvas(snap, tSec);
 
       if (snap.phase === "podium") {
@@ -842,6 +1001,9 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
   }, 60_000);
 
   return {
+    setTheme(next) {
+      themeId = typeof next === "string" && next ? next : "classic";
+    },
     setAudience(visitors = [], baristaCats = []) {
       const seen = new Set();
       const next = [];

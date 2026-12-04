@@ -50,6 +50,8 @@ export function createBeanCatchEngine(opts = {}) {
   const rand = opts.rand ?? Math.random;
 
   let phase = "idle"; // idle | lobby | countdown | racing | podium | cooldown
+  let mode = "party";
+  let roomCode = null;
   let raceId = null;
   let phaseEndsAt = 0;
   let startedAt = 0;
@@ -101,7 +103,10 @@ export function createBeanCatchEngine(opts = {}) {
   }
 
   function startCountdownNow(t) {
-    fillBots();
+    if (mode !== "duel") fillBots();
+    else {
+      players.forEach((p, i) => { p.x = 26 + i * 48; });
+    }
     items = [];
     popups = [];
     spawnAccum = 0;
@@ -116,14 +121,20 @@ export function createBeanCatchEngine(opts = {}) {
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
 
     const existing = players.find((p) => !p.isBot && p.id === player.customerId);
-    if (existing) return { ok: true, raceId, lane: existing.lane, alreadyJoined: true };
+    if (existing) return { ok: true, raceId, roomCode, lane: existing.lane, alreadyJoined: true };
 
     if (phase === "idle") {
       raceId = idGen();
+      mode = player.mode === "duel" ? "duel" : "party";
+      roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
+        ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
       players = [];
       enter("lobby", 0, t);
+    } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
+      return { ok: false, reason: "WRONG_ROOM" };
     }
-    if (players.length >= MAX_PLAYERS) return { ok: false, reason: "FULL" };
+    const cap = mode === "duel" ? 2 : MAX_PLAYERS;
+    if (players.length >= cap) return { ok: false, reason: "FULL" };
 
     const lane = players.length;
     const name = typeof player.name === "string" && player.name.trim() ? player.name.trim().slice(0, 16) : "Cat";
@@ -145,11 +156,11 @@ export function createBeanCatchEngine(opts = {}) {
     });
 
     let autoStarted = false;
-    if (players.length >= MAX_PLAYERS) {
+    if (players.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
     }
-    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
+    return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
 
   function openLobby() {
@@ -338,6 +349,8 @@ export function createBeanCatchEngine(opts = {}) {
 
   function reset() {
     phase = "idle";
+    mode = "party";
+    roomCode = null;
     raceId = null;
     players = [];
     items = [];
@@ -350,6 +363,9 @@ export function createBeanCatchEngine(opts = {}) {
     return {
       game: "catch",
       phase,
+      mode,
+      maxPlayers: mode === "duel" ? 2 : MAX_PLAYERS,
+      roomCode,
       raceId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       winner: lastWinner,
@@ -386,6 +402,8 @@ export function createPerfectPourEngine(opts = {}) {
   const rand = opts.rand ?? Math.random;
 
   let phase = "idle";
+  let mode = "party";
+  let roomCode = null;
   let raceId = null;
   let phaseEndsAt = 0;
   let round = 0; // 0..POUR_ROUNDS-1
@@ -455,7 +473,7 @@ export function createPerfectPourEngine(opts = {}) {
   }
 
   function startCountdownNow(t) {
-    fillBots();
+    if (mode !== "duel") fillBots();
     lastCountdownNum = 3;
     enter("countdown", COUNTDOWN_MS, t);
   }
@@ -467,14 +485,20 @@ export function createPerfectPourEngine(opts = {}) {
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
 
     const existing = players.find((p) => !p.isBot && p.id === player.customerId);
-    if (existing) return { ok: true, raceId, lane: existing.lane, alreadyJoined: true };
+    if (existing) return { ok: true, raceId, roomCode, lane: existing.lane, alreadyJoined: true };
 
     if (phase === "idle") {
       raceId = idGen();
+      mode = player.mode === "duel" ? "duel" : "party";
+      roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
+        ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
       players = [];
       enter("lobby", 0, t);
+    } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
+      return { ok: false, reason: "WRONG_ROOM" };
     }
-    if (players.length >= MAX_PLAYERS) return { ok: false, reason: "FULL" };
+    const cap = mode === "duel" ? 2 : MAX_PLAYERS;
+    if (players.length >= cap) return { ok: false, reason: "FULL" };
 
     const lane = players.length;
     const name = typeof player.name === "string" && player.name.trim() ? player.name.trim().slice(0, 16) : "Cat";
@@ -495,11 +519,11 @@ export function createPerfectPourEngine(opts = {}) {
     });
 
     let autoStarted = false;
-    if (players.length >= MAX_PLAYERS) {
+    if (players.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
     }
-    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
+    return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
 
   function openLobby() {
@@ -658,6 +682,8 @@ export function createPerfectPourEngine(opts = {}) {
 
   function reset() {
     phase = "idle";
+    mode = "party";
+    roomCode = null;
     raceId = null;
     players = [];
     round = 0;
@@ -671,6 +697,9 @@ export function createPerfectPourEngine(opts = {}) {
     return {
       game: "pour",
       phase,
+      mode,
+      maxPlayers: mode === "duel" ? 2 : MAX_PLAYERS,
+      roomCode,
       raceId,
       remainingMs: phase === "racing" ? Math.max(0, roundEndsAt - t) : phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       round: round + 1,

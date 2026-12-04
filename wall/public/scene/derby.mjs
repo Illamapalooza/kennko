@@ -51,6 +51,8 @@ export function createDerbyEngine(opts = {}) {
   const idGen = opts.idGen ?? defaultId;
 
   let phase = "idle"; // idle | lobby | countdown | racing | podium | cooldown
+  let mode = "party"; // party | duel
+  let roomCode = null;
   let raceId = null;
   let phaseStartedAt = 0;
   let phaseEndsAt = 0;
@@ -95,12 +97,19 @@ export function createDerbyEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      mode = player.mode === "duel" ? "duel" : "party";
+      roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
+        ? player.roomCode.trim().toUpperCase().slice(0, 4)
+        : null;
       racers = [];
-      // Lobby waits indefinitely until full (6/6) or explicitly started from POS.
+      // Lobby waits until full (2/2 in duel, 6/6 in party) or explicitly started from POS.
       enterPhase("lobby", 0, t);
+    } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
+      return { ok: false, reason: "WRONG_ROOM" };
     }
 
-    if (racers.length >= MAX_LANES) {
+    const cap = mode === "duel" ? 2 : MAX_LANES;
+    if (racers.length >= cap) {
       return { ok: false, reason: "FULL" };
     }
 
@@ -122,17 +131,17 @@ export function createDerbyEngine(opts = {}) {
       finishedMs: null,
     });
 
-    // Auto-start countdown as soon as all 6 lanes are filled.
+    // Auto-start countdown as soon as all lanes are filled (2/2 in duel, 6/6 in party).
     let autoStarted = false;
-    if (racers.length >= MAX_LANES) {
+    if (racers.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
     }
-    return { ok: true, raceId, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
+    return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
 
   function startCountdownNow(t) {
-    fillBots();
+    if (mode !== "duel") fillBots();
     lastCountdownNum = 3;
     enterPhase("countdown", COUNTDOWN_MS, t);
   }
@@ -218,6 +227,8 @@ export function createDerbyEngine(opts = {}) {
       humanEntries.length > 0
         ? {
             raceId,
+            game: "derby",
+            mode,
             startedAt: new Date(raceStartedAt).toISOString(),
             endedAt: new Date(t).toISOString(),
             totalRacers: racers.length,
@@ -319,6 +330,9 @@ export function createDerbyEngine(opts = {}) {
     const t = now();
     return {
       phase,
+      mode,
+      maxPlayers: mode === "duel" ? 2 : MAX_LANES,
+      roomCode,
       raceId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       winner: lastWinner,
@@ -364,6 +378,8 @@ export function createDerbyEngine(opts = {}) {
 
   function reset() {
     phase = "idle";
+    mode = "party";
+    roomCode = null;
     raceId = null;
     racers = [];
     phaseStartedAt = 0;

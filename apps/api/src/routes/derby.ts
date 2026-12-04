@@ -15,12 +15,13 @@ const entrySchema = z.object({
 
 const raceSchema = z.object({
   raceId: z.string().uuid(),
-  game: z.enum(['derby', 'catch', 'pour']).optional(),
+  game: z.enum(['derby', 'catch', 'pour', 'hop', 'rush', 'tug', 'hockey', 'twin']).optional(),
+  mode: z.enum(['solo', 'duel', 'party']).optional(),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
   totalRacers: z.number().int().min(1).max(6),
   winnerName: z.string().trim().min(1).max(16),
-  winnerTimeMs: z.number().int().min(5000).max(60_000),
+  winnerTimeMs: z.number().int().min(5000).max(120_000),
   winnerCustomerId: z.string().uuid().nullable(),
   entries: z.array(entrySchema).min(1).max(6),
 })
@@ -61,6 +62,7 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
       {
         raceId: data.raceId,
         game: data.game,
+        mode: data.mode,
         startedAt,
         endedAt,
         totalRacers: data.totalRacers,
@@ -109,6 +111,7 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
       {
         raceId: data.raceId,
         game: data.game,
+        mode: data.mode,
         startedAt,
         endedAt,
         totalRacers: data.totalRacers,

@@ -6,8 +6,10 @@ import type { CatLook } from '@kennko/core'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { getBrowserClient } from '@/lib/supabase/client'
+import { SoloArcade } from './SoloArcade'
 
-type ArcadeGame = 'derby' | 'catch' | 'pour'
+type ArcadeGame = 'derby' | 'catch' | 'pour' | 'tug' | 'hockey' | 'twin'
+type PlayMode = 'solo' | 'duel' | 'party'
 
 type RacerState = {
   id: string
@@ -26,12 +28,21 @@ type RacerState = {
 
 type WallDerbyState = {
   game?: ArcadeGame
+  mode?: 'duel' | 'party'
+  maxPlayers?: number
+  roomCode?: string | null
   phase: 'idle' | 'lobby' | 'countdown' | 'racing' | 'podium' | 'cooldown'
   raceId: string | null
   remainingMs: number
   round?: number | null
   totalRounds?: number | null
   drink?: { name: string; targetMin: number; targetMax: number } | null
+  rope?: number | null
+  ticket?: { name: string; base: string; finish: string } | null
+  step?: 'brew' | 'finish' | null
+  teamScore?: number | null
+  combo?: number | null
+  ordersDone?: number | null
   winner: { id: string; name: string; finishTimeMs?: number; score?: number; isBot: boolean } | null
   racers: RacerState[]
 }
@@ -73,15 +84,25 @@ function ordinal(n: number): string {
   return `${n}th`
 }
 
-const GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
+const PARTY_GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
   { id: 'derby', title: 'Cat Derby', icon: '🏁', desc: 'Tap fast to sprint to the finish' },
-  { id: 'catch', title: 'Bean Catch', icon: '☕', desc: 'Move left & right to catch falling beans' },
-  { id: 'pour', title: 'Perfect Pour', icon: '🥛', desc: 'Hold to pour right into the target zone' },
+  { id: 'catch', title: 'Bean Catch', icon: '☕', desc: 'Move left & right to catch beans' },
+  { id: 'pour', title: 'Perfect Pour', icon: '🥛', desc: 'Hold to pour into the target zone' },
+]
+
+const DUEL_GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
+  { id: 'tug', title: 'Tug-of-Brew', icon: '🪢', desc: '1v1 rapid-tap tug-of-war' },
+  { id: 'hockey', title: 'Air Hockey', icon: '🏒', desc: '1v1 paddle duel · first to 5' },
+  { id: 'twin', title: 'Twin Baristas', icon: '🤝', desc: '2P co-op rush-hour orders' },
+  ...PARTY_GAMES,
 ]
 
 function gameLabel(g: ArcadeGame): string {
   if (g === 'catch') return 'Bean Catch'
   if (g === 'pour') return 'Perfect Pour'
+  if (g === 'tug') return 'Tug-of-Brew'
+  if (g === 'hockey') return 'Cafe Air Hockey'
+  if (g === 'twin') return 'Twin Baristas'
   return 'Cat Derby'
 }
 
@@ -113,13 +134,17 @@ export function DerbyController({
   const [boostSent, setBoostSent] = useState(false)
   const [joining, setJoining] = useState(false)
   const [pouring, setPouring] = useState(false)
-  const [selectedGame, setSelectedGame] = useState<ArcadeGame>('derby')
+  const [playMode, setPlayMode] = useState<PlayMode>('duel')
+  const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tug')
+  const [roomCodeInput, setRoomCodeInput] = useState('')
 
   const pendingTapsRef = useRef(0)
   const pendingBoostRef = useRef(false)
   const channelRef = useRef<ReturnType<ReturnType<typeof getBrowserClient>['channel']> | null>(null)
 
-  const activeGame: ArcadeGame = wallState.game === 'catch' || wallState.game === 'pour' ? wallState.game : 'derby'
+  const VALID_WALL_GAMES: ArcadeGame[] = ['derby', 'catch', 'pour', 'tug', 'hockey', 'twin']
+  const activeGame: ArcadeGame =
+    wallState.game && VALID_WALL_GAMES.includes(wallState.game) ? wallState.game : 'derby'
   const me = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
   const inRace = Boolean(me)
 
@@ -205,9 +230,9 @@ export function DerbyController({
     }
   }, [channelName, cat.customerId])
 
-  // Batch taps every 100ms during Cat Derby racing.
+  // Batch taps every 100ms during Cat Derby and Tug-of-Brew racing.
   useEffect(() => {
-    if (activeGame !== 'derby' || wallState.phase !== 'racing' || !inRace) return
+    if ((activeGame !== 'derby' && activeGame !== 'tug') || wallState.phase !== 'racing' || !inRace) return
     const timer = setInterval(() => {
       const taps = pendingTapsRef.current
       const boost = pendingBoostRef.current
@@ -236,11 +261,20 @@ export function DerbyController({
     setJoining(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15)
     const chosenGame: ArcadeGame = wallState.phase === 'idle' ? selectedGame : activeGame
+    const chosenMode = wallState.phase === 'idle' ? (playMode === 'duel' ? 'duel' : 'party') : (wallState.mode ?? 'party')
+    const cleanCode = roomCodeInput.trim().toUpperCase().slice(0, 4)
     const sendJoin = () =>
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'derby_join',
-        payload: { customerId: cat.customerId, name: cat.name, look: cat.look, game: chosenGame },
+        payload: {
+          customerId: cat.customerId,
+          name: cat.name,
+          look: cat.look,
+          game: chosenGame,
+          mode: chosenMode,
+          ...(cleanCode ? { roomCode: cleanCode } : {}),
+        },
       })
     sendJoin()
     setTimeout(() => {
@@ -349,36 +383,111 @@ export function DerbyController({
       </div>
 
       {wallState.phase === 'idle' ? (
-        <div style={{ display: 'grid', gap: 8 }} role="group" aria-label="Choose a game">
-          <p style={{ margin: 0, fontWeight: 700, fontSize: '0.9rem', opacity: 0.8 }}>1. Choose a game</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-            {GAMES.map((g) => {
-              const active = selectedGame === g.id
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }} role="tablist" aria-label="Play mode">
+            {(
+              [
+                { id: 'solo', label: '1P Solo' },
+                { id: 'duel', label: '2P Duel' },
+                { id: 'party', label: '6P Party' },
+              ] as const
+            ).map((m) => {
+              const active = playMode === m.id
               return (
                 <button
-                  key={g.id}
+                  key={m.id}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => setSelectedGame(g.id)}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setPlayMode(m.id)
+                    if (m.id === 'duel' && !DUEL_GAMES.some((g) => g.id === selectedGame)) setSelectedGame('tug')
+                    if (m.id === 'party' && !PARTY_GAMES.some((g) => g.id === selectedGame)) setSelectedGame('derby')
+                  }}
                   style={{
-                    border: active ? '2px solid #0055FF' : '2px solid #dbe4ff',
-                    background: active ? '#eef4ff' : '#ffffff',
-                    color: '#0f172a',
-                    borderRadius: 14,
-                    padding: '10px 8px',
-                    textAlign: 'center',
+                    minHeight: 42,
+                    borderRadius: 999,
+                    border: active ? '2px solid #0d1b3d' : '2px solid #dbe4ff',
+                    background: active ? '#0055FF' : '#ffffff',
+                    color: active ? '#ffffff' : '#0f172a',
+                    fontWeight: 900,
+                    fontSize: '0.88rem',
                     cursor: 'pointer',
-                    display: 'grid',
-                    gap: 4,
                   }}
                 >
-                  <span style={{ fontSize: '1.35rem', lineHeight: 1 }}>{g.icon}</span>
-                  <strong style={{ fontSize: '0.85rem' }}>{g.title}</strong>
-                  <span style={{ fontSize: '0.7rem', opacity: 0.72, lineHeight: 1.2 }}>{g.desc}</span>
+                  {m.label}
                 </button>
               )
             })}
           </div>
+
+          {playMode === 'solo' ? (
+            <SoloArcade
+              cat={cat}
+              onReward={(mine) => {
+                setTodayPoints(mine.todayPointsEarned)
+                setWins(mine.derbyWins)
+                setLastAward(mine.pointsAwarded)
+                if (mine.unlockedScarfNow) {
+                  setUnlockedScarf(true)
+                  setJustUnlocked(true)
+                }
+              }}
+            />
+          ) : (
+            <div style={{ display: 'grid', gap: 8 }} role="group" aria-label="Choose a game">
+              <p style={{ margin: 0, fontWeight: 700, fontSize: '0.9rem', opacity: 0.8 }}>
+                {playMode === 'duel' ? '1. Pick a 2P game (auto-starts at 2/2 on the wall)' : '1. Choose a Party game'}
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                {(playMode === 'duel' ? DUEL_GAMES : PARTY_GAMES).map((g) => {
+                  const active = selectedGame === g.id
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedGame(g.id)}
+                      style={{
+                        border: active ? '2px solid #0055FF' : '2px solid #dbe4ff',
+                        background: active ? '#eef4ff' : '#ffffff',
+                        color: '#0f172a',
+                        borderRadius: 14,
+                        padding: '10px 8px',
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                        display: 'grid',
+                        gap: 4,
+                      }}
+                    >
+                      <span style={{ fontSize: '1.35rem', lineHeight: 1 }}>{g.icon}</span>
+                      <strong style={{ fontSize: '0.82rem' }}>{g.title}</strong>
+                      <span style={{ fontSize: '0.68rem', opacity: 0.72, lineHeight: 1.2 }}>{g.desc}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {playMode === 'duel' ? (
+                <input
+                  type="text"
+                  maxLength={4}
+                  value={roomCodeInput}
+                  onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Optional 4-letter Room Code (leave blank to create)"
+                  aria-label="Room code"
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    border: '2px solid #dbe4ff',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.12em',
+                  }}
+                />
+              ) : null}
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -388,8 +497,76 @@ export function DerbyController({
         </div>
       ) : null}
 
-      {/* Game-specific active controls when playing */}
-      {isPlaying && activeGame === 'catch' ? (
+      {wallState.phase === 'lobby' && wallState.roomCode ? (
+        <div className="play-banner" role="status">
+          2P Room Code: <strong>{wallState.roomCode}</strong> · Tell Player 2 to join!
+        </div>
+      ) : null}
+
+      {/* Game-specific active controls when playing (hidden while in phone Solo 1P mode) */}
+      {wallState.phase === 'idle' && playMode === 'solo' ? null : isPlaying && activeGame === 'hockey' ? (
+        <div className="play-dpad">
+          <button
+            type="button"
+            className="play-pad"
+            onPointerDown={() => sendDirectInput({ dir: -1 })}
+            onPointerUp={() => sendDirectInput({ dir: 0 })}
+            onPointerLeave={() => sendDirectInput({ dir: 0 })}
+            onPointerCancel={() => sendDirectInput({ dir: 0 })}
+          >
+            <span className="play-pad-title">▲</span>
+            <span className="play-pad-sub">UP</span>
+          </button>
+          <button
+            type="button"
+            className="play-pad"
+            onPointerDown={() => sendDirectInput({ dir: 1 })}
+            onPointerUp={() => sendDirectInput({ dir: 0 })}
+            onPointerLeave={() => sendDirectInput({ dir: 0 })}
+            onPointerCancel={() => sendDirectInput({ dir: 0 })}
+          >
+            <span className="play-pad-title">▼</span>
+            <span className="play-pad-sub">DOWN</span>
+          </button>
+        </div>
+      ) : isPlaying && activeGame === 'twin' ? (
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div className="play-banner" role="status">
+            <strong>{wallState.ticket?.name ?? 'Order'}</strong> ·{' '}
+            {me?.lane === 0
+              ? wallState.step === 'brew'
+                ? 'YOUR TURN: Pick the Base!'
+                : 'Waiting for Player 2 to finish…'
+              : wallState.step === 'finish'
+                ? 'YOUR TURN: Add the Finish!'
+                : 'Waiting for Player 1 to brew…'}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            {(me?.lane === 0
+              ? [
+                  { id: 'espresso', label: '☕ Espresso' },
+                  { id: 'matcha', label: '🍵 Matcha' },
+                  { id: 'choco', label: '🍫 Choco' },
+                ]
+              : [
+                  { id: 'milk', label: '🥛 Milk' },
+                  { id: 'ice', label: '🧊 Ice' },
+                  { id: 'foam', label: '☁️ Foam' },
+                ]
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                className="play-pad"
+                style={{ minHeight: 74 }}
+                onClick={() => sendDirectInput({ choice: btn.id })}
+              >
+                <span className="play-pad-title" style={{ fontSize: '1rem' }}>{btn.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : isPlaying && activeGame === 'catch' ? (
         <>
           <div className="play-dpad">
             <button
@@ -460,7 +637,7 @@ export function DerbyController({
             </span>
           </button>
 
-          {isPlaying && activeGame === 'derby' ? (
+          {isPlaying && (activeGame === 'derby' || activeGame === 'tug') ? (
             <button
               type="button"
               className="play-boost"

@@ -49,6 +49,8 @@ export function StaffRow({
   const [error, setError] = useState<string | null>(null)
   const [shownPin, setShownPin] = useState<string | null>(null)
   const [editingCat, setEditingCat] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState(member.fullName)
 
   const run = (fn: () => Promise<{ ok: boolean; message?: string }>) =>
     startTransition(async () => {
@@ -56,6 +58,81 @@ export function StaffRow({
       const result = await fn()
       if (!result.ok) setError(result.message ?? 'Something went wrong. Try again.')
     })
+
+  const saveName = () => {
+    const trimmed = nameDraft.trim()
+    if (!trimmed) {
+      setError('Enter a name.')
+      return
+    }
+    if (trimmed === member.fullName) {
+      setEditingName(false)
+      setError(null)
+      return
+    }
+    run(async () => {
+      const res = await updateStaff(member.id, { fullName: trimmed })
+      if (res.ok) setEditingName(false)
+      return res
+    })
+  }
+
+  const nameDisplay = editingName ? (
+    <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem' }}>
+      <input
+        type="text"
+        aria-label={`Edit name for ${member.fullName}`}
+        value={nameDraft}
+        maxLength={80}
+        disabled={pending}
+        autoFocus
+        onChange={(e) => setNameDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            saveName()
+          } else if (e.key === 'Escape') {
+            setNameDraft(member.fullName)
+            setEditingName(false)
+            setError(null)
+          }
+        }}
+        style={{ padding: '0.25rem 0.5rem', minWidth: '10rem' }}
+      />
+      <button type="button" className="btn btn-primary" disabled={pending} onClick={saveName}>
+        Save
+      </button>
+      <button
+        type="button"
+        className="btn btn-secondary"
+        disabled={pending}
+        onClick={() => {
+          setNameDraft(member.fullName)
+          setEditingName(false)
+          setError(null)
+        }}
+      >
+        Cancel
+      </button>
+    </span>
+  ) : (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+      {layout === 'card' ? <strong>{member.fullName}</strong> : <span>{member.fullName}</span>}
+      <button
+        type="button"
+        className="btn btn-secondary"
+        disabled={pending}
+        onClick={() => {
+          setNameDraft(member.fullName)
+          setEditingName(true)
+          setError(null)
+        }}
+        style={{ padding: '0.15rem 0.5rem', fontSize: '0.8rem' }}
+      >
+        Rename
+      </button>
+    </span>
+  )
 
   const makePin = () =>
     startTransition(async () => {
@@ -139,7 +216,7 @@ export function StaffRow({
   if (layout === 'card') {
     return (
       <article className="section-card">
-        <strong>{member.fullName}</strong>
+        {nameDisplay}
         {member.email ? <p>{member.email}</p> : null}
         <p>
           {member.role} · {member.isActive ? 'Active' : 'Deactivated'}
@@ -155,7 +232,7 @@ export function StaffRow({
   return (
     <tr>
       <td>
-        {member.fullName}
+        {nameDisplay}
         {member.email ? <small> {member.email}</small> : null}
       </td>
       <td>{member.role}</td>
