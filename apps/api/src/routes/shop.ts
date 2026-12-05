@@ -28,6 +28,7 @@ export function shopRoutes(deps: AppDeps): Hono<AppEnv> {
   app.get('/', async (c) => {
     const status = await readShopStatus(deps.sql)
     c.header('cache-control', 'no-store')
+    c.header('access-control-allow-origin', '*')
     return c.json(withOpenNow(status, deps.now().getTime()))
   })
 
