@@ -39,6 +39,7 @@ function syncSimControls() {
   const toggle = $("sim-toggle");
   const btnClassic = $("sim-theme-classic");
   const btnDoom = $("sim-theme-doomsday");
+  const btnDerby = $("sim-derby");
   if (!wrap || !toggle || !btnClassic || !btnDoom) return;
   const active = Boolean(sim);
   wrap.classList.toggle("is-active", active);
@@ -46,6 +47,7 @@ function syncSimControls() {
   toggle.textContent = active ? "Stop sim" : "Simulate";
   btnClassic.hidden = !active;
   btnDoom.hidden = !active;
+  if (btnDerby) btnDerby.hidden = !active;
   btnClassic.classList.toggle("is-on", active && activeTheme === "classic");
   btnDoom.classList.toggle("is-on", active && activeTheme === "doomsday");
 }
@@ -102,6 +104,7 @@ function stopSimulation() {
   if (!sim) return;
   sim.stop();
   sim = null;
+  derby?.cancelFromPos?.();
   themeOverride = urlThemeParam && THEME_IDS.includes(urlThemeParam) ? urlThemeParam : null;
   document.body.classList.toggle("ambient", Boolean(boot.ambient));
   scene.setAmbient(boot.ambient);
@@ -129,6 +132,11 @@ $("sim-theme-doomsday")?.addEventListener("click", () => {
   applyTheme("doomsday");
   sim?.setTheme("doomsday");
 });
+$("sim-derby")?.addEventListener("click", () => {
+  initDerby(true);
+  derby?.setTheme?.(activeTheme);
+  derby?.startDemo("derby");
+});
 syncSimControls();
 
 // ---------- layout ----------
@@ -149,8 +157,8 @@ let actx = null;
 let sfx = createSfx(null);
 let derby = null;
 
-function initDerby() {
-  if (derby || boot.ambient) return;
+function initDerby(force = false) {
+  if (derby || (boot.ambient && !force && !sim)) return;
   const canvas = $("derby-canvas");
   if (!canvas) return;
   derby = createDerbyHost({

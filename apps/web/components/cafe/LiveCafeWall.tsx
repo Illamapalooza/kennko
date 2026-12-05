@@ -6,6 +6,7 @@ import { cafeThemeMeta, nextOpeningText, parseCafeTheme, type CafeThemeId } from
 import { createScene } from '@/lib/cafe/scene/scene.mjs'
 import { boardView, deliveryView, itemsLabel, type WallBoardOrder } from '@/lib/cafe/scene/logic.mjs'
 import { createCafeSimulation } from '@/lib/cafe/scene/simulation.mjs'
+import { DerbySimOverlay } from './DerbySimOverlay'
 
 type WallPayload = {
   now: number
@@ -49,6 +50,7 @@ export function LiveCafeWall({
   const [simulating, setSimulating] = useState(initialSim)
   const [simTheme, setSimTheme] = useState<CafeThemeId>(previewTheme ?? parseCafeTheme(initial.theme))
   const [simSnap, setSimSnap] = useState<WallPayload | null>(null)
+  const [simDerbyRun, setSimDerbyRun] = useState<number>(0)
   const simRef = useRef<ReturnType<typeof createCafeSimulation> | null>(null)
   const clockSkewRef = useRef(initial.now ? initial.now - Date.now() : 0)
 
@@ -167,6 +169,7 @@ export function LiveCafeWall({
               className={`cafe-sim-btn${simulating ? ' is-on' : ''}`}
               onClick={() => {
                 if (!simulating) setSimTheme(activeTheme)
+                else setSimDerbyRun(0)
                 setSimulating((s) => !s)
               }}
             >
@@ -187,6 +190,13 @@ export function LiveCafeWall({
                   onClick={() => setSimTheme('doomsday')}
                 >
                   Doomsday
+                </button>
+                <button
+                  type="button"
+                  className={`cafe-sim-btn${simDerbyRun > 0 ? ' is-on' : ''}`}
+                  onClick={() => setSimDerbyRun((n) => (n > 0 ? 0 : Date.now()))}
+                >
+                  {simDerbyRun > 0 ? 'Stop Derby' : 'Run Derby'}
                 </button>
               </>
             ) : null}
@@ -234,6 +244,9 @@ export function LiveCafeWall({
               <div className="cafe-frame">
                 <canvas ref={canvasRef} width={288} height={152} role="img" aria-label="Live Kennko cat cafe" />
                 <div ref={tagsRef} className="cafe-tags" aria-hidden="true" />
+                {simulating && simDerbyRun > 0 ? (
+                  <DerbySimOverlay key={simDerbyRun} theme={activeTheme} onDone={() => setSimDerbyRun(0)} />
+                ) : null}
               </div>
             </section>
 

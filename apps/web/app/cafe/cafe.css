@@ -116,6 +116,121 @@
   border-color: #081510;
 }
 
+.derby-sim-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+}
+
+.derby-sim-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.derby-sim-hud {
+  position: absolute;
+  inset: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.derby-sim-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.derby-sim-badge {
+  background: #0055ff;
+  color: #fff;
+  border: 2.5px solid #0d1b3d;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  box-shadow: 0 2px 0 #0d1b3d;
+}
+
+.derby-sim-overlay.is-doomsday .derby-sim-badge {
+  background: #116638;
+  color: #f5c451;
+  border-color: #4ade80;
+  box-shadow: 0 2px 0 #04100b;
+}
+
+.derby-sim-close {
+  pointer-events: auto;
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: #fff;
+  color: #0d1b3d;
+  border: 2px solid #0d1b3d;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+
+.derby-sim-center {
+  margin: auto;
+}
+
+.derby-sim-count {
+  display: inline-block;
+  background: #ffb830;
+  color: #0d1b3d;
+  border: 4px solid #0d1b3d;
+  border-radius: 20px;
+  padding: 6px 22px;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 900;
+  box-shadow: 0 5px 0 #0d1b3d;
+}
+
+.derby-sim-podium {
+  margin: auto;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0d1b3d;
+  border: 3px solid #0d1b3d;
+  border-radius: 16px;
+  padding: 12px 20px;
+  text-align: center;
+  box-shadow: 0 5px 0 #0d1b3d;
+}
+
+.derby-sim-overlay.is-doomsday .derby-sim-podium {
+  background: rgba(8, 28, 19, 0.95);
+  color: #dcfce7;
+  border-color: #4ade80;
+  box-shadow: 0 5px 0 #04100b;
+}
+
+.derby-sim-podium h3 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.derby-sim-podium ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
 .cafe-closed-hero {
   display: grid;
 }

@@ -1053,8 +1053,20 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
       switchGame(game);
       const eng = currentEngine();
       eng.reset();
-      eng.join({ customerId: "demo-1", name: "Mochi", look: { coat: "ginger", neck: "checkered-scarf" } });
-      eng.join({ customerId: "demo-2", name: "Biko", look: { coat: "tuxedo", hat: "beanie" } });
+      const demoRacers = themeId === "doomsday"
+        ? [
+            { customerId: "demo-1", name: "Iron Cat", look: { coat: "ginger", hat: "iron-helm" } },
+            { customerId: "demo-2", name: "Spidey", look: { coat: "tabby", face: "spidey-mask" } },
+            { customerId: "demo-3", name: "Wolverine", look: { coat: "tuxedo", hat: "wolverine-mask", held: "wolverine-claws" } },
+            { customerId: "demo-4", name: "Doctor Doom", look: { coat: "black", hat: "doom-hood", face: "doom-mask", neck: "doom-cloak" } },
+          ]
+        : [
+            { customerId: "demo-1", name: "Mochi", look: { coat: "ginger", neck: "checkered-scarf" } },
+            { customerId: "demo-2", name: "Biko", look: { coat: "tuxedo", hat: "beanie" } },
+            { customerId: "demo-3", name: "Yuzu", look: { coat: "calico", hat: "flower-crown" } },
+            { customerId: "demo-4", name: "Nori", look: { coat: "cream", face: "round-glasses", neck: "bow-tie" } },
+          ];
+      for (const r of demoRacers) eng.join(r);
       eng.startRace();
 
       let ticks = 0;
@@ -1066,9 +1078,13 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, sfx, confi
         }
         ticks++;
         if (activeGame === "derby") {
-          const r1 = eng.input({ customerId: "demo-1", taps: 1, boost: ticks === 24 });
-          const r2 = eng.input({ customerId: "demo-2", taps: ticks % 2 === 0 ? 1 : 0, boost: ticks === 40 });
-          if (r1?.boostActivated || r2?.boostActivated) sfx?.playArcade?.("boost");
+          for (let i = 0; i < demoRacers.length; i++) {
+            const id = demoRacers[i].customerId;
+            const tap = (ticks + i) % (i % 2 === 0 ? 2 : 3) !== 0 ? 1 : 0;
+            const boost = ticks === 18 + i * 9;
+            const res = eng.input({ customerId: id, taps: tap, boost });
+            if (res?.boostActivated) sfx?.playArcade?.("boost");
+          }
         } else if (activeGame === "catch") {
           const r1 = eng.input({ customerId: "demo-1", dir: Math.sin(ticks / 7) > 0 ? 1 : -1, dash: ticks % 30 === 0 });
           eng.input({ customerId: "demo-2", dir: Math.cos(ticks / 9) > 0 ? 1 : -1, dash: false });
