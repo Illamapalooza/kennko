@@ -18,6 +18,7 @@ test("simulation generates bustling classic and doomsday cafe snapshots and step
   assert.ok(first.orders.some((o) => o.status === "preparing"));
   assert.ok(first.orders.some((o) => o.status === "serving"));
   assert.ok(first.orders.some((o) => o.fulfilment === "delivery"));
+  assert.ok(first.orders.every((o) => typeof o.id === "number" && Number.isFinite(o.id)));
 
   const stepped = sim.step();
   assert.equal(seen.length, 1);

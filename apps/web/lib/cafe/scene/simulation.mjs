@@ -92,8 +92,9 @@ export function createCafeSimulation(opts = {}) {
     const t = now();
     const names = theme === "doomsday" ? DOOMSDAY_NAMES : CLASSIC_NAMES;
     const looks = theme === "doomsday" ? DOOMSDAY_LOOKS : CLASSIC_LOOKS;
+    const look = { ...pick(looks, idx) };
     return {
-      id: `sim-${num}`,
+      id: 1000 + num,
       number: num,
       series: "C",
       label: String(num),
@@ -101,10 +102,11 @@ export function createCafeSimulation(opts = {}) {
       items: makeItems(idx),
       status,
       channel: "counter",
-      fulfilment: "pickup",
+      fulfilment: "dine_in",
       createdAt: t - (10 - idx) * 1000,
       updatedAt: t,
-      catLook: { ...pick(looks, idx) },
+      look,
+      catLook: look,
       _idx: idx,
     };
   }
@@ -114,7 +116,7 @@ export function createCafeSimulation(opts = {}) {
     const t = now();
     const names = theme === "doomsday" ? DOOMSDAY_NAMES : CLASSIC_NAMES;
     return {
-      id: `sim-w-${num}`,
+      id: 2000 + num,
       number: num,
       series: "W",
       label: `W${num}`,
@@ -144,11 +146,14 @@ export function createCafeSimulation(opts = {}) {
   function rethemeOrders() {
     const names = theme === "doomsday" ? DOOMSDAY_NAMES : CLASSIC_NAMES;
     const looks = theme === "doomsday" ? DOOMSDAY_LOOKS : CLASSIC_LOOKS;
-    orders = orders.map((o, i) => ({
-      ...o,
-      name: pick(names, (o._idx ?? i) + (o.fulfilment === "delivery" ? 3 : 0)),
-      ...(o.fulfilment === "delivery" ? {} : { catLook: { ...pick(looks, o._idx ?? i) } }),
-    }));
+    orders = orders.map((o, i) => {
+      const look = { ...pick(looks, o._idx ?? i) };
+      return {
+        ...o,
+        name: pick(names, (o._idx ?? i) + (o.fulfilment === "delivery" ? 3 : 0)),
+        ...(o.fulfilment === "delivery" ? {} : { look, catLook: look }),
+      };
+    });
   }
 
   function snapshot() {
