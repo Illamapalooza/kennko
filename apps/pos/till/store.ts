@@ -26,6 +26,28 @@ export type NewOrder = {
   tableNumber?: number | null
 }
 
+export type NewStandby = Omit<NewOrder, 'payment'> & { note?: string }
+
+export type StandbyOrder = {
+  id: number
+  type: OrderType
+  customerName: string
+  tableNumber: number | null
+  lines: PricedLine[]
+  rawLines: LineInput[]
+  discount: Discount | null
+  subtotalCentavos: number
+  discountCentavos: number
+  totalCentavos: number
+  note: string
+  served: boolean
+  customerCode: string | null
+  catLook: CatLook | null
+  visitorKey: string | null
+  createdAt: number
+  updatedAt: number
+}
+
 /** Refusals the till screens show as they are. */
 export const TYPO_MESSAGE = 'That code has a typo. Check it and try again.'
 export const PAPER_STAMP_MESSAGE = 'On a paper card: stamp their paper card.'
@@ -103,6 +125,25 @@ const SCHEMA = `
   create table if not exists customer_cache (code text primary key, data text not null, updated_at integer not null);
   create table if not exists online_stamps (order_id text primary key, stamp_uid text not null, at integer not null);
   create table if not exists pending_releases (claim_id text primary key, claimed_at integer not null);
+  create table if not exists standby_orders (
+    id integer primary key autoincrement,
+    type text not null,
+    customer_name text not null default '',
+    table_number integer,
+    lines text not null,
+    raw_lines text not null,
+    discount text,
+    subtotal integer not null,
+    discount_centavos integer not null,
+    total integer not null,
+    note text not null default '',
+    served integer not null default 0,
+    customer_code text,
+    cat_look text,
+    visitor_key text,
+    created_at integer not null,
+    updated_at integer not null
+  );
   create table if not exists visitors (key text primary key, data text not null, ends_at integer not null);
 `
 
@@ -1339,6 +1380,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         if (!shift) throw new OrderError('The till is not open.')
         const pending = db.prepare("select count(*) as n from orders where status in ('queued','preparing','serving')").get() as any
         if (pending.n > 0) throw new OrderError(`Finish or void the ${pending.n} order(s) still in progress first.`)
+        const standbyCount = db.prepare('select count(*) as n from standby_orders').get() as any
+        if (standbyCount.n > 0) throw new OrderError(`Collect payment or remove the ${standbyCount.n} standby order(s) first.`)
         const counted = money(countedCentavos, 'Counted cash')
         const why = clean(note, 200)
         db.prepare('update shifts set closed_at = ?, counted = ?, note = ?, closed_by_staff = ? where id = ?')
@@ -1348,6 +1391,102 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         record('shift.closed', shift.id, by, now, { countedCentavos: counted, expectedCentavos: summary.expectedCashCentavos, note: why })
         return { shift: closed, summary }
       })
+    },
+
+    standbyOrders(): StandbyOrder[] {
+      const toStandby = (r: any): StandbyOrder => ({
+        id: r.id,
+        type: r.type,
+        customerName: r.customer_name,
+        tableNumber: Number.isInteger(r.table_number) ? r.table_number : null,
+        lines: JSON.parse(r.lines),
+        rawLines: JSON.parse(r.raw_lines),
+        discount: r.discount ? JSON.parse(r.discount) : null,
+        subtotalCentavos: r.subtotal,
+        discountCentavos: r.discount_centavos,
+        totalCentavos: r.total,
+        note: typeof r.note === 'string' ? r.note : '',
+        served: Boolean(r.served),
+        customerCode: r.customer_code ?? null,
+        catLook: r.cat_look ? parseLook(JSON.parse(r.cat_look)) : null,
+        visitorKey: r.visitor_key ?? null,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      })
+      return db.prepare('select * from standby_orders order by created_at asc, id asc').all().map(toStandby)
+    },
+
+    createStandby(menu: Menu, input: NewStandby, now: number): StandbyOrder {
+      if (!openShift()) throw new OrderError('Open the till before parking an order.')
+      const type = input.type
+      if (type !== 'dine_in' && type !== 'takeout') throw new OrderError('Choose dine-in or takeout.')
+      if (!Array.isArray(input.lines) || input.lines.length === 0) throw new OrderError('Add at least one item first.')
+      const priced = priceLines(menu, input.lines)
+      const discount = cleanDiscount(input.discount)
+      const sums = totals(priced, discount)
+      const customerName = clean(input.customerName, 40)
+      const note = clean(input.note, NOTE_MAX)
+      const tableNumber = Number.isInteger(input.tableNumber) && (input.tableNumber as number) >= 1 && (input.tableNumber as number) <= 7
+        ? (input.tableNumber as number)
+        : null
+      const customerCode = typeof input.customerCode === 'string' && input.customerCode.trim()
+        ? formatPublicCode(normalisePublicCode(input.customerCode) ?? '') || null
+        : null
+      const catLook = input.catLook ? parseLook(input.catLook) : null
+      const visitorKey = cleanVisitorKey(input.visitorKey)
+      const result = db.prepare(`
+        insert into standby_orders
+          (type, customer_name, table_number, lines, raw_lines, discount, subtotal, discount_centavos, total, note, served, customer_code, cat_look, visitor_key, created_at, updated_at)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+      `).run(
+        type, customerName, tableNumber, JSON.stringify(priced), JSON.stringify(input.lines),
+        discount ? JSON.stringify(discount) : null, sums.subtotalCentavos, sums.discountCentavos, sums.totalCentavos,
+        note, customerCode, catLook ? JSON.stringify(catLook) : null, visitorKey, now, now,
+      )
+      const id = Number(result.lastInsertRowid)
+      const created = this.standbyOrders().find((s) => s.id === id)
+      if (!created) throw new OrderError('Could not save standby order.')
+      return created
+    },
+
+    setStandbyServed(id: number, served: boolean, now: number): StandbyOrder {
+      const existing = this.standbyOrders().find((s) => s.id === id)
+      if (!existing) throw new OrderError('That standby order is no longer there.')
+      db.prepare('update standby_orders set served = ?, updated_at = ? where id = ?').run(served ? 1 : 0, now, id)
+      return { ...existing, served, updatedAt: now }
+    },
+
+    cancelStandby(id: number): { ok: true } {
+      const existing = db.prepare('select id from standby_orders where id = ?').get(id)
+      if (!existing) throw new OrderError('That standby order is no longer there.')
+      db.prepare('delete from standby_orders where id = ?').run(id)
+      return { ok: true }
+    },
+
+    settleStandby(menu: Menu, id: number, payment: NewOrder['payment'], now: number, by: By): Order {
+      const standby = this.standbyOrders().find((s) => s.id === id)
+      if (!standby) throw new OrderError('That standby order is no longer there.')
+      let order = this.createOrder(menu, {
+        lines: standby.rawLines,
+        type: standby.type,
+        customerName: standby.customerName,
+        discount: standby.discount,
+        payment,
+        customerCode: standby.customerCode,
+        catLook: standby.catLook,
+        visitorKey: standby.visitorKey,
+        tableNumber: standby.tableNumber,
+      }, now, by)
+      if (standby.note) {
+        order = this.setOrderNote(order.id, standby.note, now, by)
+      }
+      if (standby.served) {
+        while (order.status !== 'done') {
+          order = this.advance(order.id, now, by)
+        }
+      }
+      db.prepare('delete from standby_orders where id = ?').run(id)
+      return order
     },
 
     recentShifts(limit = 14): { shift: Shift; summary: Summary }[] {

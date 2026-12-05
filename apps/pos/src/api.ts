@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, Discount, Menu, OnlineQueueOrder, Order, PaymentMethod, PendingPaymentOrder, PrepStatus, Shift, Summary, TillCustomer, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, Summary, TillCustomer, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -36,7 +36,26 @@ export type SyncStatus = {
 
 export type OnDutyBarista = { staffId: string; name: string; role: 'owner' | 'manager' | 'barista'; catLook: CatLook | null }
 export type PinChoice = { id: string; name: string; role: string; catLook: CatLook | null }
-export type Live = { version: number; now: number; day: string; active: Order[]; seated?: Order[]; onDuty?: OnDutyBarista[]; online: OnlineQueueOrder[]; pendingPayments?: PendingPaymentOrder[]; shift: Shift | null; menuKey: string; sync: SyncStatus }
+export type StandbyOrder = {
+  id: number
+  type: OrderType
+  customerName: string
+  tableNumber: number | null
+  lines: PricedLine[]
+  rawLines: LineInput[]
+  discount: Discount | null
+  subtotalCentavos: number
+  discountCentavos: number
+  totalCentavos: number
+  note: string
+  served: boolean
+  customerCode: string | null
+  catLook: CatLook | null
+  visitorKey: string | null
+  createdAt: number
+  updatedAt: number
+}
+export type Live = { version: number; now: number; day: string; active: Order[]; seated?: Order[]; standby?: StandbyOrder[]; onDuty?: OnDutyBarista[]; online: OnlineQueueOrder[]; pendingPayments?: PendingPaymentOrder[]; shift: Shift | null; menuKey: string; sync: SyncStatus }
 
 export type TillState = {
   shift: Shift | null
@@ -90,6 +109,11 @@ export const api = {
   orders: (day: string) => call<Order[]>('GET', `/api/orders?day=${day}`),
   onlineOrders: (day: string) => call<OnlineQueueOrder[]>('GET', `/api/online-orders?day=${day}`),
   createOrder: (body: unknown) => call<Order>('POST', '/api/orders', body),
+  createStandby: (body: unknown) => call<StandbyOrder>('POST', '/api/standby', body),
+  setStandbyServed: (id: number, served: boolean) => call<StandbyOrder>('POST', `/api/standby/${id}/served`, { served }),
+  payStandby: (id: number, payment: { method: PaymentMethod; tenderedCentavos?: number; ref?: string }) =>
+    call<Order>('POST', `/api/standby/${id}/pay`, { payment }),
+  cancelStandby: (id: number) => call<{ ok: true }>('POST', `/api/standby/${id}/cancel`, {}),
   /** `from` is the step on screen, so a double tap or a second tablet cannot move the order twice. */
   advanceOnline: (id: string, from: PrepStatus) => call<OnlineQueueOrder>('POST', `/api/online/${id}/advance`, { from }),
   decideOnlinePayment: (paymentId: string, decision: 'verify' | 'reject') => call<{ ok: true }>('POST', `/api/online/payment/${paymentId}/${decision}`, {}),

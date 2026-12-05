@@ -422,6 +422,18 @@ export function createTill(host: TillHost) {
       return done(store.createOrder(menu(), body, t, by))
     }
 
+    if (route === '/api/standby') {
+      return done(store.createStandby(menu(), body, t))
+    }
+
+    const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel)$/.exec(route)
+    if (standbyAction) {
+      const id = Number(standbyAction[1])
+      if (standbyAction[2] === 'served') return done(store.setStandbyServed(id, Boolean(body.served), t))
+      if (standbyAction[2] === 'cancel') return done(store.cancelStandby(id))
+      return done(store.settleStandby(menu(), id, body.payment ?? body, t, by))
+    }
+
     const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove|note|payment-method)$/.exec(route)
     if (customerAction) {
       const id = Number(customerAction[1])

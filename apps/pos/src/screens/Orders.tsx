@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
-import { api, type Bootstrap, type Live } from '../api.ts'
+import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, quickCash, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
+import { api, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
@@ -67,6 +67,11 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
   const [voidStep, setVoidStep] = useState<'none' | 'reason' | 'confirm' | 'pin'>('none')
   const [voidReason, setVoidReason] = useState('')
   const [visitors, setVisitors] = useState<WallVisitor[]>([])
+  const [payingStandby, setPayingStandby] = useState<StandbyOrder | null>(null)
+  const [standbyMethod, setStandbyMethod] = useState<PaymentMethod>('cash')
+  const [standbyTendered, setStandbyTendered] = useState('')
+  const [standbyRef, setStandbyRef] = useState('')
+  const [confirmCancelStandby, setConfirmCancelStandby] = useState<number | null>(null)
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 20000)
@@ -95,9 +100,205 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
   const selectedOnline = selected?.kind === 'w' ? (live.online ?? []).find((o) => o.id === selected.id) ?? null : null
   const pending = live.pendingPayments ?? []
   const seated = live.seated ?? []
+  const standby = live.standby ?? []
+
+  const openStandbyPay = (item: StandbyOrder) => {
+    setPayingStandby(item)
+    setStandbyMethod('cash')
+    setStandbyTendered(String(item.totalCentavos / 100))
+    setStandbyRef('')
+  }
 
   return (
     <div className="orders-view">
+      {standby.length > 0 ? (
+        <section className="seated-bar" aria-label="Standby unpaid orders" style={{ borderColor: '#f59e0b', background: '#fffbeb' }}>
+          <div className="seated-head">
+            <b>Standby (Unpaid · POS only)</b>
+            <span className="pill pill-amber">{standby.length}</span>
+          </div>
+          <div className="seated-list" style={{ alignItems: 'stretch' }}>
+            {standby.map((item) => {
+              const key = `sb:${item.id}`
+              const label = item.customerName || ORDER_TYPE_LABELS[item.type]
+              const summary = item.lines
+                .map((l) => `${l.quantity}× ${l.name}${sizeTag(l.size) ? ` (${sizeTag(l.size)})` : ''}`)
+                .join(', ')
+              return (
+                <div className="seated-chip" key={key} style={{ flexWrap: 'wrap', gap: 8, padding: '8px 10px' }}>
+                  <span className={`pill ${item.served ? 'pill-open' : 'pill-amber'}`}>
+                    {item.served ? 'Served · Unpaid' : 'Standby'}
+                  </span>
+                  {item.tableNumber ? <span className="pill">{tableLabel(item.tableNumber)}</span> : null}
+                  <b>{label}</b>
+                  <span className="muted" style={{ fontSize: '0.85rem' }}>{summary}</span>
+                  <b>{formatPesos(item.totalCentavos)}</b>
+                  <small className="muted">{waited(item.createdAt, now)}</small>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    disabled={busy === key}
+                    onClick={() => act(key, async () => {
+                      await api.setStandbyServed(item.id, !item.served)
+                      notify(item.served ? 'Marked standby not yet served.' : 'Marked standby served (waiting for payment).')
+                    })}
+                  >
+                    {item.served ? 'Served ✓' : 'Mark served'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy === key}
+                    onClick={() => openStandbyPay(item)}
+                  >
+                    Pay {formatPesos(item.totalCentavos)}
+                  </button>
+                  {confirmCancelStandby === item.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        disabled={busy === key}
+                        onClick={() => act(key, async () => {
+                          await api.cancelStandby(item.id)
+                          setConfirmCancelStandby(null)
+                          notify('Standby order removed.')
+                        })}
+                      >
+                        Confirm remove
+                      </button>
+                      <button type="button" className="btn btn-quiet" onClick={() => setConfirmCancelStandby(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={busy === key}
+                      onClick={() => setConfirmCancelStandby(item.id)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
+      {payingStandby ? (
+        <Modal
+          title={`Collect payment · ${payingStandby.customerName || ORDER_TYPE_LABELS[payingStandby.type]}`}
+          onClose={() => setPayingStandby(null)}
+        >
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="sum-row sum-total">
+              <span>Total due</span>
+              <b>{formatPesos(payingStandby.totalCentavos)}</b>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>
+              {payingStandby.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
+              {payingStandby.served ? ' · Already served (will mark Done once paid).' : ''}
+            </p>
+            <div className="segmented" role="group" aria-label="Payment method">
+              {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((m) => (
+                <button
+                  type="button"
+                  key={m}
+                  className={standbyMethod === m ? 'on' : ''}
+                  aria-pressed={standbyMethod === m}
+                  onClick={() => setStandbyMethod(m)}
+                >
+                  {PAYMENT_LABELS[m]}
+                </button>
+              ))}
+            </div>
+            {standbyMethod === 'cash' ? (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <label style={{ fontWeight: 700 }}>
+                  Cash received (₱)
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    className="input"
+                    value={standbyTendered}
+                    onChange={(e) => setStandbyTendered(e.target.value)}
+                    style={{ marginTop: 4, width: '100%' }}
+                  />
+                </label>
+                <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+                  {quickCash(payingStandby.totalCentavos).map((c) => (
+                    <button
+                      type="button"
+                      key={c}
+                      className="btn btn-quiet"
+                      onClick={() => setStandbyTendered(String(c / 100))}
+                    >
+                      {formatPesos(c)}
+                    </button>
+                  ))}
+                </div>
+                {(() => {
+                  const tCent = Math.round(Number(standbyTendered || '0') * 100)
+                  if (tCent >= payingStandby.totalCentavos) {
+                    return (
+                      <div className="sum-row">
+                        <span>Change</span>
+                        <b>{formatPesos(tCent - payingStandby.totalCentavos)}</b>
+                      </div>
+                    )
+                  }
+                  return null
+                })()}
+              </div>
+            ) : (
+              <label style={{ fontWeight: 700 }}>
+                Reference number (optional)
+                <input
+                  type="text"
+                  className="input"
+                  value={standbyRef}
+                  placeholder="Last 4 digits or ref"
+                  onChange={(e) => setStandbyRef(e.target.value)}
+                  style={{ marginTop: 4, width: '100%' }}
+                />
+              </label>
+            )}
+            <div className="row-actions">
+              <button type="button" className="btn btn-quiet" onClick={() => setPayingStandby(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary grow"
+                disabled={
+                  busy === `sb-pay:${payingStandby.id}` ||
+                  (standbyMethod === 'cash' && Math.round(Number(standbyTendered || '0') * 100) < payingStandby.totalCentavos)
+                }
+                onClick={() => {
+                  const target = payingStandby
+                  const tCent = Math.round(Number(standbyTendered || '0') * 100)
+                  void act(`sb-pay:${target.id}`, async () => {
+                    const paid = await api.payStandby(
+                      target.id,
+                      standbyMethod === 'cash'
+                        ? { method: 'cash', tenderedCentavos: tCent }
+                        : { method: standbyMethod, ref: standbyRef.trim() || undefined },
+                    )
+                    playCatSound('join')
+                    setPayingStandby(null)
+                    const changeText = standbyMethod === 'cash' && paid.changeCentavos ? ` · Change ${formatPesos(paid.changeCentavos)}` : ''
+                    notify(`Order #${paid.number} paid (${PAYMENT_LABELS[standbyMethod]})${changeText}.`)
+                  })
+                }}
+              >
+                Confirm {PAYMENT_LABELS[standbyMethod]} · {formatPesos(payingStandby.totalCentavos)}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
       {seated.length > 0 ? (
         <section className="seated-bar" aria-label="Seated at tables">
           <div className="seated-head">

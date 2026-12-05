@@ -18,6 +18,7 @@ export function tabletSnapshot(store: Store, o: { version: number; now: number; 
     // Paid online orders being made or out for delivery (Plan 5), kept apart from the till's own tickets.
     online: store.activeOnlineOrders(),
     pendingPayments: store.pendingPayments(),
+    standby: store.standbyOrders(),
     menuKey: o.menuKey,
     sync: o.sync,
   }

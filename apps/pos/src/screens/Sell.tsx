@@ -38,6 +38,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
   const [editing, setEditing] = useState<CartLine | null>(null)
   const [discounting, setDiscounting] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [parking, setParking] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
   const [addingCustomer, setAddingCustomer] = useState(false)
   const [pickingFree, setPickingFree] = useState(false)
@@ -285,9 +286,40 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
         <div className="sum-row sum-total"><span>Total</span><b>{formatPesos(sums.totalCentavos)}</b></div>
       </div>
       {tillOpen ? (
-        <button type="button" className="btn btn-primary btn-big" disabled={cart.lines.length === 0 || blocked} onClick={() => setPaying(true)}>
-          Charge {formatPesos(sums.totalCentavos)}
-        </button>
+        <div className="row-actions">
+          <button
+            type="button"
+            className="btn btn-quiet btn-big"
+            disabled={cart.lines.length === 0 || blocked || parking}
+            onClick={async () => {
+              setParking(true)
+              try {
+                await api.createStandby({
+                  lines: cart.lines.map(({ key: _key, ...line }) => line),
+                  type: cart.type,
+                  customerName: cart.customerName,
+                  discount: cart.discount,
+                  ...(cart.customer ? { customerCode: cart.customer.code } : {}),
+                  ...(cart.catLook ? { catLook: cart.catLook } : {}),
+                  ...(cart.visitorKey ? { visitorKey: cart.visitorKey } : {}),
+                  ...(cart.type === 'dine_in' && cart.tableNumber ? { tableNumber: cart.tableNumber } : {}),
+                })
+                setCart(EMPTY_CART)
+                setCartOpen(false)
+                notify('Saved to Standby in Orders.')
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not park order.')
+              } finally {
+                setParking(false)
+              }
+            }}
+          >
+            {parking ? 'Saving…' : 'Standby'}
+          </button>
+          <button type="button" className="btn btn-primary btn-big grow" disabled={cart.lines.length === 0 || blocked || parking} onClick={() => setPaying(true)}>
+            Charge {formatPesos(sums.totalCentavos)}
+          </button>
+        </div>
       ) : (
         <button type="button" className="btn btn-amber btn-big" onClick={goTill}>Open the till to start selling</button>
       )}
