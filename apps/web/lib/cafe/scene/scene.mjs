@@ -848,24 +848,48 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
     const beat = t * 3.4; // ~102 BPM cozy acoustic groove
     const bob = Math.floor(beat) % 2;
+    const botBob = Math.floor(beat + 0.5) % 2;
     const strum = Math.floor(beat * 2) % 2;
+    const isDoomStage = Boolean(ST.cloak);
 
-    // Centered ginger cat playing guitar & singing at the mic (feet at x=236, y=68)
+    // In Doomsday theme, two armored Doombot cats flank Doctor Doom on the outdoor stage
+    if (isDoomStage) {
+      const bots = [
+        { x: cx - 17, y: cy - 1, flip: false, seed: 502 },
+        { x: cx + 17, y: cy - 1, flip: true, seed: 503 },
+      ];
+      for (const bot of bots) {
+        const bTop = bot.y - CAT_H - botBob;
+        R("rgba(26,35,64,.22)", bot.x - 5, bot.y - 1, 10, 2);
+        drawCat(ctx, bot.x - 7, bTop, {
+          coat: "tabby",
+          hat: "doom-hood",
+          face: "doom-mask",
+        }, { flip: bot.flip, blink: false });
+        // metallic Doombot chest armor + glowing emerald reactor core
+        R("#475569", bot.x - 3, bTop + 10, 6, 4);
+        R("#94a3b8", bot.x - 2, bTop + 10, 4, 1);
+        R(Math.floor(beat * 2 + bot.seed) % 2 === 0 ? "#4ade80" : "#22c55e", bot.x - 1, bTop + 11, 2, 2);
+      }
+    }
+
+    // Centered singer cat playing guitar & singing at the mic (feet at x=236, y=68)
     const cTop = cy - CAT_H - bob;
     R("rgba(26,35,64,.2)", cx - 5, cy - 1, 11, 2);
-    if (ST.cloak) {
-      // Latverian cloak behind the musician cat
-      R(INK, cx - 8, cTop + 5, 16, 10);
-      R(ST.cloak, cx - 7, cTop + 6, 14, 8);
-    }
-    drawCat(ctx, cx - 7, cTop, "ginger", { flip: false, blink: blink(501) });
-    if (ST.cloak) {
-      // gold cloak clasp
-      R("#f5c451", cx - 3, cTop + 8, 2, 1);
-      R("#f5c451", cx + 2, cTop + 8, 2, 1);
-    }
-    if (Math.floor(beat * 1.5) % 2 === 0) {
-      R("#ff8fab", cx - 1, cTop + 7, 2, 1); // singing mouth
+    if (isDoomStage) {
+      // Doctor Doom headliner cat in full Latverian hood, steel mask & emerald cloak
+      R("rgba(74, 222, 128, 0.16)", cx - 9, cTop + 3, 18, 13);
+      drawCat(ctx, cx - 7, cTop, {
+        coat: "tuxedo",
+        hat: "doom-hood",
+        face: "doom-mask",
+        neck: "doom-cloak",
+      }, { flip: false, blink: false });
+    } else {
+      drawCat(ctx, cx - 7, cTop, "ginger", { flip: false, blink: blink(501) });
+      if (Math.floor(beat * 1.5) % 2 === 0) {
+        R("#ff8fab", cx - 1, cTop + 7, 2, 1); // singing mouth
+      }
     }
     // guitar slung across chest
     const gTop = cTop + 9;
@@ -874,7 +898,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     R(ST.guitarHole, cx - 2, gTop + 2, 2, 1); // soundhole / pickup
     R(INK, cx + 2, gTop - 2, 4, 2);
     R(ST.guitarNeck, cx + 2, gTop - 1, 3, 1); // guitar neck
-    R("#f7d7b5", cx - 1 + strum, gTop + 2, 2, 1); // strumming paw
+    R(isDoomStage ? "#cbd5e1" : "#f7d7b5", cx - 1 + strum, gTop + 2, 2, 1); // strumming paw (gauntlet in Doomsday)
 
     // mic stand slightly to the right in front of the singer
     R(INK, mx - 2, cy - 1, 5, 1);
