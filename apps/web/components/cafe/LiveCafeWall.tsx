@@ -5,6 +5,7 @@ import { CatToon } from '@kennko/cats'
 import { cafeThemeMeta, nextOpeningText, parseCafeTheme, type CafeThemeId } from '@kennko/core'
 import { createScene } from '@/lib/cafe/scene/scene.mjs'
 import { boardView, deliveryView, itemsLabel, type WallBoardOrder } from '@/lib/cafe/scene/logic.mjs'
+import { createCafeSimulation } from '@/lib/cafe/scene/simulation.mjs'
 
 type WallPayload = {
   now: number
@@ -33,13 +34,28 @@ function shownNumber(o: WallBoardOrder): string {
   return o.label || String(o.number)
 }
 
-export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPayload; previewTheme?: CafeThemeId | null }) {
+export function LiveCafeWall({
+  initial,
+  previewTheme = null,
+  initialSim = false,
+}: {
+  initial: WallPayload
+  previewTheme?: CafeThemeId | null
+  initialSim?: boolean
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tagsRef = useRef<HTMLDivElement>(null)
-  const [snap, setSnap] = useState<WallPayload>(initial)
+  const [liveSnap, setLiveSnap] = useState<WallPayload>(initial)
+  const [simulating, setSimulating] = useState(initialSim)
+  const [simTheme, setSimTheme] = useState<CafeThemeId>(previewTheme ?? parseCafeTheme(initial.theme))
+  const [simSnap, setSimSnap] = useState<WallPayload | null>(null)
+  const simRef = useRef<ReturnType<typeof createCafeSimulation> | null>(null)
   const clockSkewRef = useRef(initial.now ? initial.now - Date.now() : 0)
-  const activeTheme = previewTheme ?? parseCafeTheme(snap.theme)
+
+  const snap = simulating && simSnap ? simSnap : liveSnap
+  const activeTheme: CafeThemeId = simulating ? simTheme : (previewTheme ?? parseCafeTheme(liveSnap.theme))
   const themeInfo = cafeThemeMeta(activeTheme)
+  const closed = simulating ? false : liveSnap.openNow === false
 
   useEffect(() => {
     let alive = true
@@ -50,7 +66,7 @@ export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPa
         const next = (await res.json()) as WallPayload
         if (!alive) return
         if (next.now) clockSkewRef.current = next.now - Date.now()
-        setSnap(next)
+        setLiveSnap(next)
       } catch {
         /* keep showing last frame */
       }
@@ -62,24 +78,57 @@ export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPa
     }
   }, [])
 
+  // Run the self-contained cafe simulator when simulation mode is enabled.
+  useEffect(() => {
+    if (!simulating) {
+      simRef.current?.stop()
+      simRef.current = null
+      setSimSnap(null)
+      return
+    }
+    const sim = createCafeSimulation({
+      theme: simTheme,
+      onUpdate: (next) => setSimSnap(next as unknown as WallPayload),
+    })
+    simRef.current = sim
+    setSimSnap(sim.start() as unknown as WallPayload)
+    return () => {
+      sim.stop()
+      simRef.current = null
+    }
+    // Intentionally start/stop only on `simulating`; theme switches call `simRef.current.setTheme`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simulating])
+
+  useEffect(() => {
+    if (simulating && simRef.current) {
+      simRef.current.setTheme(simTheme)
+    }
+  }, [simulating, simTheme])
+
   const sceneRef = useRef<ReturnType<typeof createScene> | null>(null)
+  const snapRef = useRef(snap)
+  snapRef.current = snap
 
   // The scene runs its own animation loop and draws the labels into the tag layer.
+  // Re-attach when `closed` toggles because closed and open render separate canvas elements.
   useEffect(() => {
     const canvas = canvasRef.current
     const tagLayer = tagsRef.current
     if (!canvas || !tagLayer) return
+    const current = snapRef.current
     const scene = createScene(canvas, tagLayer, {
-      clock: () => Date.now() + clockSkewRef.current,
-      theme: previewTheme ?? parseCafeTheme(initial.theme),
+      clock: () => (simulating ? Date.now() : Date.now() + clockSkewRef.current),
+      theme: activeTheme,
     })
     sceneRef.current = scene
-    scene.sync(initial.orders, initial.baristas, true, initial.visitors, initial.baristaCats ?? [])
+    scene.sync(current.orders, current.baristas, true, current.visitors, current.baristaCats ?? [])
     return () => {
       scene.destroy()
       sceneRef.current = null
     }
-  }, [initial, previewTheme])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closed, simulating])
 
   useEffect(() => {
     sceneRef.current?.setTheme(activeTheme)
@@ -91,7 +140,6 @@ export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPa
     sceneRef.current?.sync(snap.orders, snap.baristas, false, snap.visitors, snap.baristaCats ?? [])
   }, [snap])
 
-  const closed = snap.openNow === false
   const view = boardView(snap.orders, BOARD_CAP)
   const deliveries = deliveryView(snap.orders)
 
@@ -100,18 +148,56 @@ export function LiveCafeWall({ initial, previewTheme = null }: { initial: WallPa
       <div className="cafe-status-bar">
         <div className="cafe-status-pills">
           <span className={`cafe-pill${closed ? ' is-closed' : ''}`}>
-            {snap.offline ? 'Live feed unavailable' : closed ? 'Kennko is closed' : 'Live from Kennko Butuan'}
+            {simulating
+              ? `Simulation · ${activeTheme === 'doomsday' ? 'Marvel Doomsday' : 'Kennko Classic'}`
+              : snap.offline
+                ? 'Live feed unavailable'
+                : closed
+                  ? 'Kennko is closed'
+                  : 'Live from Kennko Butuan'}
           </span>
           {themeInfo.badge ? (
             <span className="cafe-theme-pill">
-              {previewTheme ? `Preview · ${themeInfo.badge}` : themeInfo.badge}
+              {previewTheme || simulating ? `Preview · ${themeInfo.badge}` : themeInfo.badge}
             </span>
           ) : null}
+          <div className="cafe-sim-controls">
+            <button
+              type="button"
+              className={`cafe-sim-btn${simulating ? ' is-on' : ''}`}
+              onClick={() => {
+                if (!simulating) setSimTheme(activeTheme)
+                setSimulating((s) => !s)
+              }}
+            >
+              {simulating ? 'Stop sim' : 'Simulate'}
+            </button>
+            {simulating ? (
+              <>
+                <button
+                  type="button"
+                  className={`cafe-sim-btn${simTheme === 'classic' ? ' is-on' : ''}`}
+                  onClick={() => setSimTheme('classic')}
+                >
+                  Kennko
+                </button>
+                <button
+                  type="button"
+                  className={`cafe-sim-btn${simTheme === 'doomsday' ? ' is-on' : ''}`}
+                  onClick={() => setSimTheme('doomsday')}
+                >
+                  Doomsday
+                </button>
+              </>
+            ) : null}
+          </div>
         </div>
         <span className="cafe-meta">
-          {closed
-            ? nextOpeningText(snap.now || Date.now())
-            : `Updates every ${POLL_MS / 1000} seconds · ${snap.visitors.length} visiting cat${snap.visitors.length === 1 ? '' : 's'}`}
+          {simulating
+            ? `Simulated cafe · ${snap.visitors.length} visiting cat${snap.visitors.length === 1 ? '' : 's'}`
+            : closed
+              ? nextOpeningText(snap.now || Date.now())
+              : `Updates every ${POLL_MS / 1000} seconds · ${snap.visitors.length} visiting cat${snap.visitors.length === 1 ? '' : 's'}`}
         </span>
       </div>
 

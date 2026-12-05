@@ -1,10 +1,10 @@
 // The wall's offline copy: keeps the scene's files so the page still opens if the LAN server restarts.
 // Saved copies are shown at once and refreshed in the background, so an update arrives on the next open.
 // Nothing under /api/ is ever kept (orders, the event streams, the PIN), and neither is any non-GET request.
-const CACHE = "kennko-wall-v40";
+const CACHE = "kennko-wall-v41";
 const SHELL = [
   "/", "/wall.css", "/wall.mjs", "/sfx.mjs", "/derby-overlay.mjs", "/derby-realtime.mjs",
-  "/scene/scene.mjs", "/scene/themes.mjs", "/scene/sprites.mjs", "/scene/cats.mjs", "/scene/logic.mjs", "/scene/derby.mjs", "/scene/arcade.mjs", "/scene/duel-games.mjs",
+  "/scene/scene.mjs", "/scene/themes.mjs", "/scene/sprites.mjs", "/scene/cats.mjs", "/scene/logic.mjs", "/scene/derby.mjs", "/scene/arcade.mjs", "/scene/duel-games.mjs", "/scene/simulation.mjs",
   "/brand/icon.png", "/brand/wordmark-white.png", "/brand/wordmark-blue.png",
   "/sfx/ready.mp3", "/sfx/join.mp3", "/sfx/preparing.mp3", "/sfx/done.mp3", "/sfx/cat-in.mp3", "/sfx/cat-out.mp3",
 ];

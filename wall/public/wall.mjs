@@ -2,6 +2,7 @@
 import { createScene, W, H } from "./scene/scene.mjs";
 import { THEME_IDS, resolveTheme } from "./scene/themes.mjs";
 import { boardView, deliveryView, itemsLabel, clockOffset, qrCell, sceneEvents } from "./scene/logic.mjs";
+import { createCafeSimulation } from "./scene/simulation.mjs";
 import { createDerbyHost } from "./derby-overlay.mjs";
 import { createSfx } from "./sfx.mjs";
 
@@ -10,10 +11,14 @@ const el = (tag, text, cls) => { const n = document.createElement(tag); if (text
 
 let boot = { volume: 0.5, boardSize: 5, padUrls: [], ambient: true, theme: "classic" };
 let opened = false;
-// Optional URL override (?theme=doomsday) or dev hotkey override for previewing themes locally.
-const urlThemeParam = new URLSearchParams(location.search).get("theme");
+// Optional URL override (?theme=doomsday, ?sim=1) or hotkey override for previewing themes & filming promos.
+const urlParams = new URLSearchParams(location.search);
+const urlThemeParam = urlParams.get("theme");
+const urlSimParam = urlParams.get("sim");
 let themeOverride = urlThemeParam && THEME_IDS.includes(urlThemeParam) ? urlThemeParam : null;
 let activeTheme = resolveTheme(themeOverride ?? boot.theme).id;
+let sim = null;
+let lastLiveFrame = null;
 // Visitors' end times are on the till's clock; the projector may be another PC with its own idea of the time.
 // Offset = the till's time when the feed was sent - this browser's time when it arrived.
 let tillOffset = 0;
@@ -29,15 +34,102 @@ function renderThemeCollab(themeId) {
 }
 renderThemeCollab(activeTheme);
 
+function syncSimControls() {
+  const wrap = $("sim-controls");
+  const toggle = $("sim-toggle");
+  const btnClassic = $("sim-theme-classic");
+  const btnDoom = $("sim-theme-doomsday");
+  if (!wrap || !toggle || !btnClassic || !btnDoom) return;
+  const active = Boolean(sim);
+  wrap.classList.toggle("is-active", active);
+  toggle.classList.toggle("is-on", active);
+  toggle.textContent = active ? "Stop sim" : "Simulate";
+  btnClassic.hidden = !active;
+  btnDoom.hidden = !active;
+  btnClassic.classList.toggle("is-on", active && activeTheme === "classic");
+  btnDoom.classList.toggle("is-on", active && activeTheme === "doomsday");
+}
+
 function applyTheme(nextId) {
   const id = resolveTheme(themeOverride ?? nextId ?? boot.theme).id;
-  if (id === activeTheme) return;
+  if (id === activeTheme) {
+    syncSimControls();
+    return;
+  }
   activeTheme = id;
   document.documentElement.dataset.theme = id;
   renderThemeCollab(id);
   derby?.setTheme?.(id);
   scene.setTheme(id);
+  syncSimControls();
 }
+
+function applySimSnapshot(snap) {
+  const simState = {
+    theme: snap.theme,
+    baristas: snap.baristas,
+    baristaCats: snap.baristaCats,
+    orders: snap.orders,
+  };
+  const simVisit = { tillNow: snap.now, visitors: snap.visitors, checkin: null };
+  applyFrame(simState, simVisit, true);
+}
+
+function startSimulation(preferredTheme) {
+  if (preferredTheme && THEME_IDS.includes(preferredTheme)) {
+    themeOverride = preferredTheme;
+    applyTheme(preferredTheme);
+  }
+  if (sim) {
+    sim.setTheme(activeTheme);
+    syncSimControls();
+    return;
+  }
+  document.body.classList.remove("ambient");
+  scene.setAmbient(false);
+  known = null;
+  prevScene = null;
+  sim = createCafeSimulation({
+    theme: activeTheme,
+    onUpdate: (snap) => applySimSnapshot(snap),
+  });
+  sim.start();
+  syncSimControls();
+  fit();
+}
+
+function stopSimulation() {
+  if (!sim) return;
+  sim.stop();
+  sim = null;
+  themeOverride = urlThemeParam && THEME_IDS.includes(urlThemeParam) ? urlThemeParam : null;
+  document.body.classList.toggle("ambient", Boolean(boot.ambient));
+  scene.setAmbient(boot.ambient);
+  known = null;
+  prevScene = null;
+  applyTheme(boot.theme);
+  if (lastLiveFrame) {
+    applyFrame(lastLiveFrame.state, lastLiveFrame.visit, false);
+  }
+  syncSimControls();
+  fit();
+}
+
+$("sim-toggle")?.addEventListener("click", () => {
+  if (sim) stopSimulation();
+  else startSimulation();
+});
+$("sim-theme-classic")?.addEventListener("click", () => {
+  themeOverride = "classic";
+  applyTheme("classic");
+  sim?.setTheme("classic");
+});
+$("sim-theme-doomsday")?.addEventListener("click", () => {
+  themeOverride = "doomsday";
+  applyTheme("doomsday");
+  sim?.setTheme("doomsday");
+});
+syncSimControls();
 
 // ---------- layout ----------
 function fit() {
@@ -180,8 +272,14 @@ addEventListener("resize", renderQr);
 let prevScene = null;
 let lastDerbyCmdId = null;
 function apply(state, visit) {
+  lastLiveFrame = { state, visit };
+  if (sim) return;
+  applyFrame(state, visit, false);
+}
+
+function applyFrame(state, visit, isSim) {
   tillOffset = clockOffset(visit?.tillNow, Date.now());
-  const cmd = state?.derbyCommand ?? null;
+  const cmd = isSim ? null : state?.derbyCommand ?? null;
   if (cmd && typeof cmd.id === "number" && cmd.id > 0) {
     if (lastDerbyCmdId === null) {
       lastDerbyCmdId = cmd.id;
@@ -193,8 +291,9 @@ function apply(state, visit) {
       else if (cmd.action === "cancel") derby?.cancelFromPos();
     }
   }
+  const showBoard = isSim || !boot.ambient;
   const fresh = new Set();
-  if (known && !boot.ambient) {
+  if (known && showBoard) {
     for (const o of state.orders) {
       if (o.status === "serving" && known.get(o.id) !== "serving") { fresh.add(o.id); banners.push(o); }
     }
@@ -207,9 +306,9 @@ function apply(state, visit) {
   if (state.theme) applyTheme(state.theme);
   scene.sync(state.orders, state.baristas, known === null, visitors, state.baristaCats ?? []);
   derby?.setAudience(visitors, state.baristaCats ?? []);
-  setCheckin(boot.ambient ? null : visit?.checkin ?? null);
+  setCheckin(!showBoard || isSim ? null : visit?.checkin ?? null);
   known = new Map(state.orders.map((o) => [o.id, o.status]));
-  if (!boot.ambient) renderBoard(state, fresh);
+  if (showBoard) renderBoard(state, fresh);
   if (banners.length > 4) banners.splice(0, banners.length - 4);
   showBanner();
 }
@@ -246,10 +345,15 @@ addEventListener("keydown", (e) => {
   else if (key === "2") { initDerby(); derby?.startDemo("catch"); }
   else if (key === "3") { initDerby(); derby?.startDemo("pour"); }
   else if (key === "l") { initDerby(); derby?.openLobbyDemo(); }
+  else if (key === "s") {
+    if (sim) stopSimulation();
+    else startSimulation();
+  }
   else if (key === "t") {
     const idx = THEME_IDS.indexOf(activeTheme);
     themeOverride = THEME_IDS[(idx + 1) % THEME_IDS.length];
     applyTheme(themeOverride);
+    sim?.setTheme(themeOverride);
   }
   else if (key === "f") {
     if (document.fullscreenElement) document.exitFullscreen?.();
@@ -293,7 +397,8 @@ async function start() {
   } else if (boot.padUrls?.length) {
     hint.append("Order pad for the counter tablet: ", el("b", boot.padUrls[0]));
   } else hint.textContent = "No wifi found. The order pad only works on this computer for now.";
-  hint.append(el("br"), "Keys: M mute · F full screen");
+  hint.append(el("br"), "Keys: S simulate · T theme · M mute · F full screen");
+  if (urlSimParam === "1" || urlSimParam === "true") startSimulation(themeOverride ?? activeTheme);
   listen();
 }
 start();

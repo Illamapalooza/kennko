@@ -72,6 +72,50 @@
   font-weight: 800;
 }
 
+.cafe-sim-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cafe-sim-btn {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.82rem;
+  background: #fff;
+  color: #0d1b3d;
+  border: 2.5px solid #0d1b3d;
+  border-radius: 999px;
+  padding: 5px 12px;
+  box-shadow: 0 2px 0 #0d1b3d;
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.cafe-sim-btn:hover {
+  transform: translateY(-1px);
+}
+
+.cafe-sim-btn.is-on {
+  background: #ffb830;
+  color: #0d1b3d;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-sim-btn {
+  background: #0b2619;
+  color: #dcfce7;
+  border-color: #22c55e;
+  box-shadow: 0 2px 0 #04100b;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-sim-btn.is-on {
+  background: #f5c451;
+  color: #081510;
+  border-color: #081510;
+}
+
 .cafe-closed-hero {
   display: grid;
 }

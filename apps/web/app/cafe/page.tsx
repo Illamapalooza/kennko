@@ -20,14 +20,15 @@ async function loadInitialWall() {
   }
 }
 
-export default async function CafePage({ searchParams }: { searchParams?: Promise<{ theme?: string }> }) {
+export default async function CafePage({ searchParams }: { searchParams?: Promise<{ theme?: string; sim?: string }> }) {
   const [initial, supabase, params] = await Promise.all([
     loadInitialWall(),
     getServerClient(),
-    searchParams ?? Promise.resolve({} as { theme?: string }),
+    searchParams ?? Promise.resolve({} as { theme?: string; sim?: string }),
   ])
   const { data } = await supabase.auth.getUser()
   const previewTheme: CafeThemeId | null = params?.theme && isCafeTheme(params.theme) ? params.theme : null
+  const initialSim = params?.sim === '1' || params?.sim === 'true'
   const activeTheme = previewTheme ?? parseCafeTheme(initial.theme)
 
   return (
@@ -35,7 +36,7 @@ export default async function CafePage({ searchParams }: { searchParams?: Promis
       <div className="order-main order-main-nav">
         <OrderNav place="cafe" signedIn={Boolean(data.user)} />
       </div>
-      <LiveCafeWall initial={initial} previewTheme={previewTheme} />
+      <LiveCafeWall initial={initial} previewTheme={previewTheme} initialSim={initialSim} />
     </div>
   )
 }
