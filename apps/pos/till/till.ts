@@ -61,7 +61,7 @@ export function createTill(host: TillHost) {
   const menu = (): Menu => tillMenu(loadedSnapshot, baseMenu, new Set(store.soldOut()), now())
 
   const onMenu = (id: string): boolean => loadedSnapshot
-    ? loadedSnapshot.categories.some((c) => c.kind === 'drink' && c.items.some((i) => i.id === id))
+    ? loadedSnapshot.categories.some((c) => c.items.some((i) => i.id === id))
     : baseMenu.categories.some((c) => c.items.some((i) => i.id === id))
 
   function shopDetails(): typeof config.shop {

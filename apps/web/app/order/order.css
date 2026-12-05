@@ -623,8 +623,8 @@
 .drink.is-sold-out:hover { box-shadow: var(--shadow-hard); border-color: var(--ink); }
 .drink-frame { background: var(--cream); border-bottom: var(--outline) solid var(--ink); }
 .drink-art { display: grid; place-items: center; padding: 12%; }
-.drink-art svg { width: 100%; height: 100%; transition: transform var(--ease); }
-.drink:hover .drink-art svg { transform: rotate(-5deg) scale(1.04); }
+.drink-art svg, .drink-art img { width: 100%; height: 100%; object-fit: contain; transition: transform var(--ease); }
+.drink:hover .drink-art svg, .drink:hover .drink-art img { transform: rotate(-5deg) scale(1.04); }
 .drink-flag, .drink-out { border: var(--outline-thin) solid var(--ink); }
 .drink-name { font-weight: 900; text-transform: uppercase; letter-spacing: .01em; color: var(--blue); }
 .ladder-row:hover:not([disabled]) { background: var(--peach); }

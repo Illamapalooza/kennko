@@ -426,7 +426,12 @@ export function OrderClient({
                       className={`perch ${CATEGORY_CATS[index % CATEGORY_CATS.length].spot}`}
                     />
                     <h2>{category.name}</h2>
-                    <span className="order-cat-count">{category.items.length} drinks</span>
+                    <span className="order-cat-count">
+                      {category.items.length}{' '}
+                      {category.items.length > 0 && category.items.every((i) => i.prices.every((p) => p.size === 'REG'))
+                        ? category.items.length === 1 ? 'item' : 'items'
+                        : category.items.length === 1 ? 'drink' : 'drinks'}
+                    </span>
                   </div>
 
                   <div className="drink-grid">
