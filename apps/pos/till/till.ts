@@ -362,7 +362,7 @@ export function createTill(host: TillHost) {
         return {
           status: 200,
           body: null,
-          csv: { filename: `kennko-sales-${d}.csv`, text: reportCsv(store.ordersForDay(d).reverse()) },
+          csv: { filename: `kennko-sales-${d}.csv`, text: reportCsv(store.dayOrdersWithOnline(d)) },
         }
       }
       return { status: 404, body: { error: 'Not found.' } }
@@ -610,8 +610,7 @@ export function createTill(host: TillHost) {
       return done(opened)
     }
     if (route === '/api/till/cash') {
-      const credited = body.kind === 'out' ? (await checkPin(req.client, body.managerPin, 'manager')).staffId : by
-      return done(store.cashMove(body.kind, body.amountCentavos, body.reason, t, credited))
+      return done(store.cashMove(body.kind, body.amountCentavos, body.reason, t, by))
     }
     if (route === '/api/till/close') {
       const manager = await checkPin(req.client, body.managerPin, 'manager')

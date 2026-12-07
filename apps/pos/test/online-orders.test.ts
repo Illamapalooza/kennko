@@ -238,13 +238,13 @@ describe('online orders on the till', () => {
     expect(store.recentlyFinishedOnline(now + 1)).toEqual([])
   })
 
-  it('never touches the counter day, shift, history, queue or C numbers (Review Focus 5)', () => {
+  it('includes online orders in day and shift sales summaries without touching counter orders or C numbers', () => {
     const build = (withOnline: boolean) => {
       const store = createStore(':memory:', openNodeSqlite)
       store.startShift(100000, T, ANA)
       store.createOrder(menu, sale(), T + 1, ANA)
       if (withOnline) {
-        store.replaceOnlineOrders([pickup])
+        store.replaceOnlineOrders([{ ...pickup, totalCentavos: 15000, paymentMethod: 'gcash', paymentStatus: 'paid' }])
         for (let i = 0; i < 3; i++) store.advanceOnline(PICKUP_ID, T + 2, ANA)
       }
       return store
@@ -253,8 +253,11 @@ describe('online orders on the till', () => {
     const mixed = build(true)
     const today = manilaDay(T)
     expect(mixed.onlineOrders()[0].prepStatus).toBe('completed')
-    expect(mixed.daySummary(today)).toEqual(plain.daySummary(today))
-    expect(mixed.shiftSummary(mixed.openShift()!)).toEqual(plain.shiftSummary(plain.openShift()!))
+    expect(mixed.daySummary(today).orderCount).toBe(plain.daySummary(today).orderCount + 1)
+    expect(mixed.daySummary(today).netCentavos).toBe(plain.daySummary(today).netCentavos + 15000)
+    expect(mixed.daySummary(today).gcash.totalCentavos).toBe(15000)
+    expect(mixed.shiftSummary(mixed.openShift()!).orderCount).toBe(plain.shiftSummary(plain.openShift()!).orderCount + 1)
+    expect(mixed.shiftSummary(mixed.openShift()!).netCentavos).toBe(plain.shiftSummary(plain.openShift()!).netCentavos + 15000)
     expect(mixed.ordersForDay(today)).toEqual(plain.ordersForDay(today))
     expect(mixed.activeOrders()).toEqual(plain.activeOrders())
     expect(mixed.createOrder(menu, sale(), T + 3, ANA).number).toBe(2)

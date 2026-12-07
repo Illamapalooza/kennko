@@ -137,12 +137,12 @@ export function Till({ live, notify }: { live: Live; notify: (message: string) =
                 <div><dt>Starting cash</dt><dd>{formatPesos(summary.openingFloatCentavos)}</dd></div>
                 <div><dt>Cash sales</dt><dd>+{formatPesos(summary.cash.totalCentavos)}</dd></div>
                 <div><dt>Cash in</dt><dd>+{formatPesos(summary.cashInCentavos)}</dd></div>
-                <div><dt>Cash out</dt><dd>-{formatPesos(summary.cashOutCentavos)}</dd></div>
+                <div><dt>Expenses / Cash out</dt><dd>-{formatPesos(summary.cashOutCentavos)}</dd></div>
                 <div className="ledger-total"><dt>Expected in drawer</dt><dd>{formatPesos(summary.expectedCashCentavos)}</dd></div>
               </dl>
               <div className="foot-row">
                 <button type="button" className="btn btn-outline grow" onClick={() => setMoveKind('in')}>Cash in</button>
-                <button type="button" className="btn btn-outline grow" onClick={() => setMoveKind('out')}>Cash out</button>
+                <button type="button" className="btn btn-outline grow" onClick={() => setMoveKind('out')}>Expense / Cash out</button>
               </div>
               {state.moves.length ? (
                 <ul className="moves">
@@ -218,9 +218,9 @@ export function Till({ live, notify }: { live: Live; notify: (message: string) =
           kind={moveKind}
           onClose={() => setMoveKind(null)}
           onSubmit={async (amountCentavos, reason) => {
-            if (moveKind === 'out') { setPending({ kind: 'cash-out', amountCentavos, reason }); setMoveKind(null); return }
-            await api.cashMove('in', amountCentavos, reason, '')
+            await api.cashMove(moveKind, amountCentavos, reason, '')
             setMoveKind(null)
+            notify(moveKind === 'out' ? `Expense recorded (-${formatPesos(amountCentavos)}).` : `Cash added (+${formatPesos(amountCentavos)}).`)
           }}
         />
       ) : null}
@@ -279,17 +279,17 @@ function CashMoveDialog({ kind, onSubmit, onClose }: { kind: 'in' | 'out'; onSub
     try { await onSubmit(centavos, reason.trim()) } catch (err) { setError(err instanceof Error ? err.message : 'That did not work.') }
   }
   return (
-    <Modal title={kind === 'in' ? 'Cash in' : 'Cash out'} onClose={onClose}>
+    <Modal title={kind === 'in' ? 'Cash in' : 'Expense / Cash out'} onClose={onClose}>
       <div className="field">
         <h3><label htmlFor="move-amount">Amount</label></h3>
         <input id="move-amount" className="input input-money" inputMode="decimal" placeholder="₱ 0" value={amount} autoFocus onChange={(e) => { setAmount(e.target.value); setError('') }} />
       </div>
       <div className="field">
         <h3><label htmlFor="move-reason">What is it for?</label></h3>
-        <input id="move-reason" className="input" maxLength={80} placeholder={kind === 'in' ? 'More change for the drawer' : 'Ice, supplies, delivery rider…'} value={reason} onChange={(e) => { setReason(e.target.value); setError('') }} />
+        <input id="move-reason" className="input" maxLength={80} placeholder={kind === 'in' ? 'More change for the drawer' : 'Ice, milk, supplies, delivery rider…'} value={reason} onChange={(e) => { setReason(e.target.value); setError('') }} />
         <p className="error" role="alert">{error}</p>
       </div>
-      <button type="button" className="btn btn-primary btn-block" onClick={submit}>{kind === 'in' ? 'Add cash' : 'Take cash out'}</button>
+      <button type="button" className="btn btn-primary btn-block" onClick={submit}>{kind === 'in' ? 'Add cash' : 'Record expense'}</button>
     </Modal>
   )
 }

@@ -392,10 +392,85 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     return getOrder(id)
   }
 
+  const onlineToSummaryOrder = (o: OnlineQueueOrder): Order => {
+    const totalCentavos = typeof o.totalCentavos === 'number' && Number.isFinite(o.totalCentavos) ? o.totalCentavos : 0
+    const createdAt = Date.parse(o.createdAt) || 0
+    const updatedAt = Date.parse(o.updatedAt) || createdAt
+    const totalQty = o.lines.reduce((n, l) => n + Math.max(1, l.quantity), 0) || 1
+    let distributed = 0
+    const lines: PricedLine[] = o.lines.map((l, idx) => {
+      const qty = Math.max(1, l.quantity)
+      const isLast = idx === o.lines.length - 1
+      const lineTotalCentavos = isLast ? Math.max(0, totalCentavos - distributed) : Math.round((totalCentavos * qty) / totalQty)
+      distributed += lineTotalCentavos
+      const unitCentavos = Math.round(lineTotalCentavos / qty)
+      return {
+        menuItemId: `online:${o.id}:${idx}`,
+        name: l.name,
+        size: (l.size === 'M' || l.size === 'L' || l.size === 'REG' ? l.size : 'M') as PricedLine['size'],
+        quantity: qty,
+        basePriceCentavos: unitCentavos,
+        unitCentavos,
+        modifiers: l.options.map((name, mi) => ({ id: `opt:${mi}`, name, priceCentavos: 0 })),
+        iceLevel: l.iceLevel,
+        iceServe: l.iceServe,
+        note: l.note,
+        lineTotalCentavos,
+      }
+    })
+    return {
+      id: -Math.max(1, o.ticketNumber),
+      day: o.businessDay,
+      number: o.ticketNumber,
+      type: 'takeout',
+      customerName: o.customerName ? `${o.customerName} (Online)` : 'Online',
+      status: o.prepStatus === 'cancelled' ? 'voided' : 'done',
+      lines,
+      subtotalCentavos: totalCentavos,
+      discountCentavos: 0,
+      discountLabel: null,
+      totalCentavos,
+      paymentMethod: o.paymentMethod ?? 'gcash',
+      tenderedCentavos: null,
+      changeCentavos: null,
+      paymentRef: `W${o.ticketNumber}`,
+      shiftId: 0,
+      createdAt,
+      updatedAt,
+      voidedAt: o.prepStatus === 'cancelled' ? updatedAt : null,
+      voidReason: o.prepStatus === 'cancelled' ? 'Cancelled online' : null,
+      voidedByName: null,
+      customerCode: null,
+      stamped: o.card === 'stamped',
+      freeDrink: false,
+      note: o.staffNote ?? o.customerNote ?? '',
+    }
+  }
+
+  const countedOnlineOrders = (rows: OnlineQueueOrder[]): Order[] =>
+    rows
+      .filter((o) => o.prepStatus === 'cancelled' || o.paymentStatus !== 'unpaid' || o.prepStatus === 'completed')
+      .map(onlineToSummaryOrder)
+
+  const onlineOrdersForShift = (shift: Shift): Order[] => {
+    const day = manilaDay(shift.openedAt)
+    const prev = db.prepare('select max(closed_at) as c from shifts where id < ? and closed_at is not null').get(shift.id) as { c: number | null } | undefined
+    const prevClosed = prev?.c ?? null
+    const rows = (db.prepare(`${ONLINE}`).all() as any[]).map(toOnline).filter((o) => {
+      if (o.businessDay !== day) return false
+      const at = Date.parse(o.createdAt) || 0
+      if (prevClosed !== null && manilaDay(prevClosed) === day && at <= prevClosed) return false
+      if (shift.closedAt !== null && at > shift.closedAt) return false
+      return true
+    })
+    return countedOnlineOrders(rows)
+  }
+
   const shiftSummary = (shift: Shift): Summary => {
     const orders = db.prepare(`${ORDERS} where o.shift_id = ? order by o.id`).all(shift.id).map(toOrder)
+    const online = onlineOrdersForShift(shift)
     const moves = db.prepare(`${MOVES} where m.shift_id = ? order by m.id`).all(shift.id).map(toMove)
-    return summarise(orders, moves, shift.openingFloatCentavos)
+    return summarise([...orders, ...online], moves, shift.openingFloatCentavos)
   }
 
   const orderUids = db.prepare('select o.uid, o.payment_uid, s.uid as shift_uid from orders o left join shifts s on s.id = o.shift_id where o.id = ?')
@@ -1334,9 +1409,14 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return db.prepare(`${ORDERS} where o.day = ? order by o.id desc`).all(day).map(toOrder)
     },
 
+    dayOrdersWithOnline(day: string): Order[] {
+      const counter = db.prepare(`${ORDERS} where o.day = ? order by o.id`).all(day).map(toOrder)
+      const online = countedOnlineOrders(this.onlineOrdersForDay(day))
+      return [...counter, ...online].sort((a, b) => a.createdAt - b.createdAt)
+    },
+
     daySummary(day: string): Summary {
-      const orders = db.prepare(`${ORDERS} where o.day = ? order by o.id`).all(day).map(toOrder)
-      return summarise(orders, [], 0)
+      return summarise(this.dayOrdersWithOnline(day), [], 0)
     },
 
     startShift(floatCentavos: number, now: number, by: By): Shift {
