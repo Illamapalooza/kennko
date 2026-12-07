@@ -141,7 +141,10 @@ export function App() {
 
   useEffect(() => {
     if (!live) return
-    const items = (live.online ?? []).map((o) => ({ id: o.id, label: `W${o.ticketNumber}` }))
+    const byId = new Map<string, { id: string; label: string }>()
+    for (const o of live.online ?? []) byId.set(o.id, { id: o.id, label: `W${o.ticketNumber}` })
+    for (const p of live.pendingPayments ?? []) if (!byId.has(p.id)) byId.set(p.id, { id: p.id, label: `W${p.ticketNumber}` })
+    const items = [...byId.values()]
     const { memory, fresh } = nextOnlineAlerts(loadAlertMemory(), items)
     saveAlertMemory(memory)
     if (fresh.length > 0) {
