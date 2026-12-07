@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 114,
-    "versionName": "0.1.14",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261203-063134/kennko-pos.apk",
-    "notes": "Custom customer & online/delivery cat sprites on Wall and POS"
+    "versionCode": 115,
+    "versionName": "0.1.15",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261207-142430/kennko-pos.apk",
+    "notes": "OIIA spinning cat online alert, staff till expenses, online sales in POS totals, Standby orders, and food hide fix"
   },
   "wall": {
     "versionCode": 9,
