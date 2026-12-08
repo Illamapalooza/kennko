@@ -2,7 +2,7 @@
 
 import { useTransition, useState } from 'react'
 import type { CatLook } from '@kennko/core'
-import { updateStaff, issuePin } from '@/app/admin/staff/actions'
+import { updateStaff, issuePin, sendPasswordLink } from '@/app/admin/staff/actions'
 import type { StaffRole } from '@/lib/auth/types'
 import { StaffCatCustomizer } from './StaffCatCustomizer'
 
@@ -47,6 +47,7 @@ export function StaffRow({
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [shownPin, setShownPin] = useState<string | null>(null)
   const [editingCat, setEditingCat] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -161,6 +162,25 @@ export function StaffRow({
         </button>
       ) : null}
 
+      {member.isActive && member.email ? (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              setError(null)
+              setNotice(null)
+              const res = await sendPasswordLink(member.email!)
+              if (res.ok) setNotice(`Set-password link sent to ${member.email}.`)
+              else setError(res.message)
+            })
+          }
+        >
+          Send password link
+        </button>
+      ) : null}
+
       <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => setEditingCat(true)}>
         Cat sprite
       </button>
@@ -192,6 +212,11 @@ export function StaffRow({
 
       {isLastOwner ? <small>Last owner — cannot be changed</small> : null}
       {isSelf ? <small>This is you</small> : null}
+      {notice ? (
+        <p role="status" style={{ color: '#0f766e', fontWeight: 700, margin: '4px 0 0' }}>
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p className="admin-error" role="alert">
           {error}

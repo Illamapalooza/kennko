@@ -1,9 +1,11 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import type { CatLook } from '@kennko/core'
 import { requireOwner } from '@/lib/auth/session'
 import { callApi, callApiWithCode } from '@/lib/api/call'
+import { getServerClient } from '@/lib/supabase/server'
 import type { StaffRole } from '@/lib/auth/types'
 
 type Result = { ok: true } | { ok: false; message: string }
@@ -57,4 +59,21 @@ export async function issuePin(id: string): Promise<PinResult> {
   if (typeof pin !== 'string') return { ok: false, message: 'Something went wrong. Try again.' }
   revalidatePath('/admin/staff')
   return { ok: true, pin }
+}
+
+export async function sendPasswordLink(email: string): Promise<Result> {
+  await requireOwner()
+  const clean = email.trim()
+  if (!clean) return { ok: false, message: 'This staff member does not have an email address.' }
+  const h = await headers()
+  const host = h.get('x-forwarded-host') ?? h.get('host')
+  const proto = h.get('x-forwarded-proto') ?? 'https'
+  const origin = host ? `${proto}://${host}` : (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://kennko.vercel.app').replace(/\/+$/, '')
+
+  const db = await getServerClient()
+  const { error } = await db.auth.resetPasswordForEmail(clean, {
+    redirectTo: `${origin}/auth/callback?next=/admin/password`,
+  })
+  if (error) return { ok: false, message: 'Could not send the password link. Try again in a moment.' }
+  return { ok: true }
 }
