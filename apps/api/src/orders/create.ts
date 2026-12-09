@@ -1,4 +1,5 @@
 import {
+  computeVoucherDiscount,
   courierBookingFeeCentavos,
   iceSummary,
   manilaDay,
@@ -13,6 +14,8 @@ import {
   type CourierBookedBy,
   type MenuSnapshot,
   type PricedOnlineOrder,
+  type VoucherCartLine,
+  type VoucherDiscountKind,
 } from '@kennko/core'
 import type postgres from 'postgres'
 import type { AppDeps } from '../create-app.js'
@@ -27,6 +30,7 @@ export type SubmittedOrder = CheckoutInput & {
   lines: CheckoutLine[]
   note: string
   claimedTotalCentavos: number
+  voucherCode?: string | null
   pin?: { lat: number; lng: number; accuracyM: number | null } | null
 }
 
@@ -225,7 +229,66 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
   if ('ok' in delivery) return delivery
 
   const subtotal = priced.subtotalCentavos
-  const total = subtotal + delivery.feeCentavos
+  let discountCentavos = 0
+  let appliedVoucher: { id: string; code: string; name: string } | null = null
+  const rawVoucherCode = typeof order.voucherCode === 'string' ? order.voucherCode.trim().toUpperCase() : ''
+
+  if (rawVoucherCode) {
+    if (!/^KV-[A-Z0-9]{6}$/.test(rawVoucherCode)) {
+      return fail(400, 'BAD_VOUCHER', 'That voucher code is not valid.')
+    }
+    const [vRow] = await deps.sql<
+      {
+        id: string
+        code: string
+        name: string
+        discount_kind: VoucherDiscountKind
+        discount_value: number
+        min_order_centavos: number
+        status: string
+      }[]
+    >`select id, code, name, discount_kind, discount_value, min_order_centavos, status
+      from customer_vouchers where code = ${rawVoucherCode}`
+    if (!vRow) return fail(400, 'BAD_VOUCHER', 'No voucher with that code.')
+    if (vRow.status === 'used') return fail(409, 'VOUCHER_USED', 'This voucher has already been used.')
+    if (vRow.status !== 'active') return fail(409, 'VOUCHER_VOIDED', 'This voucher is no longer valid.')
+
+    // Build VoucherCartLine[] from priced lines + menu snapshot so Free Upsize / Free Drink match POS & web.
+    const itemMeta = new Map<string, { isFood: boolean; mPrice: number | null; lPrice: number | null }>()
+    for (const cat of snapshot.categories) {
+      const isFood = cat.kind === 'food'
+      for (const item of cat.items) {
+        const mPrice = item.variants.find((v) => v.code === 'M')?.priceCentavos ?? null
+        const lPrice = item.variants.find((v) => v.code === 'L')?.priceCentavos ?? null
+        itemMeta.set(item.id, { isFood, mPrice, lPrice })
+      }
+    }
+    const voucherLines: VoucherCartLine[] = priced.lines.map((l) => {
+      const meta = itemMeta.get(l.itemId)
+      return {
+        size: l.variantCode,
+        basePriceCentavos: l.unitPriceCentavos,
+        quantity: l.quantity,
+        isFood: meta?.isFood ?? false,
+        mediumPriceCentavos: meta?.mPrice ?? null,
+        largePriceCentavos: meta?.lPrice ?? null,
+      }
+    })
+    const calc = computeVoucherDiscount(
+      {
+        discountKind: vRow.discount_kind,
+        discountValue: vRow.discount_value,
+        minOrderCentavos: vRow.min_order_centavos,
+      },
+      subtotal,
+      voucherLines,
+    )
+    if (!calc.ok) return fail(400, 'VOUCHER_INELIGIBLE', calc.message)
+    discountCentavos = calc.discountCentavos
+    appliedVoucher = { id: vRow.id, code: vRow.code, name: vRow.name }
+  }
+
+  const total = Math.max(0, subtotal - discountCentavos) + delivery.feeCentavos
   if (total !== order.claimedTotalCentavos) {
     return fail(409, 'PRICE_CHANGED', 'Prices changed while you were ordering. Please review your cart.')
   }
@@ -261,6 +324,13 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
 
     try {
       const saved = (await deps.sql.begin(async (tx) => {
+        if (appliedVoucher) {
+          const [locked] = await tx<{ id: string; status: string }[]>`
+            select id, status from customer_vouchers where id = ${appliedVoucher.id} for update`
+          if (!locked || locked.status !== 'active') {
+            throw Object.assign(new Error('This voucher has already been used.'), { code: 'VOUCHER_USED' })
+          }
+        }
         const ticketNumber = await nextTicket(tx, businessDay, 'W')
         const [row] = await tx<{ id: string }[]>`
           insert into orders (
@@ -269,7 +339,7 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
             customer_name, customer_phone, customer_email, customer_user_id, customer_id, customer_note,
             delivery_address, delivery_barangay, delivery_zone_id,
             delivery_lat, delivery_lng, delivery_accuracy_m, delivery_distance_km,
-            fulfil_at, subtotal_centavos, delivery_fee_centavos, total_centavos
+            fulfil_at, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos
           ) values (
             'online', ${orderCode}, ${order.fulfilment}, 'placed', ${isCashOnPickup ? 'unpaid' : 'pending_verification'},
             ${businessDay}, 'W', ${ticketNumber}, ${snapshot.version},
@@ -280,9 +350,16 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
             ${delivery.zoneId},
             ${delivery.pin?.lat ?? null}, ${delivery.pin?.lng ?? null}, ${delivery.pin?.accuracyM ?? null},
             ${delivery.distanceKm !== null ? Number(delivery.distanceKm.toFixed(2)) : null},
-            ${fulfilAt}, ${subtotal}, ${delivery.feeCentavos}, ${total}
+            ${fulfilAt}, ${subtotal}, ${discountCentavos}, ${delivery.feeCentavos}, ${total}
           ) returning id`
         const orderId = row!.id
+
+        if (appliedVoucher) {
+          await tx`
+            update customer_vouchers
+            set status = 'used', used_at = ${now}, used_order_id = ${orderId}, used_note = ${`Online order ${orderCode}`}
+            where id = ${appliedVoucher.id}`
+        }
 
         for (const line of priced.lines) {
           const [lineRow] = await tx<{ id: string }[]>`
@@ -341,6 +418,9 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
     } catch (err) {
       // Do not leave a billed orphan behind a failed insert.
       if (proofPath) await removeQuietly(deps, proofPath)
+      if ((err as { code?: string }).code === 'VOUCHER_USED') {
+        return fail(409, 'VOUCHER_USED', 'This voucher has already been used.')
+      }
       if (isOrderCodeCollision(err) && attempt < MAX_CODE_ATTEMPTS) continue
       console.error('order insert failed', err)
       return fail(500, 'ORDER_FAILED', 'Could not save the order')

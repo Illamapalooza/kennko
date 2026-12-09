@@ -1,6 +1,7 @@
-import { STAMPS_PER_CARD } from '@kennko/core'
+import { STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, STAMPS_PER_CARD } from '@kennko/core'
 import type postgres from 'postgres'
 import { lockCustomer } from './customers.js'
+import { issueStampMilestoneVoucher, voidUnusedStampMilestoneVoucher } from './vouchers.js'
 
 type Tx = postgres.TransactionSql
 
@@ -54,10 +55,27 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
     if (moving.length > 0) await tx`update stamps set card_id = ${cardId} where id in ${tx(moving)}`
     used.push(cardId)
     if (!full && cards[i]) partialCard = cardId
+
+    // Auto-grant milestone vouchers on the 5th (Free Upsize) and 10th (Free Drink) stamps.
+    // Void unused milestone vouchers if a voided/unlinked order dropped the card below the threshold.
+    if (chunk.length >= STAMP_VOUCHER_5TH) {
+      await issueStampMilestoneVoucher(tx, customerId, cardId, 5, now)
+    } else {
+      await voidUnusedStampMilestoneVoucher(tx, cardId, 5)
+    }
+    if (chunk.length >= STAMP_VOUCHER_10TH) {
+      await issueStampMilestoneVoucher(tx, customerId, cardId, 10, now)
+    } else {
+      await voidUnusedStampMilestoneVoucher(tx, cardId, 10)
+    }
   }
 
-  // Extra cards are empty now (their stamps moved above); deleting them also frees the open slot.
+  // Extra cards are empty now (their stamps moved above); void any unused milestone vouchers and delete them.
   const extra = cards.map((c) => c.id).filter((id) => !used.includes(id))
+  for (const id of extra) {
+    await voidUnusedStampMilestoneVoucher(tx, id, 5)
+    await voidUnusedStampMilestoneVoucher(tx, id, 10)
+  }
   if (extra.length > 0) await tx`delete from stamp_cards where id in ${tx(extra)}`
   if (partialCard) await tx`update stamp_cards set filled_at = null where id = ${partialCard} and filled_at is not null`
 }

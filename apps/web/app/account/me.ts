@@ -1,9 +1,9 @@
-import type { CosmeticView, MeView, VoucherView } from '@kennko/core'
+import { STAMPS_PER_CARD, type CosmeticView, type MeView, type VoucherView } from '@kennko/core'
 import { publicFetch, userFetch } from '@/lib/api/client'
 
 type Card = NonNullable<NonNullable<MeView['customer']>['card']>
 
-export const CARD_SIZE = 8
+export const CARD_SIZE = STAMPS_PER_CARD
 
 /** The signed-in customer's card, points and code; `customer` is null until they press "Get my Kennko card". */
 export async function loadMe(): Promise<MeView> {

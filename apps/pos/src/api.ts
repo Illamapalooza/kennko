@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, Summary, TillCustomer, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -121,6 +121,8 @@ export const api = {
   undo: (id: number) => call<Order>('POST', `/api/orders/${id}/undo`, {}),
   /** A Kennko card by code. `customer` is null (with a `note`) when the till could not ask Kennko just now. */
   customer: (code: string, signal?: AbortSignal) => call<{ customer: TillCustomer | null; code: string; note?: string }>('GET', `/api/customers/${encodeURIComponent(code)}`, undefined, signal),
+  lookupVoucher: (code: string) => call<{ voucher: TillVoucher }>('GET', `/api/vouchers/code/${encodeURIComponent(code)}`),
+  useVoucher: (id: string, note: string) => call<{ ok: true }>('POST', `/api/vouchers/${encodeURIComponent(id)}/use`, { note }),
   awardCustomerBonus: (code: string, kind: 'social_share') =>
     call<{ awarded: number; alreadyAwarded: boolean; balance: number }>('POST', `/api/customers/${encodeURIComponent(code)}/bonus`, { kind }),
   linkCustomer: (id: number, code: string) => call<Order>('POST', `/api/orders/${id}/customer`, { code }),

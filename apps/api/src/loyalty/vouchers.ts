@@ -1,4 +1,10 @@
-import { formatPublicCode, type CustomerVoucherView, type VoucherView } from '@kennko/core'
+import {
+  formatPublicCode,
+  type CustomerVoucherView,
+  type TillVoucher,
+  type VoucherDiscountKind,
+  type VoucherView,
+} from '@kennko/core'
 import type postgres from 'postgres'
 import { NOT_JOINED, type Failure } from './cats.js'
 import { lockCustomer } from './customers.js'
@@ -22,7 +28,7 @@ type VoucherRow = {
   id: string
   name: string
   description: string
-  discount_kind: 'amount' | 'percent'
+  discount_kind: VoucherDiscountKind
   discount_value: number
   points_cost: number
   min_order_centavos: number
@@ -45,15 +51,16 @@ const toVoucherView = (r: VoucherRow): VoucherView => ({
 type CustomerVoucherRow = {
   id: string
   code: string
-  voucher_id: string
+  voucher_id: string | null
   name: string
-  discount_kind: 'amount' | 'percent'
+  discount_kind: VoucherDiscountKind
   discount_value: number
   min_order_centavos: number
   points_spent: number
   status: 'active' | 'used' | 'voided'
   redeemed_at: Date
   used_at: Date | null
+  stamp_milestone?: number | null
   customer_name?: string | null
   public_code?: string | null
 }
@@ -70,6 +77,7 @@ const toCustomerVoucherView = (r: CustomerVoucherRow): CustomerVoucherView => ({
   status: r.status,
   redeemedAt: r.redeemed_at.toISOString(),
   usedAt: r.used_at ? r.used_at.toISOString() : null,
+  ...(r.stamp_milestone === 5 || r.stamp_milestone === 10 ? { stampMilestone: r.stamp_milestone } : {}),
   ...(r.customer_name ? { customerName: r.customer_name } : {}),
   ...(r.public_code ? { customerCode: formatPublicCode(r.public_code) } : {}),
 })
@@ -213,7 +221,8 @@ export async function redeemVoucher(
 /** Active vouchers first, then recently used (up to 30), for a customer's `/account` page. */
 export async function listCustomerVouchers(sql: Sql, customerId: string): Promise<CustomerVoucherView[]> {
   const rows = await sql<CustomerVoucherRow[]>`
-    select id, code, voucher_id, name, discount_kind, discount_value, min_order_centavos, points_spent, status, redeemed_at, used_at
+    select id, code, voucher_id, name, discount_kind, discount_value, min_order_centavos, points_spent,
+           status, redeemed_at, used_at, stamp_milestone
     from customer_vouchers
     where customer_id = ${customerId}
     order by (status <> 'active'), redeemed_at desc
@@ -221,11 +230,98 @@ export async function listCustomerVouchers(sql: Sql, customerId: string): Promis
   return rows.map(toCustomerVoucherView)
 }
 
+/** Active vouchers for the POS till when a customer's Kennko card is looked up. */
+export async function listActiveTillVouchers(sql: Sql, customerId: string): Promise<TillVoucher[]> {
+  const rows = await sql<
+    {
+      id: string
+      code: string
+      name: string
+      discount_kind: VoucherDiscountKind
+      discount_value: number
+      min_order_centavos: number
+      stamp_milestone: number | null
+    }[]
+  >`
+    select id, code, name, discount_kind, discount_value, min_order_centavos, stamp_milestone
+    from customer_vouchers
+    where customer_id = ${customerId} and status = 'active'
+    order by redeemed_at desc
+    limit 20`
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.code,
+    name: r.name,
+    discountKind: r.discount_kind,
+    discountValue: r.discount_value,
+    minOrderCentavos: r.min_order_centavos,
+    ...(r.stamp_milestone === 5 || r.stamp_milestone === 10 ? { stampMilestone: r.stamp_milestone } : {}),
+  }))
+}
+
+/**
+ * Auto-grants a stamp milestone voucher (5th = Free Upsize, 10th = Free Drink) for a stamp card.
+ * Idempotent: if a non-voided voucher already exists for `(stampCardId, milestone)`, does nothing.
+ */
+export async function issueStampMilestoneVoucher(
+  tx: Tx,
+  customerId: string,
+  stampCardId: string,
+  milestone: 5 | 10,
+  now: Date,
+): Promise<CustomerVoucherView | null> {
+  const [existing] = await tx<{ id: string }[]>`
+    select id from customer_vouchers
+    where stamp_card_id = ${stampCardId} and stamp_milestone = ${milestone} and status <> 'voided'
+    limit 1`
+  if (existing) return null
+
+  const name = milestone === 5 ? '5th Stamp — Free Upsize' : '10th Stamp — Free Drink'
+  const discountKind: VoucherDiscountKind = milestone === 5 ? 'free_upsize' : 'free_drink'
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateVoucherCode()
+    try {
+      const [inserted] = await tx.savepoint((sp) => sp<CustomerVoucherRow[]>`
+        insert into customer_vouchers (
+          code, customer_id, voucher_id, name, discount_kind, discount_value,
+          min_order_centavos, points_spent, status, redeemed_at, stamp_card_id, stamp_milestone
+        ) values (
+          ${code}, ${customerId}, null, ${name}, ${discountKind}, 1,
+          0, 0, 'active', ${now}, ${stampCardId}, ${milestone}
+        )
+        returning id, code, voucher_id, name, discount_kind, discount_value, min_order_centavos,
+                  points_spent, status, redeemed_at, used_at, stamp_milestone`)
+      return inserted ? toCustomerVoucherView(inserted) : null
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505' && attempt < 4) continue
+      throw err
+    }
+  }
+  throw new Error('Could not generate a unique stamp milestone voucher code')
+}
+
+/** Voids an unused stamp milestone voucher if stamps were removed/voided and the card dropped below the milestone. */
+export async function voidUnusedStampMilestoneVoucher(tx: Tx, stampCardId: string, milestone: 5 | 10): Promise<void> {
+  await tx`
+    update customer_vouchers
+    set status = 'voided'
+    where stamp_card_id = ${stampCardId} and stamp_milestone = ${milestone} and status = 'active'`
+}
+
+/** Restores a voucher used on an online order when that order is cancelled or payment rejected. */
+export async function restoreOrderVoucher(tx: Tx, orderId: string): Promise<void> {
+  await tx`
+    update customer_vouchers
+    set status = 'active', used_at = null, used_order_id = null, used_note = null
+    where used_order_id = ${orderId} and status = 'used'`
+}
+
 /** Recent redeemed vouchers across customers for Admin › Vouchers. */
 export async function recentRedeemedVouchers(sql: Sql, limit = 30): Promise<CustomerVoucherView[]> {
   const rows = await sql<CustomerVoucherRow[]>`
     select cv.id, cv.code, cv.voucher_id, cv.name, cv.discount_kind, cv.discount_value, cv.min_order_centavos,
-           cv.points_spent, cv.status, cv.redeemed_at, cv.used_at,
+           cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone,
            c.display_name as customer_name, c.public_code
     from customer_vouchers cv
     join customers c on c.id = cv.customer_id
@@ -239,7 +335,7 @@ export async function lookupVoucherByCode(sql: Sql, rawCode: string): Promise<Cu
   if (!/^KV-[A-Z0-9]{6}$/.test(code)) return null
   const [row] = await sql<CustomerVoucherRow[]>`
     select cv.id, cv.code, cv.voucher_id, cv.name, cv.discount_kind, cv.discount_value, cv.min_order_centavos,
-           cv.points_spent, cv.status, cv.redeemed_at, cv.used_at,
+           cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone,
            c.display_name as customer_name, c.public_code
     from customer_vouchers cv
     join customers c on c.id = cv.customer_id
@@ -247,18 +343,19 @@ export async function lookupVoucherByCode(sql: Sql, rawCode: string): Promise<Cu
   return row ? toCustomerVoucherView(row) : null
 }
 
-/** Marks an active redeemed voucher as `used` in Admin. Prevents double-use. */
+/** Marks an active redeemed voucher as `used` (from Admin or POS). Prevents double-use. */
 export async function applyCustomerVoucher(
   sql: postgres.Sql,
   id: string,
-  staffId: string,
+  staffId: string | null,
   note: string | null,
   now: Date,
+  orderId: string | null = null,
 ): Promise<CustomerVoucherView | Failure> {
   return (await sql.begin(async (tx) => {
     const [existing] = await tx<CustomerVoucherRow[]>`
       select cv.id, cv.code, cv.voucher_id, cv.name, cv.discount_kind, cv.discount_value, cv.min_order_centavos,
-             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at,
+             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone,
              c.display_name as customer_name, c.public_code
       from customer_vouchers cv
       join customers c on c.id = cv.customer_id
@@ -268,7 +365,7 @@ export async function applyCustomerVoucher(
     if (existing.status === 'voided') return fail(409, 'VOIDED', 'This voucher was voided.')
     await tx`
       update customer_vouchers
-      set status = 'used', used_at = ${now}, used_by_staff = ${staffId}, used_note = ${note}
+      set status = 'used', used_at = ${now}, used_by_staff = ${staffId}, used_note = ${note}, used_order_id = ${orderId}
       where id = ${id}`
     return toCustomerVoucherView({ ...existing, status: 'used', used_at: now })
   })) as CustomerVoucherView | Failure

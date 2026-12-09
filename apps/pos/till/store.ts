@@ -305,6 +305,19 @@ export function tillCustomer(x: any): { bare: string; customer: TillCustomer } |
   const bare = normalisePublicCode(x.code)
   if (!bare || !STAMP_MODES.has(x.stampMode) || !count(x.stamps) || !count(x.fullCards)) return null
   const catLook = x.catLook !== undefined ? parseLook(x.catLook) : null
+  const vouchers = Array.isArray(x.vouchers)
+    ? x.vouchers.filter(
+        (v: any) =>
+          v &&
+          typeof v === 'object' &&
+          typeof v.id === 'string' &&
+          typeof v.code === 'string' &&
+          typeof v.name === 'string' &&
+          (v.discountKind === 'amount' || v.discountKind === 'percent' || v.discountKind === 'free_upsize' || v.discountKind === 'free_drink') &&
+          typeof v.discountValue === 'number' &&
+          typeof v.minOrderCentavos === 'number',
+      )
+    : undefined
   return {
     bare,
     customer: {
@@ -314,6 +327,7 @@ export function tillCustomer(x: any): { bare: string; customer: TillCustomer } |
       stampMode: x.stampMode,
       stamps: x.stamps,
       fullCards: x.fullCards,
+      ...(vouchers && vouchers.length > 0 ? { vouchers } : {}),
     },
   }
 }
@@ -453,13 +467,15 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       .map(onlineToSummaryOrder)
 
   const onlineOrdersForShift = (shift: Shift): Order[] => {
-    const day = manilaDay(shift.openedAt)
+    const startDay = manilaDay(shift.openedAt)
+    const endDay = shift.closedAt !== null ? manilaDay(shift.closedAt) : null
     const prev = db.prepare('select max(closed_at) as c from shifts where id < ? and closed_at is not null').get(shift.id) as { c: number | null } | undefined
     const prevClosed = prev?.c ?? null
     const rows = (db.prepare(`${ONLINE}`).all() as any[]).map(toOnline).filter((o) => {
-      if (o.businessDay !== day) return false
+      if (o.businessDay < startDay) return false
+      if (endDay !== null && o.businessDay > endDay) return false
       const at = Date.parse(o.createdAt) || 0
-      if (prevClosed !== null && manilaDay(prevClosed) === day && at <= prevClosed) return false
+      if (prevClosed !== null && at <= prevClosed) return false
       if (shift.closedAt !== null && at > shift.closedAt) return false
       return true
     })
@@ -1057,10 +1073,23 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
      * Ruling 9). One transaction: a malformed list leaves the table as it was.
      */
     replaceOnlineOrders(orders: OnlineQueueOrder[]): void {
-      if (!Array.isArray(orders) || !orders.every(isOnlineQueueOrder)) throw new OrderError('The online orders from Kennko are not readable.')
+      if (!Array.isArray(orders) || !orders.every(isOnlineQueueOrder) || new Set(orders.map((o) => o.id)).size !== orders.length) {
+        throw new OrderError('The online orders from Kennko are not readable.')
+      }
       tx(() => {
-        db.prepare('delete from online_orders').run()
-        const add = db.prepare('insert into online_orders (id, prep_status, updated_at, data) values (?, ?, ?, ?)')
+        // Keep previously completed online orders even after they age past the 24h pull window so
+        // History and Past Shifts keep their online sales; replace all active orders from the pull.
+        const incomingIds = new Set(orders.map((o) => o.id))
+        const existing = db.prepare('select id, prep_status from online_orders').all() as { id: string; prep_status: string }[]
+        const del = db.prepare('delete from online_orders where id = ?')
+        for (const row of existing) {
+          if (!incomingIds.has(row.id) && row.prep_status !== 'completed') {
+            del.run(row.id)
+          }
+        }
+        const add = db.prepare(
+          'insert into online_orders (id, prep_status, updated_at, data) values (?, ?, ?, ?) on conflict(id) do update set prep_status = excluded.prep_status, updated_at = excluded.updated_at, data = excluded.data',
+        )
         // A completed delivery has been handed over: its address and phone are never kept (Ruling P5-3).
         for (const o of orders) {
           const kept = o.prepStatus === 'completed' ? { ...o, delivery: null } : o

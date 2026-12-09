@@ -33,6 +33,7 @@ const orderSchema = z.object({
   note: z.string().optional().default(''),
   lines: z.array(lineSchema),
   claimedTotalCentavos: z.number().int(),
+  voucherCode: z.string().trim().max(20).nullish(),
   pin: z.object({ lat: z.number(), lng: z.number(), accuracyM: z.number().nullable() }).nullish(),
 })
 

@@ -49,6 +49,9 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
   }
 
   const save = async (managerPin?: string) => {
+    if (cart.voucher) {
+      await api.useVoucher(cart.voucher.id, `Applied on POS (${cart.customerName.trim() || 'Counter'})`)
+    }
     const saved = await api.createOrder({
       lines: cart.lines.map(({ key: _key, ...line }) => line),
       type: cart.type,

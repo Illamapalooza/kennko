@@ -1,5 +1,6 @@
 import { formatPublicCode, parseLook, type StampMode, type TillCustomer } from '@kennko/core'
 import type postgres from 'postgres'
+import { listActiveTillVouchers } from './vouchers.js'
 
 type Tx = postgres.TransactionSql
 
@@ -44,7 +45,7 @@ export async function tillCustomer(tx: Tx, id: string): Promise<TillCustomer> {
     from customers cu left join cats ca on ca.customer_id = cu.id
     where cu.id = ${id}`
   if (!c) throw new Error(`customer ${id} not found`)
-  const summary = await cardSummary(tx, id)
+  const [summary, vouchers] = await Promise.all([cardSummary(tx, id), listActiveTillVouchers(tx, id)])
   const catLook = c.cat_equipped ? parseLook(c.cat_equipped) : null
   return {
     code: formatPublicCode(c.public_code),
@@ -53,5 +54,6 @@ export async function tillCustomer(tx: Tx, id: string): Promise<TillCustomer> {
     stampMode: c.stamp_mode,
     stamps: summary.stamps.length,
     fullCards: summary.fullCards,
+    ...(vouchers.length > 0 ? { vouchers } : {}),
   }
 }

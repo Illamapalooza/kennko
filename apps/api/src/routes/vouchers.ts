@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireStaff, type AppEnv } from '../auth.js'
+import { requireDevice, requireStaff, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError, invalid } from '../http.js'
 import {
@@ -13,6 +13,7 @@ import {
   patchVoucher,
   recentRedeemedVouchers,
 } from '../loyalty/vouchers.js'
+import { hit } from '../rate-limit.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -107,6 +108,62 @@ export function voucherRoutes(deps: AppDeps): Hono<AppEnv> {
     const parsed = useSchema.safeParse(await c.req.json().catch(() => ({})))
     const note = parsed.success ? (parsed.data.note ?? null) : null
     const out = await applyCustomerVoucher(deps.sql, id, c.get('staff').id, note, deps.now())
+    if ('ok' in out) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: out })
+  })
+
+  // Public / checkout voucher code check (returns minimal TillVoucher fields, rate-limited).
+  app.get('/validate/:code', async (c) => {
+    const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'anon'
+    if (!(await hit(deps.sql, `vcheck:${ip}`, 30, deps.now()))) {
+      throw apiError(429, 'RATE_LIMITED', 'Too many voucher checks. Please wait a minute.')
+    }
+    const found = await lookupVoucherByCode(deps.sql, c.req.param('code'))
+    if (!found) throw apiError(404, 'NOT_FOUND', 'No voucher with that code.')
+    if (found.status === 'used') throw apiError(409, 'ALREADY_USED', 'This voucher has already been used.')
+    if (found.status === 'voided') throw apiError(409, 'VOIDED', 'This voucher is no longer valid.')
+    c.header('cache-control', 'no-store')
+    return c.json({
+      voucher: {
+        id: found.id,
+        code: found.code,
+        name: found.name,
+        discountKind: found.discountKind,
+        discountValue: found.discountValue,
+        minOrderCentavos: found.minOrderCentavos,
+        ...(found.stampMilestone ? { stampMilestone: found.stampMilestone } : {}),
+      },
+    })
+  })
+
+  // POS device routes: look up a voucher code and mark it used when a counter order is charged.
+  app.get('/pos/code/:code', requireDevice(deps), async (c) => {
+    const found = await lookupVoucherByCode(deps.sql, c.req.param('code'))
+    if (!found) throw apiError(404, 'NOT_FOUND', 'No voucher with that code.')
+    if (found.status === 'used') throw apiError(409, 'ALREADY_USED', 'This voucher has already been used.')
+    if (found.status === 'voided') throw apiError(409, 'VOIDED', 'This voucher was voided.')
+    c.header('cache-control', 'no-store')
+    return c.json({
+      voucher: {
+        id: found.id,
+        code: found.code,
+        name: found.name,
+        discountKind: found.discountKind,
+        discountValue: found.discountValue,
+        minOrderCentavos: found.minOrderCentavos,
+        ...(found.stampMilestone ? { stampMilestone: found.stampMilestone } : {}),
+      },
+    })
+  })
+
+  app.post('/pos/:id/use', requireDevice(deps), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const raw = (await c.req.json().catch(() => ({}))) as { staffId?: unknown; note?: unknown } | null
+    const staffId = typeof raw?.staffId === 'string' && UUID.test(raw.staffId) ? raw.staffId : null
+    const note = typeof raw?.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 200) : 'Applied on POS'
+    const out = await applyCustomerVoucher(deps.sql, id, staffId, note, deps.now())
     if ('ok' in out) throw apiError(out.status, out.code, out.message)
     c.header('cache-control', 'no-store')
     return c.json({ voucher: out })

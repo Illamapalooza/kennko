@@ -25,7 +25,7 @@ describe('constants', () => {
   it('has the agreed values', () => {
     expect(CODE_ALPHABET).toBe('23456789ABCDEFGHJKMNPQRSTUVWXYZ')
     expect(CODE_ALPHABET).toHaveLength(31)
-    expect(STAMPS_PER_CARD).toBe(8)
+    expect(STAMPS_PER_CARD).toBe(10)
     expect(CENTAVOS_PER_POINT).toBe(5000)
     expect(LINKED_RECENT_MS).toBe(1_800_000)
     expect(LOOKUPS_PER_MINUTE).toBe(30)

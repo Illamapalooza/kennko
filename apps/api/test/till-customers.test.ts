@@ -30,10 +30,10 @@ async function customer(o: { name?: string; email?: string; mode?: 'none' | 'dig
       privacy_version, created_at)
     values (${id}, ${bare}, ${o.name ?? 'Kim'}, ${o.mode ?? 'digital'}, ${NOW}, ${NOW}, '2026-11', ${NOW})`
   const n = o.stamps ?? 0
-  for (let first = 0; first < n; first += 8) {
-    const count = Math.min(8, n - first)
+  for (let first = 0; first < n; first += 10) {
+    const count = Math.min(10, n - first)
     const [card] = await db.sql`insert into stamp_cards (customer_id, started_at, filled_at)
-      values (${id}, ${NOW}, ${count === 8 ? NOW : null}) returning id`
+      values (${id}, ${NOW}, ${count === 10 ? NOW : null}) returning id`
     for (let i = 0; i < count; i++) {
       ticket += 1
       const [ord] = await db.sql`
@@ -223,7 +223,7 @@ describe('the till allowlist', () => {
 
 describe('GET /v1/customers/by-code/:code', () => {
   test('a lower-case code with spaces works', async () => {
-    const c = await customer({ stamps: 9 })
+    const c = await customer({ stamps: 11 })
     const typed = `kc ${c.bare.slice(0, 3)} ${c.bare.slice(3)}`.toLowerCase()
     const res = await lookup(typed)
     expect(res.status).toBe(200)
@@ -286,7 +286,7 @@ describe('hit()', () => {
 
 describe('POST /v1/stamp-cards/claim', () => {
   test('one successful claim when two arrive at once', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const [a, b] = await Promise.all([
       claim({ claimId: randomUUID(), code: c.code, staffId: bea }),
       claim({ claimId: randomUUID(), code: c.code, staffId: bea }),
@@ -299,7 +299,7 @@ describe('POST /v1/stamp-cards/claim', () => {
   })
 
   test('a claim answers the customer after it; the same claimId twice is 200 both times and claims one card', async () => {
-    const c = await customer({ stamps: 17 })
+    const c = await customer({ stamps: 21 })
     const claimId = randomUUID()
     const first = await claim({ claimId, code: c.code, staffId: bea })
     expect(first.status).toBe(200)
@@ -316,7 +316,7 @@ describe('POST /v1/stamp-cards/claim', () => {
   })
 
   test('a staffId that matches no staff is stored as null', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     expect((await claim({ claimId: randomUUID(), code: c.code, staffId: randomUUID() })).status).toBe(200)
     expect((await cardsOf(c.id))[0]).toMatchObject({ claimed_by_staff: null, claimed_device_id: deviceId })
   })
@@ -339,7 +339,7 @@ describe('POST /v1/stamp-cards/claim', () => {
   })
 
   test('a malformed body is 400 INVALID; no device token is 401', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const r = await claim({ claimId: 'nope', code: c.code, staffId: null })
     expect(r.status).toBe(400)
     expect(await r.json()).toMatchObject({ code: 'INVALID' })
@@ -350,7 +350,7 @@ describe('POST /v1/stamp-cards/claim', () => {
 
 describe('POST /v1/stamp-cards/release', () => {
   test('release leaves the card unclaimed and full', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const claimId = randomUUID()
     expect((await claim({ claimId, code: c.code, staffId: bea })).status).toBe(200)
     const r = await release(claimId)
@@ -365,7 +365,7 @@ describe('POST /v1/stamp-cards/release', () => {
   })
 
   test('after reward.used the claim stays: released false', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const claimId = randomUUID()
     expect((await claim({ claimId, code: c.code, staffId: bea })).status).toBe(200)
     const s = sale()
@@ -380,7 +380,7 @@ describe('POST /v1/stamp-cards/release', () => {
   })
 
   test("another device's release is released false", async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const claimId = randomUUID()
     expect((await claim({ claimId, code: c.code, staffId: bea })).status).toBe(200)
     expect(await release(claimId, otherToken).then((x) => x.json())).toEqual({ released: false })
@@ -477,7 +477,7 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   }
 
   test('a claim older than 30 minutes with no sale is swept by a lookup: the card is full again', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const claimId = await claimAgo(c.code, 31)
     const res = await lookup(c.code)
     expect(res.status).toBe(200)
@@ -489,11 +489,11 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
     expect(await claimRow(claimId)).toEqual([])
     // The stamps stay on the card.
     const [n] = await db.sql`select count(*)::int as n from stamps where customer_id = ${c.id}`
-    expect(n!.n).toBe(8)
+    expect(n!.n).toBe(10)
   })
 
   test('a claim younger than 30 minutes is never swept', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     // Linked on this till, so the pull reads (and would sweep) this customer.
     await linkOnTill(c.code)
     const claimId = await claimAgo(c.code, 29)
@@ -503,7 +503,7 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   })
 
   test('a failing sweep never fails the pull or a lookup: they answer with the card as it is', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     await linkOnTill(c.code)
     const claimId = await claimAgo(c.code, 31)
     await db.sql.unsafe(`
@@ -530,7 +530,7 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   })
 
   test('a claim whose sale arrived is never swept, however old', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const claimId = await claimAgo(c.code, 60)
     const { orderId, answers } = await lateSale(c.code, claimId)
     expect(answers).toEqual([
@@ -543,13 +543,13 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   })
 
   test('the pull and a new claim sweep too; the new claim takes the swept card', async () => {
-    const viaPull = await customer({ stamps: 8 })
+    const viaPull = await customer({ stamps: 10 })
     await linkOnTill(viaPull.code)
     const stuck = await claimAgo(viaPull.code, 31)
     expect((await pull()).state.customers!.find((x) => x.code === viaPull.code)).toMatchObject({ fullCards: 1 })
     expect(await claimRow(stuck)).toEqual([])
 
-    const viaClaim = await customer({ stamps: 8 })
+    const viaClaim = await customer({ stamps: 10 })
     await claimAgo(viaClaim.code, 45)
     const fresh = randomUUID()
     const res = await claim({ claimId: fresh, code: viaClaim.code, staffId: bea })
@@ -558,7 +558,7 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   })
 
   test('a late reward.used after a sweep re-claims the oldest full card for its sale (applied reclaimed)', async () => {
-    const c = await customer({ stamps: 16 })
+    const c = await customer({ stamps: 20 })
     const claimId = await claimAgo(c.code, 40)
     expect(await lookup(c.code).then((r) => r.json())).toMatchObject({ fullCards: 2 })
     const { orderId, answers } = await lateSale(c.code, claimId)
@@ -576,7 +576,7 @@ describe('stranded claims (Ruling P7-6) and late sales (Ruling P7-8)', () => {
   })
 
   test('a late reward.used after a sweep, with no full card left, is flagged unknown_claim', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const old = await claimAgo(c.code, 40)
     // Swept, then claimed again by another sale's claim.
     expect((await claim({ claimId: randomUUID(), code: c.code, staffId: bea })).status).toBe(200)

@@ -1,6 +1,8 @@
 /** 31 symbols: no 0, 1, I, L or O, so a code read aloud or off a receipt is hard to get wrong. */
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-export const STAMPS_PER_CARD = 8
+export const STAMPS_PER_CARD = 10
+export const STAMP_VOUCHER_5TH = 5
+export const STAMP_VOUCHER_10TH = 10
 /** One point per ₱50 spent. */
 export const CENTAVOS_PER_POINT = 5000
 /** Daily bonus points: walking your cat in (arcade pts) and F2F-verified tagged story/post (order pts). */

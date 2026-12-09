@@ -7,6 +7,7 @@ import type { WallVisitor } from './cats.ts'
 import { formatPublicCode, normalisePublicCode, type StampMode } from './loyalty.ts'
 import type { CatLook } from './cats.ts'
 import type { ShopStatus } from './shop-hours.ts'
+import type { VoucherDiscountKind } from './voucher.ts'
 
 export const MAX_PUSH_EVENTS = 50
 export const IMPORT_CHUNK_MAX = 100
@@ -153,6 +154,17 @@ export type PendingPaymentOrder = {
   lines: OnlineQueueLine[]
 }
 
+/** Active voucher summary sent to the till when looking up a customer card or voucher code. */
+export type TillVoucher = {
+  id: string
+  code: string
+  name: string
+  discountKind: VoucherDiscountKind
+  discountValue: number
+  minOrderCentavos: number
+  stampMilestone?: 5 | 10 | null
+}
+
 /** The only customer fields the till ever receives. No real name, email, phone or point balance. */
 export type TillCustomer = {
   /** Formatted, `KC-XXX-XXX-XXX`. */
@@ -164,6 +176,8 @@ export type TillCustomer = {
   stampMode: StampMode
   stamps: number
   fullCards: number
+  /** Active vouchers ready to apply at the counter (stamp milestones + redeemed). */
+  vouchers?: TillVoucher[]
 }
 
 export type PullState = {

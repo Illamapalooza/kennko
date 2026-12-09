@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { formatPesos, type CustomerVoucherView, type VoucherView } from '@kennko/core'
+import { formatPesos, formatVoucherBenefit, type CustomerVoucherView, type VoucherDiscountKind, type VoucherView } from '@kennko/core'
 import {
   applyVoucherAction,
   createVoucherAction,
@@ -11,12 +11,12 @@ import {
   type VoucherForm,
 } from '@/app/admin/vouchers/actions'
 
-function discountText(kind: 'amount' | 'percent', value: number): string {
-  return kind === 'percent' ? `${value}% off` : `${formatPesos(value)} off`
+function discountText(kind: VoucherDiscountKind, value: number): string {
+  return formatVoucherBenefit(kind, value)
 }
 
 /** Shows implied cashback rate against 1 order pt = ₱50 spent so the owner can calibrate voucher point costs. */
-function scaleHint(kind: 'amount' | 'percent', value: number, pointsCost: number): string {
+function scaleHint(kind: VoucherDiscountKind, value: number, pointsCost: number): string {
   const spendPesos = pointsCost * 50
   if (kind === 'amount') {
     const pct = spendPesos > 0 ? ((value / 100 / spendPesos) * 100).toFixed(1) : '0'
@@ -287,7 +287,7 @@ function VoucherEditRow({ voucher, isOwner }: { voucher: VoucherView; isOwner: b
   const [form, setForm] = useState<VoucherForm>({
     name: voucher.name,
     description: voucher.description,
-    discountKind: voucher.discountKind,
+    discountKind: voucher.discountKind === 'percent' ? 'percent' : 'amount',
     discountInput: voucher.discountKind === 'percent' ? String(voucher.discountValue) : String(Math.round(voucher.discountValue / 100)),
     pointsCost: String(voucher.pointsCost),
     minOrderPesos: String(Math.round(voucher.minOrderCentavos / 100)),

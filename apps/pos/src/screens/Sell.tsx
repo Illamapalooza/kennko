@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import {
-  ORDER_TYPE_LABELS, OrderError, findItem, findVisitor, formatPesos, iceLabel, isFoodItem, parsePesos, priceLine, sameLook, sizeTag, totals,
-  type Discount, type LineInput, type Menu, type MenuItem, type OrderType, type PricedLine, type WallVisitor,
+  ORDER_TYPE_LABELS, OrderError, computeVoucherDiscount, findItem, findVisitor, formatPesos, formatVoucherBenefit, iceLabel, isFoodItem, parsePesos, priceLine, sameLook, sizeTag, totals,
+  type Discount, type LineInput, type Menu, type MenuItem, type OrderType, type PricedLine, type TillVoucher, type VoucherCartLine, type WallVisitor,
 } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { EMPTY_CART, type Cart, type CartLine } from '../App.tsx'
@@ -71,7 +71,56 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
       return { line, priced: null as PricedLine | null, problem: err instanceof OrderError ? err.message : 'This line has a problem.' }
     }
   }), [cart.lines, menu])
-  const sums = totals(priced.flatMap((p) => (p.priced ? [p.priced] : [])), cart.discount)
+  const pricedOnly = useMemo(() => priced.flatMap((p) => (p.priced ? [p.priced] : [])), [priced])
+  const subtotalOnly = useMemo(() => totals(pricedOnly, null).subtotalCentavos, [pricedOnly])
+  const voucherCartLines = useMemo<VoucherCartLine[]>(() => pricedOnly.map((p) => {
+    const item = findItem(menu, p.menuItemId)
+    const mPrice = item?.prices.find((pr) => pr.size === 'M')?.priceCentavos ?? null
+    const lPrice = item?.prices.find((pr) => pr.size === 'L')?.priceCentavos ?? null
+    return {
+      size: p.size,
+      basePriceCentavos: p.basePriceCentavos,
+      quantity: p.quantity,
+      isFood: isFoodItem(menu, p.menuItemId),
+      mediumPriceCentavos: mPrice,
+      largePriceCentavos: lPrice,
+    }
+  }), [pricedOnly, menu])
+
+  const applyVoucherToCart = (v: TillVoucher) => {
+    const calc = computeVoucherDiscount(v, subtotalOnly, voucherCartLines)
+    if (!calc.ok) {
+      notify(calc.message)
+      return false
+    }
+    setCart((c) => ({
+      ...c,
+      voucher: v,
+      discount: { label: `${v.name} (${v.code})`, kind: 'amount', value: calc.discountCentavos },
+    }))
+    return true
+  }
+
+  // Keep an applied voucher's discount synced when cart lines change.
+  useEffect(() => {
+    if (!cart.voucher) return
+    if (pricedOnly.length === 0) {
+      setCart((c) => (c.voucher ? { ...c, voucher: null, discount: null } : c))
+      return
+    }
+    const calc = computeVoucherDiscount(cart.voucher, subtotalOnly, voucherCartLines)
+    if (!calc.ok) {
+      notify(calc.message)
+      setCart((c) => (c.voucher ? { ...c, voucher: null, discount: null } : c))
+      return
+    }
+    const label = `${cart.voucher.name} (${cart.voucher.code})`
+    if (cart.discount?.kind !== 'amount' || cart.discount.value !== calc.discountCentavos || cart.discount.label !== label) {
+      setCart((c) => (c.voucher ? { ...c, discount: { label, kind: 'amount', value: calc.discountCentavos } } : c))
+    }
+  }, [cart.voucher, subtotalOnly, voucherCartLines]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sums = totals(pricedOnly, cart.discount)
   const blocked = priced.some((p) => p.problem)
   const count = cart.lines.reduce((n, l) => n + l.quantity, 0)
   const tillOpen = Boolean(live.shift)
@@ -251,6 +300,30 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
           Make one drink free
         </button>
       ) : null}
+      {customer?.info?.vouchers && customer.info.vouchers.length > 0 ? (
+        <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+          {customer.info.vouchers.map((v) => {
+            const active = cart.voucher?.id === v.id
+            return (
+              <button
+                key={v.id}
+                type="button"
+                className={`btn btn-block ${active ? 'btn-primary' : 'btn-outline'}`}
+                disabled={cart.lines.length === 0}
+                onClick={() => {
+                  if (active) {
+                    setCart((c) => ({ ...c, voucher: null, discount: null }))
+                  } else {
+                    applyVoucherToCart(v)
+                  }
+                }}
+              >
+                {active ? `✓ ${v.name} (Tap to remove)` : `Apply: ${v.name} · ${formatVoucherBenefit(v.discountKind, v.discountValue)}`}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
       <ul className="cart-lines">
         {priced.length === 0 ? <li className="empty"><CatToon coat="cream" pose="sit" className="empty-cat" />Tap a drink to start an order.</li> : null}
@@ -389,7 +462,9 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
         <DiscountPicker
           presets={boot.discounts}
           current={cart.discount}
-          onPick={(discount) => { setCart((c) => ({ ...c, discount })); setDiscounting(false) }}
+          currentVoucher={cart.voucher ?? null}
+          onPick={(discount) => { setCart((c) => ({ ...c, discount, voucher: null })); setDiscounting(false) }}
+          onPickVoucher={(v) => { if (applyVoucherToCart(v)) setDiscounting(false) }}
           onClose={() => setDiscounting(false)}
         />
       ) : null}
@@ -424,17 +499,63 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
   )
 }
 
-function DiscountPicker({ presets, current, onPick, onClose }: { presets: Discount[]; current: Discount | null; onPick: (d: Discount | null) => void; onClose: () => void }) {
+function DiscountPicker({
+  presets,
+  current,
+  currentVoucher,
+  onPick,
+  onPickVoucher,
+  onClose,
+}: {
+  presets: Discount[]
+  current: Discount | null
+  currentVoucher: TillVoucher | null
+  onPick: (d: Discount | null) => void
+  onPickVoucher: (v: TillVoucher) => void
+  onClose: () => void
+}) {
   const [amount, setAmount] = useState('')
+  const [voucherCode, setVoucherCode] = useState('')
+  const [checkingVoucher, setCheckingVoucher] = useState(false)
   const [error, setError] = useState('')
   const applyAmount = () => {
     const centavos = parsePesos(amount)
     if (!centavos) return setError('Type a peso amount, like 20 or 12.50.')
     onPick({ label: 'Discount', kind: 'amount', value: centavos })
   }
+  const applyVoucher = async () => {
+    const code = voucherCode.trim().toUpperCase()
+    if (!code) return setError('Type a voucher code like KV-XXXXXX.')
+    setCheckingVoucher(true)
+    setError('')
+    try {
+      const { voucher } = await api.lookupVoucher(code)
+      onPickVoucher(voucher)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify that voucher.')
+    } finally {
+      setCheckingVoucher(false)
+    }
+  }
   return (
-    <Modal title="Discount" onClose={onClose}>
+    <Modal title="Discount & Voucher" onClose={onClose}>
       <div className="stack">
+        <div className="field">
+          <h3><label htmlFor="voucher-code">Apply a voucher code</label></h3>
+          <div className="inline">
+            <input
+              id="voucher-code"
+              className="input"
+              placeholder="KV-XXXXXX"
+              value={voucherCode}
+              onChange={(e) => { setVoucherCode(e.target.value.toUpperCase()); setError('') }}
+            />
+            <button type="button" className="btn btn-primary" disabled={checkingVoucher} onClick={applyVoucher}>
+              {checkingVoucher ? 'Checking…' : 'Apply'}
+            </button>
+          </div>
+          {currentVoucher ? <small className="muted">Active voucher: {currentVoucher.name} ({currentVoucher.code})</small> : null}
+        </div>
         {presets.map((d) => (
           <button type="button" key={d.label} className={`btn btn-outline btn-block${current?.label === d.label ? ' on' : ''}`} onClick={() => onPick(d)}>
             {d.label}

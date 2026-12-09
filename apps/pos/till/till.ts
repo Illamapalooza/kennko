@@ -2,7 +2,7 @@ import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, ty
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
-import { awardCustomerBonus, chargeWithFreeDrink, lookupCustomer } from './kennko-api.ts'
+import { awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, useVoucher } from './kennko-api.ts'
 import { fetchApiMenu, loadSnapshot, saveSnapshot, splitSoldOut, tillDiscounts, tillMenu } from './menu.ts'
 import { createPinDirectory } from './pins.ts'
 import { reportCsv } from './report.ts'
@@ -321,6 +321,12 @@ export function createTill(host: TillHost) {
         try { code = decodeURIComponent(lookup[1]!) } catch { /* refused as a typo below */ }
         return { status: 200, body: await lookupCustomer(store, files, config.apiUrl, code, fetchFn) }
       }
+      const vLookup = /^\/api\/vouchers\/code\/([^/]{1,40})$/.exec(route)
+      if (vLookup) {
+        let code = ''
+        try { code = decodeURIComponent(vLookup[1]!) } catch { /* refused below */ }
+        return { status: 200, body: { voucher: await lookupVoucher(files, config.apiUrl, code, fetchFn) } }
+      }
       if (route === '/api/orders') {
         const day = url.searchParams.get('day')
         return { status: 200, body: store.ordersForDay(isDay(day) ? day : manilaDay(t)) }
@@ -500,6 +506,13 @@ export function createTill(host: TillHost) {
       if (Array.isArray(data?.onlineOrders)) store.replaceOnlineOrders(data.onlineOrders)
       broadcast()
       return { status: 200, body: { ok: true } }
+    }
+
+    const useVoucherRoute = /^\/api\/vouchers\/([^/]{1,64})\/use$/.exec(route)
+    if (useVoucherRoute) {
+      const id = decodeURIComponent(useVoucherRoute[1]!)
+      const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : 'Applied on POS'
+      return { status: 200, body: await useVoucher(files, config.apiUrl, id, by, note, fetchFn) }
     }
 
     if (route === '/api/till/clear-local') {

@@ -3,7 +3,7 @@ import { CatToon } from '@kennko/cats'
 import { PerksCard } from './PerksCard'
 
 // The drawn card shows three stamps already collected.
-const DEMO = Array.from({ length: 8 }, (_, i) => ({ stamped: i < 3 }))
+const DEMO = Array.from({ length: 10 }, (_, i) => ({ stamped: i < 3 }))
 
 export function Perks() {
   return (
@@ -25,11 +25,11 @@ export function Perks() {
             <div className="perk-steps">
               <div className="step">
                 <strong>5th</strong>
-                gets you a voucher.
+                gets you a free upsize voucher.
               </div>
               <div className="step">
                 <strong>10th</strong>
-                gets you a free drink.
+                gets you a free drink voucher.
               </div>
             </div>
           </article>

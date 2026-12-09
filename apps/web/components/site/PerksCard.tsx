@@ -17,13 +17,16 @@ function Cup({ filled }: { filled: boolean }) {
 }
 
 /**
- * The Kennko perks card, drawn like the printed one: KENNKO on top, PERKS CARD below, eight stamp cups in two rows of four,
- * with a voucher at the end of the first row (5th cup) and a free drink at the end of the second row (10th cup).
- * Used on the home page (a demo) and on the account page (the real stamps).
+ * The Kennko perks card, drawn like the printed one: KENNKO on top, PERKS CARD below, ten stamp cups in two rows of five,
+ * with a Free Upsize voucher on the 5th stamp and a Free Drink voucher on the 10th stamp.
+ * Each cup fills ONLY when that stamp itself has been earned (so the 4th stamp never fills the 5th cup).
  */
 export function PerksCard({ slots, freeDrinkReady = false, label }: { slots: PerksSlot[]; freeDrinkReady?: boolean; label: string }) {
-  const cups = slots.slice(0, 8)
-  const voucherReady = freeDrinkReady || (cups.length >= 4 && cups.slice(0, 4).every((c) => c.stamped))
+  const cups: PerksSlot[] = Array.from({ length: 10 }, (_, i) => slots[i] ?? { stamped: false, date: null })
+  const fifth = cups[4]!
+  const tenth = cups[9]!
+  const voucherReady = freeDrinkReady || fifth.stamped
+  const freeReady = freeDrinkReady || tenth.stamped
   const cell = (s: PerksSlot, i: number) => (
     <li key={i} className={styles.slot}>
       <Cup filled={s.stamped} />
@@ -38,12 +41,14 @@ export function PerksCard({ slots, freeDrinkReady = false, label }: { slots: Per
         {cups.slice(0, 4).map(cell)}
         <li className={voucherReady ? `${styles.slot} ${styles.reward} ${styles.rewardReady}` : `${styles.slot} ${styles.reward}`}>
           <Cup filled={voucherReady} />
-          <span className={styles.rewardText}>Voucher</span>
+          <span className={styles.rewardText}>Free upsize</span>
+          {fifth.date ? <span className={styles.date}>{fifth.date}</span> : null}
         </li>
-        {cups.slice(4, 8).map((s, i) => cell(s, i + 4))}
-        <li className={freeDrinkReady ? `${styles.slot} ${styles.reward} ${styles.rewardReady}` : `${styles.slot} ${styles.reward}`}>
-          <Cup filled={freeDrinkReady} />
+        {cups.slice(5, 9).map((s, i) => cell(s, i + 5))}
+        <li className={freeReady ? `${styles.slot} ${styles.reward} ${styles.rewardReady}` : `${styles.slot} ${styles.reward}`}>
+          <Cup filled={freeReady} />
           <span className={styles.rewardText}>Free drink</span>
+          {tenth.date ? <span className={styles.date}>{tenth.date}</span> : null}
         </li>
       </ol>
       <figcaption className={styles.caption}>Perks card</figcaption>

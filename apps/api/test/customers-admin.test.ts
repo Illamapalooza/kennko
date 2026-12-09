@@ -36,10 +36,10 @@ async function customer(o: { name?: string; email?: string; mode?: 'none' | 'dig
       privacy_version, created_at)
     values (${id}, ${bare}, ${o.name ?? 'Kim'}, ${o.mode ?? 'digital'}, ${NOW}, ${NOW}, '2026-11', ${NOW})`
   const n = o.stamps ?? 0
-  for (let first = 0; first < n; first += 8) {
-    const count = Math.min(8, n - first)
+  for (let first = 0; first < n; first += 10) {
+    const count = Math.min(10, n - first)
     const [card] = await db.sql`insert into stamp_cards (customer_id, started_at, filled_at)
-      values (${id}, ${new Date(NOW.getTime() - (n - first) * 60_000)}, ${count === 8 ? NOW : null}) returning id`
+      values (${id}, ${new Date(NOW.getTime() - (n - first) * 60_000)}, ${count === 10 ? NOW : null}) returning id`
     for (let i = 0; i < count; i++) {
       ticket += 1
       const [ord] = await db.sql`
@@ -160,7 +160,7 @@ afterAll(async () => {
 
 describe('GET /v1/customers?q= (manager)', () => {
   test('by formatted code, by bare code and by name; one letter finds nothing', async () => {
-    const ana = await customer({ name: 'Ana Reyes', stamps: 9 })
+    const ana = await customer({ name: 'Ana Reyes', stamps: 11 })
     await customer({ name: 'Mariana Cruz' })
     await customer({ name: 'Dana' })
 
@@ -210,7 +210,7 @@ describe('GET /v1/customers?q= (manager)', () => {
 
 describe('GET /v1/customers/:id (manager)', () => {
   test('cards with stamps and tickets, ledger newest first with the staff name, and no email', async () => {
-    const c = await customer({ name: 'Detail Dee', email: 'dee@private.test', stamps: 10 })
+    const c = await customer({ name: 'Detail Dee', email: 'dee@private.test', stamps: 12 })
     const [claimOrder] = await db.sql`
       insert into orders (channel, fulfilment, prep_status, payment_status, business_day, ticket_series, ticket_number,
         customer_name, subtotal_centavos, total_centavos, device_id, customer_id)
@@ -233,7 +233,7 @@ describe('GET /v1/customers/:id (manager)', () => {
     expect(open!.stamps).toHaveLength(2)
     expect(claimed).toMatchObject({ claimedTicket: 'C9001' })
     expect(claimed!.claimedAt).toBe(NOW.toISOString())
-    expect(claimed!.stamps).toHaveLength(8)
+    expect(claimed!.stamps).toHaveLength(10)
     expect(claimed!.stamps[0]!.ticket).toMatch(/^C\d+$/)
     expect(claimed!.stamps[0]!.flags).toEqual([])
     expect(view.ledger.map((r) => [r.delta, r.reason, r.byName, r.note])).toEqual([
@@ -279,7 +279,7 @@ describe('POST /v1/customers/:id/stamp-mode (manager, Ruling 14)', () => {
   })
 
   test('a full unclaimed card refuses paper with 409 FREE_DRINK_WAITING', async () => {
-    const c = await customer({ stamps: 8 })
+    const c = await customer({ stamps: 10 })
     const r = await setMode(c.id, 'paper')
     expect(r.status).toBe(409)
     expect(r.body.code).toBe('FREE_DRINK_WAITING')
@@ -418,7 +418,7 @@ describe('stamps to check (Ruling 13)', () => {
     const c = await customer({ mode: 'paper' })
     const s = await stampOnTill(c.code)
     await setMode(c.id, 'digital')
-    for (let i = 0; i < 8; i++) await stampOnTill(c.code)
+    for (let i = 0; i < 10; i++) await stampOnTill(c.code)
     expect((await apply(s.stampId)).status).toBe(200)
     const { view } = await detail(c.id)
     expect(view).toMatchObject({ stamps: 1, fullCards: 1 })

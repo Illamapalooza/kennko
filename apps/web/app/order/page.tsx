@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { liveTillMenu, type MenuSnapshot } from '@kennko/core'
+import { liveTillMenu, type MenuSnapshot, type TillVoucher } from '@kennko/core'
 import { fetchMenuSnapshot } from '@/lib/menu/api'
 import { orderMenuFromSnapshot } from '@/lib/menu/queries'
 import { getPublicClient } from '@/lib/supabase/public'
 import { getCurrentCustomer } from '@/lib/auth/customer'
+import { loadMe } from '@/app/account/me'
 import { ridingDistanceKm, deliveryFeeCentavos } from '@kennko/core'
 import { OrderClient, type ModifierGroup, type Zone } from './OrderClient'
 import './order.css'
@@ -51,6 +52,25 @@ export default async function OrderPage() {
     return <MenuUnavailable />
   }
   const customer = await getCurrentCustomer()
+  let customerVouchers: TillVoucher[] = []
+  if (customer) {
+    try {
+      const me = await loadMe()
+      customerVouchers = (me.customer?.vouchers ?? [])
+        .filter((v) => v.status === 'active')
+        .map((v) => ({
+          id: v.id,
+          code: v.code,
+          name: v.name,
+          discountKind: v.discountKind,
+          discountValue: v.discountValue,
+          minOrderCentavos: v.minOrderCentavos,
+          ...(v.stampMilestone ? { stampMilestone: v.stampMilestone } : {}),
+        }))
+    } catch {
+      // Never block /order if /v1/me is temporarily unavailable.
+    }
+  }
 
   const { data: zones } = await db
     .from('delivery_zones')
@@ -88,6 +108,7 @@ export default async function OrderPage() {
         customer={
           customer ? { name: customer.name, email: customer.email } : null
         }
+        customerVouchers={customerVouchers}
       />
     </div>
   )

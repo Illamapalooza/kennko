@@ -1,5 +1,5 @@
 import { randomUuid } from '@kennko/core/portable-crypto'
-import { OrderError, formatPublicCode, normalisePublicCode, type Menu, type Order, type TillCustomer } from '@kennko/core'
+import { OrderError, formatPublicCode, normalisePublicCode, type Menu, type Order, type TillCustomer, type TillVoucher } from '@kennko/core'
 import { REVOKED_CODES, loadDevice } from './device.ts'
 import type { TillFiles } from './files.ts'
 import { TYPO_MESSAGE, tillCustomer, type By, type NewOrder, type Store } from './store.ts'
@@ -217,4 +217,47 @@ export async function releasePending(store: Store, files: TillFiles, apiUrl: str
       store.dropRelease(claimId)
     } else if (a.kind !== 'ok') return
   }
+}
+
+/** Looks up an active voucher code (`KV-XXXXXX`) on Kennko so staff can apply it to the POS cart. */
+export async function lookupVoucher(
+  files: TillFiles,
+  apiUrl: string,
+  rawCode: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<TillVoucher> {
+  const code = rawCode.trim().toUpperCase()
+  if (!/^KV-[A-Z0-9]{6}$/.test(code)) throw new OrderError('Enter a valid voucher code like KV-XXXXXX.')
+  const a = await deviceCall(files, apiUrl, `/v1/vouchers/pos/code/${encodeURIComponent(code)}`, { method: 'GET' }, LOOKUP_WAIT_MS, fetchFn)
+  if (a.kind === 'ok' && a.body?.voucher) return a.body.voucher as TillVoucher
+  if (a.kind === 'refused') throw new OrderError(a.message || 'That voucher could not be applied.')
+  if (a.kind === 'revoked') throw new OrderError('This till needs to be paired to Kennko to check voucher codes.')
+  throw new OrderError('Could not reach Kennko to verify that voucher. Try again.')
+}
+
+/** Marks a customer voucher as used on Kennko when a counter order is charged. */
+export async function useVoucher(
+  files: TillFiles,
+  apiUrl: string,
+  voucherId: string,
+  staffId: string | null,
+  note: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true }> {
+  const a = await deviceCall(
+    files,
+    apiUrl,
+    `/v1/vouchers/pos/${encodeURIComponent(voucherId)}/use`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ staffId, note }),
+    },
+    CLAIM_WAIT_MS,
+    fetchFn,
+  )
+  if (a.kind === 'ok') return { ok: true }
+  if (a.kind === 'refused') throw new OrderError(a.message || 'That voucher has already been used.')
+  if (a.kind === 'revoked') throw new OrderError('This till needs to be paired to Kennko to apply vouchers.')
+  throw new OrderError('Could not reach Kennko to apply that voucher. Try again.')
 }

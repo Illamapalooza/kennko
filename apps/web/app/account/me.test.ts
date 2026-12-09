@@ -43,7 +43,7 @@ describe('loadMe', () => {
 })
 
 describe('stampCircles', () => {
-  it('shows 3 stamps as 3 filled with dates and 5 empty', () => {
+  it('shows 3 stamps as 3 filled with dates and 7 empty', () => {
     const c = customer({
       stamps: [
         { stampedAt: '2026-11-02T02:00:00.000Z' },
@@ -53,23 +53,23 @@ describe('stampCircles', () => {
       fullCards: 0,
     })
     const r = stampCircles(c.card!)
-    expect(r.circles).toHaveLength(8)
+    expect(r.circles).toHaveLength(10)
     expect(r.circles.filter((x) => x.filled)).toHaveLength(3)
     expect(r.circles[0]!.date).toBe('Nov 2')
     expect(r.circles[3]).toEqual({ filled: false, date: null })
     expect(r.freeDrinkReady).toBe(false)
   })
 
-  it('shows a waiting full card as 8 filled and a free drink ready', () => {
+  it('shows a waiting full card as 10 filled and a free drink ready', () => {
     const r = stampCircles({ stamps: [{ stampedAt: '2026-11-02T02:00:00.000Z' }], fullCards: 1 })
-    expect(r.circles).toHaveLength(8)
+    expect(r.circles).toHaveLength(10)
     expect(r.circles.every((x) => x.filled)).toBe(true)
     expect(r.freeDrinkReady).toBe(true)
   })
 
-  it('shows an empty card as 8 empty circles', () => {
+  it('shows an empty card as 10 empty circles', () => {
     const r = stampCircles({ stamps: [], fullCards: 0 })
-    expect(r.circles).toHaveLength(8)
+    expect(r.circles).toHaveLength(10)
     expect(r.circles.some((x) => x.filled)).toBe(false)
   })
 })

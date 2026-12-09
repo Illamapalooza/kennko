@@ -166,43 +166,60 @@ describe('stamps', () => {
     expect(row!.stamp_mode).toBe('digital')
   })
 
-  it('a 9th stamp rolling onto a fresh card', async () => {
+  it('an 11th stamp rolling onto a fresh card and auto-granting 5th & 10th milestone vouchers', async () => {
     const c = await customer()
-    for (let i = 0; i < 8; i++) await stamp(c.id)
+    for (let i = 0; i < 4; i++) await stamp(c.id)
+    // On 4th stamp: no 5th-stamp voucher yet!
+    expect(await db.sql`select * from customer_vouchers where customer_id = ${c.id}`).toHaveLength(0)
+
+    // 5th stamp grants Free Upsize voucher
+    await stamp(c.id)
+    const v5 = await db.sql<{ discount_kind: string; stamp_milestone: number; status: string }[]>`
+      select discount_kind, stamp_milestone, status from customer_vouchers where customer_id = ${c.id}`
+    expect(v5).toEqual([{ discount_kind: 'free_upsize', stamp_milestone: 5, status: 'active' }])
+
+    // Complete 10th stamp: card fills and grants Free Drink voucher
+    for (let i = 0; i < 5; i++) await stamp(c.id)
     let cs = await cards(c.id)
     expect(cs).toHaveLength(1)
-    expect(cs[0]!.n).toBe(8)
+    expect(cs[0]!.n).toBe(10)
     expect(cs[0]!.filled_at).not.toBeNull()
     const cardA = cs[0]!.id
+    const v10 = await db.sql<{ discount_kind: string; stamp_milestone: number; status: string }[]>`
+      select discount_kind, stamp_milestone, status from customer_vouchers where customer_id = ${c.id} order by stamp_milestone`
+    expect(v10).toEqual([
+      { discount_kind: 'free_upsize', stamp_milestone: 5, status: 'active' },
+      { discount_kind: 'free_drink', stamp_milestone: 10, status: 'active' },
+    ])
 
     await stamp(c.id)
     cs = await cards(c.id)
     expect(cs.map((x) => [x.id === cardA, x.n, x.filled_at === null, x.claimed_at])).toEqual([
-      [true, 8, false, null],
+      [true, 10, false, null],
       [false, 1, true, null],
     ])
 
-    for (let i = 0; i < 8; i++) await stamp(c.id)
+    for (let i = 0; i < 10; i++) await stamp(c.id)
     cs = await cards(c.id)
     expect(cs.map((x) => [x.n, x.filled_at === null])).toEqual([
-      [8, false],
-      [8, false],
+      [10, false],
+      [10, false],
       [1, true],
     ])
     expect(await tx((t) => cardSummary(t, c.id))).toMatchObject({ fullCards: 2, stamps: [{ stampedAt: expect.any(String) }] })
   })
 
-  it('removing stamp 3 of 9 pulls the 9th onto the full card and deletes the empty one', async () => {
+  it('removing stamp 3 of 11 pulls the 11th onto the full card and deletes the empty one', async () => {
     const c = await customer()
     const made: Awaited<ReturnType<typeof stamp>>[] = []
-    for (let i = 0; i < 9; i++) made.push(await stamp(c.id))
+    for (let i = 0; i < 11; i++) made.push(await stamp(c.id))
     const [cardA, cardB] = (await cards(c.id)).map((x) => x.id)
     expect(await tx((t) => removeOrderStamp(t, made[2]!.orderId, NOW))).toBe('removed')
     const cs = await cards(c.id)
     expect(cs).toHaveLength(1)
-    expect(cs[0]).toMatchObject({ id: cardA, n: 8 })
+    expect(cs[0]).toMatchObject({ id: cardA, n: 10 })
     expect(cs[0]!.filled_at).not.toBeNull()
-    const [moved] = await db.sql`select card_id from stamps where id = ${made[8]!.stampId}`
+    const [moved] = await db.sql`select card_id from stamps where id = ${made[10]!.stampId}`
     expect(moved!.card_id).toBe(cardA)
     expect(await db.sql`select id from stamp_cards where id = ${cardB!}`).toHaveLength(0)
     expect(await tx((t) => removeOrderStamp(t, made[2]!.orderId, NOW))).toBe('none')
@@ -211,7 +228,7 @@ describe('stamps', () => {
   it('removing a stamp on a claimed card forgives it and changes no counts', async () => {
     const c = await customer()
     const made: Awaited<ReturnType<typeof stamp>>[] = []
-    for (let i = 0; i < 9; i++) made.push(await stamp(c.id))
+    for (let i = 0; i < 11; i++) made.push(await stamp(c.id))
     expect(await tx((t) => claimFreeDrink(t, { customerId: c.id, claimId: randomUUID(), staffId: OWNER, deviceId: DEVICE, now: NOW }))).toBe('claimed')
     const before = await cards(c.id)
     expect(await tx((t) => removeOrderStamp(t, made[0]!.orderId, NOW))).toBe('forgiven')
@@ -221,7 +238,7 @@ describe('stamps', () => {
     const after = await db.sql`select id, filled_at, claimed_at,
       (select count(*)::int from stamps s where s.card_id = c.id) as n from stamp_cards c where customer_id = ${c.id}
       order by started_at, id`
-    expect(after.map((x) => x.n).sort()).toEqual([1, 8])
+    expect(after.map((x) => x.n).sort((a, b) => a - b)).toEqual([1, 10])
     expect((await tx((t) => cardSummary(t, c.id))).stamps).toHaveLength(1)
     // The forgiven stamp no longer blocks stamping that order again (for instance for the right customer).
     const other = await customer()
@@ -251,7 +268,7 @@ describe('stamps', () => {
 describe('claims', () => {
   it('two full cards: two claims take the oldest first; a third finds none; a repeat is already_claimed', async () => {
     const c = await customer()
-    for (let i = 0; i < 16; i++) await stamp(c.id)
+    for (let i = 0; i < 20; i++) await stamp(c.id)
     const [oldest, newer] = await cards(c.id)
     const claim = (claimId: string) => tx((t) => claimFreeDrink(t, { customerId: c.id, claimId, staffId: OWNER, deviceId: DEVICE, now: NOW }))
     const k1 = randomUUID()
@@ -272,7 +289,7 @@ describe('claims', () => {
 
   it('one successful claim when two arrive at once', async () => {
     const c = await customer()
-    for (let i = 0; i < 8; i++) await stamp(c.id)
+    for (let i = 0; i < 10; i++) await stamp(c.id)
     const results = await Promise.all(
       [randomUUID(), randomUUID()].map((claimId) =>
         tx((t) => claimFreeDrink(t, { customerId: c.id, claimId, staffId: OWNER, deviceId: DEVICE, now: NOW })),
@@ -285,7 +302,7 @@ describe('claims', () => {
   it('unclaim by order clears the claim, drops forgiven stamps and repacks', async () => {
     const c = await customer()
     const made: Awaited<ReturnType<typeof stamp>>[] = []
-    for (let i = 0; i < 8; i++) made.push(await stamp(c.id))
+    for (let i = 0; i < 10; i++) made.push(await stamp(c.id))
     const claimId = randomUUID()
     await tx((t) => claimFreeDrink(t, { customerId: c.id, claimId, staffId: OWNER, deviceId: DEVICE, now: NOW }))
     const freeOrder = await counterOrder({ customerId: c.id, rewardLine: 0 })
@@ -294,7 +311,7 @@ describe('claims', () => {
     expect(await tx((t) => unclaim(t, { orderId: freeOrder }, NOW))).toBe('unclaimed')
     const cs = await cards(c.id)
     expect(cs).toHaveLength(1)
-    expect(cs[0]).toMatchObject({ n: 7, filled_at: null, claimed_at: null })
+    expect(cs[0]).toMatchObject({ n: 9, filled_at: null, claimed_at: null })
     expect(await db.sql`select id from stamps where id = ${made[0]!.stampId}`).toHaveLength(0)
     expect(await tx((t) => unclaim(t, { orderId: freeOrder }, NOW))).toBe('none')
   })

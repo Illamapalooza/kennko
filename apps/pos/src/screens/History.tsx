@@ -72,7 +72,16 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
     try { setOpen(await work()); load() } catch (err) { notify(err instanceof Error ? err.message : 'That did not work.') } finally { setWorking(false) }
   }
   const sold = (orders ?? []).filter((o) => o.status !== 'voided')
-  const onlineActiveCount = onlineOrders.filter((o) => o.prepStatus !== 'cancelled').length
+  const onlineSold = onlineOrders.filter(
+    (o) => o.prepStatus !== 'cancelled' && (o.paymentStatus !== 'unpaid' || o.prepStatus === 'completed'),
+  )
+  const counterSalesCentavos = sold.reduce((sum, o) => sum + o.totalCentavos, 0)
+  const onlineSalesCentavos = onlineSold.reduce(
+    (sum, o) => sum + (typeof o.totalCentavos === 'number' && Number.isFinite(o.totalCentavos) ? o.totalCentavos : 0),
+    0,
+  )
+  const totalOrdersCount = sold.length + onlineSold.length
+  const totalSalesCentavos = counterSalesCentavos + onlineSalesCentavos
 
   const entries: HistoryEntry[] = [
     ...(orders ?? []).map((order): HistoryEntry => ({ kind: 'counter', at: order.createdAt, order })),
@@ -87,8 +96,10 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
         <button type="button" className="btn btn-outline" onClick={() => api.exportCsv(day).catch((err) => notify(err.message))}>Export CSV</button>
       </header>
       <p className="muted">
-        {sold.length} counter order{sold.length === 1 ? '' : 's'} · {formatPesos(sold.reduce((sum, o) => sum + o.totalCentavos, 0))} in counter sales
-        {onlineActiveCount > 0 ? ` · ${onlineActiveCount} online order${onlineActiveCount === 1 ? '' : 's'}` : ''}
+        {totalOrdersCount} order{totalOrdersCount === 1 ? '' : 's'} · <b>{formatPesos(totalSalesCentavos)}</b> total sales
+        {onlineSold.length > 0
+          ? ` (Counter: ${sold.length} · ${formatPesos(counterSalesCentavos)} · Online: ${onlineSold.length} · ${formatPesos(onlineSalesCentavos)})`
+          : ''}
       </p>
 
       {orders === null ? <p className="empty">Loading…</p> : entries.length === 0 ? <p className="empty">No orders on this day.</p> : (

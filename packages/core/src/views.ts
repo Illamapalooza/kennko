@@ -3,6 +3,7 @@ import type { CatLook, CosmeticSlot } from './cats.ts'
 import type { StampMode } from './loyalty.ts'
 import type { PaymentStatus, PrepStatus } from './order-status.ts'
 import type { PaperStamp } from './sync.ts'
+import type { VoucherDiscountKind } from './voucher.ts'
 
 /**
  * What the API's customer-facing reads return. Raw fields (statuses, ice): the website maps them
@@ -123,8 +124,8 @@ export type VoucherView = {
   id: string
   name: string
   description: string
-  discountKind: 'amount' | 'percent'
-  /** Centavos when `discountKind === 'amount'`, or integer 1–100 when `'percent'`. */
+  discountKind: VoucherDiscountKind
+  /** Centavos when `discountKind === 'amount'`, integer 1–100 when `'percent'`, or 1 for `'free_upsize'` / `'free_drink'`. */
   discountValue: number
   /** Order points required to redeem this voucher. */
   pointsCost: number
@@ -133,19 +134,20 @@ export type VoucherView = {
   sortOrder: number
 }
 
-/** A redeemed voucher held by a customer, with a unique code (`KV-XXXXXX`) to apply in Admin. */
+/** A redeemed or stamp-earned voucher held by a customer, with a unique code (`KV-XXXXXX`). */
 export type CustomerVoucherView = {
   id: string
   code: string
-  voucherId: string
+  voucherId: string | null
   name: string
-  discountKind: 'amount' | 'percent'
+  discountKind: VoucherDiscountKind
   discountValue: number
   minOrderCentavos: number
   pointsSpent: number
   status: 'active' | 'used' | 'voided'
   redeemedAt: string
   usedAt: string | null
+  stampMilestone?: 5 | 10 | null
   customerName?: string
   customerCode?: string
 }

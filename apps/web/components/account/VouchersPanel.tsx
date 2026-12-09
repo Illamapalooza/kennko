@@ -1,12 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { formatPesos, type CustomerVoucherView, type VoucherView } from '@kennko/core'
+import { formatPesos, formatVoucherBenefit, type CustomerVoucherView, type VoucherView } from '@kennko/core'
 import { redeemVoucher } from '@/app/account/cat-actions'
-
-function discountLabel(kind: 'amount' | 'percent', value: number): string {
-  return kind === 'percent' ? `${value}% off` : `${formatPesos(value)} off`
-}
 
 export function VouchersPanel({
   orderPoints,
@@ -74,7 +70,7 @@ export function VouchersPanel({
                 }}
               >
                 <div>
-                  <strong>{v.name}</strong> ({discountLabel(v.discountKind, v.discountValue)})
+                  <strong>{v.name}</strong> ({formatVoucherBenefit(v.discountKind, v.discountValue)})
                   {v.minOrderCentavos > 0 ? (
                     <div className="account-guest" style={{ margin: 0 }}>Min. order {formatPesos(v.minOrderCentavos)}</div>
                   ) : null}

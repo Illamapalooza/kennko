@@ -489,7 +489,7 @@ describe('every route as kennko_api', () => {
           privacy_version, created_at)
         values (${member}, '23456789A', 'Member', ${NOW}, ${NOW}, '2026-11', ${NOW})`
       const ids: string[] = []
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 11; i++) {
         const [o] = await db.sql`
           insert into orders (channel, order_code, fulfilment, prep_status, payment_status, business_day,
             ticket_series, ticket_number, customer_name, customer_phone, customer_email, fulfil_at,
@@ -807,7 +807,7 @@ describe('every route as kennko_api', () => {
         insert into orders (channel, order_code, fulfilment, prep_status, payment_status, business_day,
           ticket_series, ticket_number, customer_name, customer_phone, customer_email, fulfil_at,
           subtotal_centavos, total_centavos, created_at, updated_at, customer_id)
-        values ('online', 'KNK-TILL1', 'pickup', 'placed', 'paid', '2026-11-21', 'W', 970, 'T',
+        values ('online', 'KNK-TILL1', 'pickup', 'placed', 'paid', '2026-11-21', 'W', 9980, 'T',
           '09170000000', 'till@x.test', ${NOW}, 12000, 12000, ${NOW}, ${NOW}, ${member})
         returning id`
       await db.sql`insert into order_lines (order_id, item_id, item_name, variant_code, variant_label, unit_price_centavos,
@@ -933,7 +933,7 @@ describe('every route as kennko_api', () => {
         const claimId = randomUUID()
         const [card] = await db.sql`insert into stamp_cards (customer_id, started_at, filled_at, claimed_at, claim_id)
           values (${who}, ${longAgo}, ${longAgo}, ${longAgo}, ${claimId}) returning id`
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 10; i++) {
           strandTicket += 1
           const [o] = await db.sql`
             insert into orders (channel, fulfilment, prep_status, payment_status, business_day, ticket_series, ticket_number,

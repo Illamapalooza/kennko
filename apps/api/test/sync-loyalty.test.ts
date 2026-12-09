@@ -426,7 +426,7 @@ describe('free drink', () => {
   test('a claimed card is used by a reward line; the void unclaims it and the card is full again (Ruling 12)', async () => {
     const c = await customer()
     const events = []
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const s = sale([latte()])
       events.push(s, customerLinked({ orderId: s.payload.orderId, publicCode: c.code }), stampAdded({ orderId: s.payload.orderId }))
     }
@@ -472,7 +472,7 @@ describe('free drink', () => {
     const [after] = await db.sql<{ claimed_at: Date | null; claim_id: string | null; filled_at: Date | null; n: number }[]>`
       select claimed_at, claim_id, filled_at, (select count(*)::int from stamps s where s.card_id = c.id) as n
       from stamp_cards c where c.id = ${card!.id}`
-    expect(after).toMatchObject({ claimed_at: null, claim_id: null, n: 8 })
+    expect(after).toMatchObject({ claimed_at: null, claim_id: null, n: 10 })
     expect(after!.filled_at).not.toBeNull()
     expect(await ledgerOf(orderId)).toEqual([
       { customer_id: c.id, delta: 3, reason: 'order' },
@@ -483,7 +483,7 @@ describe('free drink', () => {
   test('reward.used for an order already voided unclaims the card (applied already_cancelled)', async () => {
     const c = await customer()
     const events = []
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const s = sale([latte()])
       events.push(s, customerLinked({ orderId: s.payload.orderId, publicCode: c.code }), stampAdded({ orderId: s.payload.orderId }))
     }

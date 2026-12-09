@@ -4,7 +4,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatPesos } from '@/lib/money'
 import { withManilaOffset } from '@/lib/format/time'
 import { lineTotal, cartSubtotal } from '@/lib/cart/total'
-import { validateCheckout, courierBookingFeeCentavos, MAXIM_BOOKING_FEE_CENTAVOS, type CourierBookedBy } from '@kennko/core'
+import {
+  computeVoucherDiscount,
+  courierBookingFeeCentavos,
+  formatVoucherBenefit,
+  MAXIM_BOOKING_FEE_CENTAVOS,
+  validateCheckout,
+  type CourierBookedBy,
+  type TillVoucher,
+  type VoucherCartLine,
+} from '@kennko/core'
 import type { CartLine, Fulfilment } from '@/lib/cart/types'
 import { DrinkCard } from '@/components/order/DrinkCard'
 import { CustomiseSheet, type SheetResult } from '@/components/order/CustomiseSheet'
@@ -56,11 +65,13 @@ export function OrderClient({
   modifierGroups,
   zones,
   customer,
+  customerVouchers = [],
 }: {
   categories: MenuCategoryWithItems[]
   modifierGroups: ModifierGroup[]
   zones: Zone[]
   customer: { name: string; email: string } | null
+  customerVouchers?: TillVoucher[]
 }) {
   const [lines, setLines] = useState<CartLine[]>([])
   const [hydrated, setHydrated] = useState(false)
@@ -86,6 +97,10 @@ export function OrderClient({
   const [orderCode, setOrderCode] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [appliedVoucher, setAppliedVoucher] = useState<TillVoucher | null>(null)
+  const [voucherCodeInput, setVoucherCodeInput] = useState('')
+  const [voucherError, setVoucherError] = useState<string | null>(null)
+  const [checkingVoucher, setCheckingVoucher] = useState(false)
   // Read by the popstate handler, which is registered once.
   const cartCountRef = useRef(0)
   // Strict mode runs mount effects twice; the first run rewrites the URL, so a
@@ -195,12 +210,81 @@ export function OrderClient({
   }
 
   const subtotal = useMemo(() => cartSubtotal(lines), [lines])
+  const itemMeta = useMemo(() => {
+    const map = new Map<string, { isFood: boolean; mPrice: number | null; lPrice: number | null }>()
+    for (const cat of categories) {
+      const isFood = cat.items.length > 0 && cat.items.every((i) => i.prices.every((p) => p.size === 'REG'))
+      for (const item of cat.items) {
+        const mPrice = item.prices.find((p) => p.size === 'M')?.priceCentavos ?? null
+        const lPrice = item.prices.find((p) => p.size === 'L')?.priceCentavos ?? null
+        map.set(item.id, { isFood, mPrice, lPrice })
+      }
+    }
+    return map
+  }, [categories])
+  const voucherLines = useMemo<VoucherCartLine[]>(() => lines.map((l) => {
+    const meta = itemMeta.get(l.menuItemId)
+    return {
+      size: l.size,
+      basePriceCentavos: l.basePriceCentavos,
+      quantity: l.quantity,
+      isFood: meta?.isFood ?? false,
+      mediumPriceCentavos: meta?.mPrice ?? null,
+      largePriceCentavos: meta?.lPrice ?? null,
+    }
+  }), [lines, itemMeta])
+  const voucherCalc = useMemo(
+    () => (appliedVoucher ? computeVoucherDiscount(appliedVoucher, subtotal, voucherLines) : null),
+    [appliedVoucher, subtotal, voucherLines],
+  )
+  const voucherDiscountCentavos = voucherCalc?.ok ? voucherCalc.discountCentavos : 0
+  useEffect(() => {
+    if (appliedVoucher && voucherCalc && !voucherCalc.ok) {
+      setVoucherError(voucherCalc.message)
+      setAppliedVoucher(null)
+    }
+  }, [appliedVoucher, voucherCalc])
+
+  function applyVoucher(v: TillVoucher) {
+    const calc = computeVoucherDiscount(v, subtotal, voucherLines)
+    if (!calc.ok) {
+      setVoucherError(calc.message)
+      return
+    }
+    setVoucherError(null)
+    setAppliedVoucher(v)
+    setVoucherCodeInput('')
+  }
+
+  async function lookupAndApplyVoucher() {
+    const code = voucherCodeInput.trim().toUpperCase()
+    if (!code) {
+      setVoucherError('Enter a voucher code like KV-XXXXXX.')
+      return
+    }
+    setCheckingVoucher(true)
+    setVoucherError(null)
+    try {
+      const res = await fetch(`/api/vouchers/validate?code=${encodeURIComponent(code)}`)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.voucher) {
+        setVoucherError(data?.message ?? 'Could not apply that voucher code.')
+        return
+      }
+      applyVoucher(data.voucher as TillVoucher)
+    } catch {
+      setVoucherError('Could not check voucher right now. Please try again.')
+    } finally {
+      setCheckingVoucher(false)
+    }
+  }
+
   useEffect(() => {
     cartCountRef.current = lines.length
     if (lines.length > 0) setNotice(null)
   }, [lines.length])
   const fee = fulfilment === 'delivery' ? courierBookingFeeCentavos(courierBookedBy) : 0
-  const total = subtotal + fee
+  const total = Math.max(0, subtotal - voucherDiscountCentavos) + fee
 
   const set = (patch: Partial<typeof form>) => {
     setForm((f) => ({ ...f, ...patch }))
@@ -291,6 +375,7 @@ export function OrderClient({
       gcashReference: effectivePaymentMethod === 'gcash' ? form.gcashReference : '',
       note: form.note,
       claimedTotalCentavos: total,
+      ...(appliedVoucher ? { voucherCode: appliedVoucher.code } : {}),
       pin: fulfilment === 'delivery' ? pin : null,
       lines: lines.map((l) => ({
         menuItemId: l.menuItemId, size: l.size, quantity: l.quantity,
@@ -312,6 +397,7 @@ export function OrderClient({
       setOrderCode(result.orderCode)
       justOrdered.current = true
       setLines([])
+      setAppliedVoucher(null)
       // The order is placed; the saved checkout details are no longer wanted.
       try { localStorage.removeItem(CHECKOUT_KEY) } catch { /* ignore */ }
       setStep('done', result.orderCode)
@@ -454,7 +540,16 @@ export function OrderClient({
       {step === 'checkout' ? (
         <div className="order-main">
         <CheckoutStep
-          lines={lines} subtotal={subtotal} fee={fee} total={total}
+          lines={lines} subtotal={subtotal} voucherDiscountCentavos={voucherDiscountCentavos} fee={fee} total={total}
+          customerVouchers={customerVouchers}
+          appliedVoucher={appliedVoucher}
+          voucherCodeInput={voucherCodeInput}
+          setVoucherCodeInput={(v) => { setVoucherCodeInput(v); setVoucherError(null) }}
+          voucherError={voucherError}
+          checkingVoucher={checkingVoucher}
+          onApplyVoucher={applyVoucher}
+          onLookupVoucher={lookupAndApplyVoucher}
+          onRemoveVoucher={() => { setAppliedVoucher(null); setVoucherError(null) }}
           fulfilment={fulfilment} setFulfilment={(f) => { setFulfilment(f); if (f === 'delivery') setPaymentMethod('gcash'); setErrors([]) }}
           courierBookedBy={courierBookedBy} setCourierBookedBy={(c) => { setCourierBookedBy(c); setErrors([]) }}
           scheduled={scheduled} setScheduled={(v) => { setScheduled(v); if (!v) set({ fulfilAt: '' }); setErrors([]) }}
@@ -505,11 +600,23 @@ export function OrderClient({
 }
 
 function CheckoutStep({
-  lines, subtotal, fee, total, fulfilment, setFulfilment, courierBookedBy, setCourierBookedBy, scheduled, setScheduled, zones, form, set, errors,
+  lines, subtotal, voucherDiscountCentavos, fee, total,
+  customerVouchers, appliedVoucher, voucherCodeInput, setVoucherCodeInput, voucherError, checkingVoucher,
+  onApplyVoucher, onLookupVoucher, onRemoveVoucher,
+  fulfilment, setFulfilment, courierBookedBy, setCourierBookedBy, scheduled, setScheduled, zones, form, set, errors,
   pin, setPin, onBack, onNext, onRemove,
 }: {
   lines: CartLine[]
-  subtotal: number; fee: number; total: number
+  subtotal: number; voucherDiscountCentavos: number; fee: number; total: number
+  customerVouchers: TillVoucher[]
+  appliedVoucher: TillVoucher | null
+  voucherCodeInput: string
+  setVoucherCodeInput: (v: string) => void
+  voucherError: string | null
+  checkingVoucher: boolean
+  onApplyVoucher: (v: TillVoucher) => void
+  onLookupVoucher: () => void
+  onRemoveVoucher: () => void
   fulfilment: Fulfilment
   setFulfilment: (f: Fulfilment) => void
   courierBookedBy: CourierBookedBy
@@ -704,7 +811,73 @@ function CheckoutStep({
               ))}
             </ul>
 
+            <div style={{ margin: '12px 0', padding: '10px 0', borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: 6 }}>Voucher</div>
+              {customerVouchers.length > 0 ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {customerVouchers.map((v) => {
+                    const active = appliedVoucher?.id === v.id
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className="quiet-btn"
+                        style={{
+                          padding: '6px 10px',
+                          fontSize: '0.82rem',
+                          borderRadius: 8,
+                          border: active ? '2px solid #0055FF' : '1px solid #cbd5e1',
+                          background: active ? '#eef4ff' : '#fff',
+                          color: active ? '#0055FF' : 'inherit',
+                          fontWeight: active ? 700 : 500,
+                        }}
+                        onClick={() => (active ? onRemoveVoucher() : onApplyVoucher(v))}
+                      >
+                        {active ? `✓ ${v.name}` : `${v.name} (${formatVoucherBenefit(v.discountKind, v.discountValue)})`}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  value={voucherCodeInput}
+                  onChange={(e) => setVoucherCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Voucher code (KV-XXXXXX)"
+                  style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                />
+                <button
+                  type="button"
+                  className="quiet-btn"
+                  disabled={checkingVoucher}
+                  onClick={onLookupVoucher}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #0055FF', color: '#0055FF', fontWeight: 700 }}
+                >
+                  {checkingVoucher ? '…' : 'Apply'}
+                </button>
+              </div>
+              {appliedVoucher ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, fontSize: '0.85rem', color: '#0055FF' }}>
+                  <span>Applied: <strong>{appliedVoucher.name}</strong> ({appliedVoucher.code})</span>
+                  <button type="button" onClick={onRemoveVoucher} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 600 }}>
+                    Remove
+                  </button>
+                </div>
+              ) : null}
+              {voucherError ? (
+                <div className="order-error" role="alert" style={{ marginTop: 6, padding: '6px 10px', fontSize: '0.84rem' }}>
+                  {voucherError}
+                </div>
+              ) : null}
+            </div>
+
             <div className="order-total"><span>Subtotal</span><span>{formatPesos(subtotal)}</span></div>
+            {voucherDiscountCentavos > 0 && appliedVoucher ? (
+              <div className="order-total" style={{ color: '#0055FF' }}>
+                <span>Voucher ({appliedVoucher.name})</span>
+                <span>-{formatPesos(voucherDiscountCentavos)}</span>
+              </div>
+            ) : null}
             {fulfilment === 'delivery' ? (
               <div className="order-total">
                 <span>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CatToon } from '@kennko/cats'
-import type { CatLook, Discount, LineInput, Menu, OrderType, TillCustomer } from '@kennko/core'
+import type { CatLook, Discount, LineInput, Menu, OrderType, TillCustomer, TillVoucher } from '@kennko/core'
 import { ApiError, api, setOnLocked, type Bootstrap, type Live, type Session } from './api.ts'
 import { ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
 import { Gate } from './screens/Gate.tsx'
@@ -22,8 +22,8 @@ import { openProjectorWall } from './app/wall-control.ts'
 export type CartLine = LineInput & { key: string }
 /** A Kennko card on the sale: the code (formatted) and what the lookup said, null when it could not be asked. */
 export type CartCustomer = { code: string; info: TillCustomer | null; note: string }
-export type Cart = { lines: CartLine[]; type: OrderType; tableNumber?: number | null; customerName: string; discount: Discount | null; customer: CartCustomer | null; catLook?: CatLook | null; /** The walking cat picked or matched for this sale (its visit key). */ visitorKey?: string | null }
-export const EMPTY_CART: Cart = { lines: [], type: 'dine_in', tableNumber: null, customerName: '', discount: null, customer: null, catLook: null, visitorKey: null }
+export type Cart = { lines: CartLine[]; type: OrderType; tableNumber?: number | null; customerName: string; discount: Discount | null; voucher?: TillVoucher | null; customer: CartCustomer | null; catLook?: CatLook | null; /** The walking cat picked or matched for this sale (its visit key). */ visitorKey?: string | null }
+export const EMPTY_CART: Cart = { lines: [], type: 'dine_in', tableNumber: null, customerName: '', discount: null, voucher: null, customer: null, catLook: null, visitorKey: null }
 
 type Tab = 'sell' | 'orders' | 'history' | 'till' | 'menu'
 const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [

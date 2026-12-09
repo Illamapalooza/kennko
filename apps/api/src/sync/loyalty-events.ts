@@ -4,6 +4,7 @@ import { addStamp, removeOrderStamp, unclaim } from '../loyalty/cards.js'
 import { customerByCode, lockCustomer } from '../loyalty/customers.js'
 import { creditOrderPoints, dropOrderPoints, reverseOrderPoints } from '../loyalty/points.js'
 import { extendActiveVisit } from '../loyalty/visits.js'
+import { restoreOrderVoucher } from '../loyalty/vouchers.js'
 import type { Applied } from './apply.js'
 
 type Tx = postgres.TransactionSql
@@ -204,4 +205,5 @@ export async function onOrderCancelled(tx: Tx, orderId: string, now: Date): Prom
   await reverseOrderPoints(tx, orderId, now)
   await removeOrderStamp(tx, orderId, now)
   await unclaim(tx, { orderId }, now)
+  await restoreOrderVoucher(tx, orderId)
 }
