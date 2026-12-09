@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 115,
-    "versionName": "0.1.15",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261207-142430/kennko-pos.apk",
-    "notes": "OIIA spinning cat online alert, staff till expenses, online sales in POS totals, Standby orders, and food hide fix"
+    "versionCode": 116,
+    "versionName": "0.1.16",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261209-095135/kennko-pos.apk",
+    "notes": "Online sales totals fix, 10-stamp card with 5th Free Upsize & 10th Free Drink vouchers, and voucher apply in POS & online"
   },
   "wall": {
     "versionCode": 9,
