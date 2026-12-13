@@ -2,8 +2,11 @@ name: Android Release (OTA)
 
 on:
   push:
-    tags:
-      - 'apk-v*'
+    branches:
+      - main
+    paths:
+      - 'apps/pos/package.json'
+      - 'apps/wall-app/package.json'
   workflow_dispatch:
     inputs:
       app:
@@ -26,14 +29,45 @@ permissions:
 jobs:
   release-apks:
     name: Build & Publish Signed APKs
-    # Disabled while developing on-site in Kennko. Enable via GitHub repo variable:
-    # gh variable set ENABLE_ANDROID_RELEASE --body "true"
-    if: vars.ENABLE_ANDROID_RELEASE == 'true'
+    # Runs automatically on version bumps in apps/pos/package.json or apps/wall-app/package.json.
+    # Set repo variable ENABLE_ANDROID_RELEASE=false to pause OTA builds.
+    if: vars.ENABLE_ANDROID_RELEASE != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 2
+
+      - name: Determine apps to build
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_APP: ${{ inputs.app }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            APP_CHOICE="${INPUT_APP:-both}"
+          elif [[ "$REF_TYPE" == "tag" ]]; then
+            APP_CHOICE="both"
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+            HAS_POS=false
+            HAS_WALL=false
+            echo "$CHANGED" | grep -q '^apps/pos/package\.json$' && HAS_POS=true || true
+            echo "$CHANGED" | grep -q '^apps/wall-app/package\.json$' && HAS_WALL=true || true
+            if [[ "$HAS_POS" == "true" && "$HAS_WALL" == "true" ]]; then
+              APP_CHOICE="both"
+            elif [[ "$HAS_POS" == "true" ]]; then
+              APP_CHOICE="pos"
+            elif [[ "$HAS_WALL" == "true" ]]; then
+              APP_CHOICE="wall"
+            else
+              APP_CHOICE="both"
+            fi
+          fi
+          echo "app=$APP_CHOICE" >> "$GITHUB_OUTPUT"
+          echo "Building target: $APP_CHOICE"
 
       - uses: actions/setup-node@v4
         with:
@@ -65,7 +99,7 @@ jobs:
           EOF
 
       - name: Build Kennko POS release APK
-        if: inputs.app != 'wall'
+        if: steps.target.outputs.app != 'wall'
         env:
           KENNKO_API_URL: https://kennko-api.vercel.app
         run: |
@@ -74,7 +108,7 @@ jobs:
           cp apps/pos/android/app/build/outputs/apk/release/app-release.apk /tmp/kennko-pos.apk
 
       - name: Build Kennko Wall release APK
-        if: inputs.app != 'pos'
+        if: steps.target.outputs.app != 'pos'
         run: |
           rm -rf android/kennko-kit/build
           npm run wall:apk -- --release
@@ -84,23 +118,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NOTES: ${{ inputs.notes }}
-          APP_CHOICE: ${{ inputs.app || 'both' }}
+          APP_CHOICE: ${{ steps.target.outputs.app }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$REF_TYPE" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
             TAG="apk-$(date -u +%Y%m%d-%H%M%S)"
+          fi
+          RELEASE_NOTES="$NOTES"
+          if [[ -z "$RELEASE_NOTES" ]]; then
+            RELEASE_NOTES="$(git log -1 --pretty=%s)"
           fi
           ASSETS=()
           [[ -f /tmp/kennko-pos.apk ]] && ASSETS+=("/tmp/kennko-pos.apk")
           [[ -f /tmp/kennko-wall.apk ]] && ASSETS+=("/tmp/kennko-wall.apk")
-          gh release create "$TAG" "${ASSETS[@]}" --title "Kennko Android $TAG" --notes "${NOTES:-Automated Android OTA release}"
+          gh release create "$TAG" "${ASSETS[@]}" --title "Kennko Android $TAG" --notes "${RELEASE_NOTES:-Automated Android OTA release}"
 
           BASE_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}"
           if [[ "$APP_CHOICE" != "wall" && -f /tmp/kennko-pos.apk ]]; then
-            node scripts/release-apk.mjs pos "${BASE_URL}/kennko-pos.apk" --notes "$NOTES" || true
+            node scripts/release-apk.mjs pos "${BASE_URL}/kennko-pos.apk" --notes "$RELEASE_NOTES" || true
           fi
           if [[ "$APP_CHOICE" != "pos" && -f /tmp/kennko-wall.apk ]]; then
-            node scripts/release-apk.mjs wall "${BASE_URL}/kennko-wall.apk" --notes "$NOTES" || true
+            node scripts/release-apk.mjs wall "${BASE_URL}/kennko-wall.apk" --notes "$RELEASE_NOTES" || true
           fi
 
           if ! git diff --quiet apps/web/public/apps/updates.json; then
