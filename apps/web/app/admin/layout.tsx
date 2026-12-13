@@ -26,6 +26,13 @@ async function loadAttentionCount(): Promise<number> {
   return typeof body.count === 'number' ? body.count : 0
 }
 
+async function loadChatUnreadCount(): Promise<number> {
+  const res = await staffFetch('/v1/chat/threads?status=open', { timeoutMs: 3000 })
+  if (!res.ok) return 0
+  const body = (await res.json()) as { unreadCount?: unknown }
+  return typeof body.unreadCount === 'number' ? body.unreadCount : 0
+}
+
 export default async function AdminLayout({
   children,
 }: {
@@ -49,7 +56,7 @@ export default async function AdminLayout({
 
   const isOwner = staff.role === 'owner'
   // Chrome data fails soft: a broken count must not take down every admin page.
-  const [ordersToCheck, status, attentionCount] = await Promise.all([
+  const [ordersToCheck, status, attentionCount, chatUnread] = await Promise.all([
     countOrdersToCheck()
       .then((n) => n ?? 0)
       .catch((e) => {
@@ -59,6 +66,7 @@ export default async function AdminLayout({
     getMenuStatus().catch((): MenuStatus => ({ ok: false })),
     // Only the owner sees Needs a look, so only the owner's page asks for the count.
     isOwner ? loadAttentionCount().catch(() => 0) : Promise.resolve(0),
+    loadChatUnreadCount().catch(() => 0),
   ])
 
   return (
@@ -67,7 +75,7 @@ export default async function AdminLayout({
       <aside className="admin-side">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="admin-wordmark" src="/brand/wordmark-white.png" alt="Kennko Coffee" />
-        <AdminNav ordersToCheck={ordersToCheck} role={staff.role} attentionCount={attentionCount} />
+        <AdminNav ordersToCheck={ordersToCheck} role={staff.role} attentionCount={attentionCount} chatUnread={chatUnread} />
         <div className="admin-user">
           <div className="admin-user-meta">
             <span className="admin-user-name">{staff.fullName}</span>

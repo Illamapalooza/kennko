@@ -8,6 +8,7 @@ import { getCurrentCustomer } from '@/lib/auth/customer'
 import { loadMe } from '@/app/account/me'
 import { ridingDistanceKm, deliveryFeeCentavos } from '@kennko/core'
 import { OrderClient, type ModifierGroup, type Zone } from './OrderClient'
+import { BaristaChatWidget } from '@/components/chat/BaristaChatWidget'
 import './order.css'
 
 export const dynamic = 'force-dynamic'
@@ -110,6 +111,7 @@ export default async function OrderPage() {
         }
         customerVouchers={customerVouchers}
       />
+      <BaristaChatWidget signedIn={Boolean(customer)} place="order" />
     </div>
   )
 }

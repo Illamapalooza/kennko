@@ -608,3 +608,160 @@
   background: #f5c451;
   color: #081510;
 }
+
+/* Order Activity Log */
+.cafe-activity {
+  background: #fff;
+  border: 3px solid #0d1b3d;
+  border-radius: 18px;
+  box-shadow: 0 6px 0 #0d1b3d;
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.cafe-activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cafe-activity-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0055ff;
+}
+
+.cafe-activity-head p {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: #475569;
+  font-weight: 600;
+}
+
+.cafe-activity-count {
+  background: #eef4ff;
+  color: #0055ff;
+  border: 2px solid #0d1b3d;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.cafe-activity-empty {
+  margin: 0;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.cafe-activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cafe-activity-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fcfdff;
+}
+
+.cafe-activity-ticket {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #0055ff;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.cafe-activity-body {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.cafe-activity-items {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0d1b3d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cafe-activity-sub {
+  font-size: 0.76rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.cafe-activity-status {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1.5px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.cafe-activity-status.is-preparing {
+  background: #eef4ff;
+  color: #0055ff;
+  border-color: #93c5fd;
+}
+
+.cafe-activity-status.is-ready,
+.cafe-activity-status.is-out_for_delivery {
+  background: #fff4d6;
+  color: #92400e;
+  border-color: #ffb830;
+}
+
+.cafe-activity-status.is-completed {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-activity {
+  border-color: #081510;
+  box-shadow: 0 6px 0 #081510;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-activity-head h2,
+.cafe-shell[data-theme='doomsday'] .cafe-activity-count {
+  color: #116638;
+}
+
+.cafe-shell[data-theme='doomsday'] .cafe-activity-ticket {
+  background: #116638;
+}

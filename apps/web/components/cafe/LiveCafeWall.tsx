@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CatToon } from '@kennko/cats'
-import { cafeThemeMeta, nextOpeningText, parseCafeTheme, type CafeThemeId } from '@kennko/core'
+import { cafeThemeMeta, nextOpeningText, parseCafeTheme, type CafeThemeId, type PublicWallActivityItem } from '@kennko/core'
 import { createScene } from '@/lib/cafe/scene/scene.mjs'
 import { boardView, deliveryView, itemsLabel, type WallBoardOrder } from '@/lib/cafe/scene/logic.mjs'
 import { createCafeSimulation } from '@/lib/cafe/scene/simulation.mjs'
 import { DerbySimOverlay } from './DerbySimOverlay'
+import { OrderActivityLog } from './OrderActivityLog'
 
 type WallPayload = {
   now: number
@@ -15,8 +16,10 @@ type WallPayload = {
   theme?: CafeThemeId
   openNow?: boolean
   isOpen?: boolean
+  barBusy?: boolean
   closingTime?: string | null
   orders: WallBoardOrder[]
+  activity?: PublicWallActivityItem[]
   visitors: Array<{ key: string; name: string; look: { coat: string }; endsAt: number }>
   offline?: boolean
 }
@@ -144,6 +147,22 @@ export function LiveCafeWall({
 
   const view = boardView(snap.orders, BOARD_CAP)
   const deliveries = deliveryView(snap.orders)
+  const activityItems: PublicWallActivityItem[] = simulating
+    ? [...snap.orders]
+        .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+        .slice(0, 20)
+        .map((o) => ({
+          id: o.id,
+          number: o.number,
+          series: o.series === 'W' ? 'W' : 'C',
+          ...(o.label ? { label: o.label } : {}),
+          items: o.items,
+          fulfilment: o.fulfilment ?? 'dine_in',
+          prepStatus: (o.prepStatus as PublicWallActivityItem['prepStatus']) ?? (o.status === 'done' ? 'completed' : o.status === 'serving' ? 'ready' : o.status === 'preparing' ? 'preparing' : 'placed'),
+          createdAt: o.createdAt ?? snap.now ?? Date.now(),
+          updatedAt: o.updatedAt ?? o.createdAt ?? snap.now ?? Date.now(),
+        }))
+    : (snap.activity ?? [])
 
   return (
     <div className="cafe-shell" data-theme={activeTheme}>
@@ -289,6 +308,12 @@ export function LiveCafeWall({
               </section>
             </aside>
           </div>
+
+          <OrderActivityLog
+            items={activityItems}
+            nowMs={simulating ? Date.now() : snap.now || Date.now()}
+            simulating={simulating}
+          />
         </>
       )}
     </div>

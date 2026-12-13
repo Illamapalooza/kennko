@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import type { StaffRole } from '@/lib/auth/types'
 
-type AdminNavProps = { ordersToCheck: number; role: StaffRole; attentionCount?: number }
+type AdminNavProps = { ordersToCheck: number; role: StaffRole; attentionCount?: number; chatUnread?: number }
 
 type NavLink = { href: string; label: string; exact?: boolean; minRole?: 'manager' | 'owner' }
 
@@ -13,6 +13,7 @@ const LINKS: NavLink[] = [
   { href: '/admin', label: 'Overview', exact: true },
   { href: '/admin/orders', label: 'Orders' },
   { href: '/admin/customers', label: 'Customers', minRole: 'manager' },
+  { href: '/admin/chat', label: 'Chat' },
   { href: '/admin/reports', label: 'Reports', minRole: 'manager' },
   { href: '/admin/menu', label: 'Menu' },
   { href: '/admin/vouchers', label: 'Vouchers' },
@@ -43,6 +44,8 @@ function NavIcon({ href }: { href: string }) {
       return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
     case '/admin/orders':
       return <svg {...props}><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M9 12h6M9 16h4" /></svg>
+    case '/admin/chat':
+      return <svg {...props}><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /></svg>
     case '/admin/customers':
       return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
     case '/admin/reports':
@@ -66,7 +69,7 @@ function NavIcon({ href }: { href: string }) {
   }
 }
 
-export function AdminNav({ ordersToCheck, role, attentionCount = 0 }: AdminNavProps) {
+export function AdminNav({ ordersToCheck, role, attentionCount = 0, chatUnread = 0 }: AdminNavProps) {
   const pathname = usePathname()
   const navRef = useRef<HTMLElement>(null)
 
@@ -93,6 +96,11 @@ export function AdminNav({ ordersToCheck, role, attentionCount = 0 }: AdminNavPr
             <span>{link.label}</span>
             {link.href === '/admin/orders' && ordersToCheck > 0 ? (
               <span className="admin-nav-badge">{ordersToCheck}</span>
+            ) : null}
+            {link.href === '/admin/chat' && chatUnread > 0 ? (
+              <span className="admin-nav-badge" aria-label={`${chatUnread} unread chats`}>
+                {chatUnread}
+              </span>
             ) : null}
             {link.href === '/admin/attention' && attentionCount > 0 ? (
               <span className="admin-nav-badge" aria-label={`${attentionCount} need a look`}>

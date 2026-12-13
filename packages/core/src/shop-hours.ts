@@ -6,6 +6,8 @@ export type ShopStatus = {
   closingTime: string | null
   /** Active visual theme for the projector wall and online live cafe. */
   cafeTheme?: CafeThemeId
+  /** True when baristas toggle "Bar is busy" to set customer chat wait expectations. */
+  barBusy?: boolean
   /** Epoch ms when `isOpen`, `closingTime`, or `cafeTheme` was last explicitly updated. */
   updatedAt: number
 }
@@ -16,6 +18,7 @@ export const DEFAULT_SHOP_STATUS: ShopStatus = {
   isOpen: true,
   closingTime: DEFAULT_CLOSING_TIME,
   cafeTheme: DEFAULT_CAFE_THEME,
+  barBusy: false,
   updatedAt: 0,
 }
 

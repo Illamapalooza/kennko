@@ -345,6 +345,43 @@ export function createTill(host: TillHost) {
         try { checkin = await currentCheckin(store, t) } catch { checkin = null }
         return { status: 200, body: { checkin } }
       }
+      if (route === '/api/chat/threads') {
+        const device = loadDevice(files)
+        if (!device || device.revokedAt !== null || !config.apiUrl) {
+          return { status: 200, body: { offline: true, openNow: true, barBusy: false, unreadCount: 0, threads: [] } }
+        }
+        const statusParam = url.searchParams.get('status') || 'open'
+        try {
+          const r = await fetchFn(
+            `${config.apiUrl.replace(/\/+$/, '')}/v1/sync/chat/threads?status=${encodeURIComponent(statusParam)}`,
+            { headers: { authorization: `Bearer ${device.token}` } },
+          )
+          const data: any = await r.json().catch(() => null)
+          if (!r.ok) return { status: 200, body: { offline: true, openNow: true, barBusy: false, unreadCount: 0, threads: [] } }
+          return { status: 200, body: { ...data, offline: false } }
+        } catch {
+          return { status: 200, body: { offline: true, openNow: true, barBusy: false, unreadCount: 0, threads: [] } }
+        }
+      }
+      const chatMsgsMatch = /^\/api\/chat\/threads\/([^/]+)\/messages$/.exec(route)
+      if (chatMsgsMatch) {
+        const device = loadDevice(files)
+        if (!device || device.revokedAt !== null || !config.apiUrl) {
+          throw new OrderError('Connect this till to Kennko to view chat messages.')
+        }
+        try {
+          const r = await fetchFn(
+            `${config.apiUrl.replace(/\/+$/, '')}/v1/sync/chat/threads/${encodeURIComponent(chatMsgsMatch[1]!)}/messages`,
+            { headers: { authorization: `Bearer ${device.token}` } },
+          )
+          const data: any = await r.json().catch(() => null)
+          if (!r.ok) throw new OrderError(data?.message || data?.error || 'Could not load chat messages.')
+          return { status: 200, body: data }
+        } catch (err: any) {
+          if (err instanceof OrderError) throw err
+          throw new OrderError('Chat needs internet — will reconnect automatically.')
+        }
+      }
       if (route === '/api/till') {
         const shift = store.openShift()
         return {
@@ -584,6 +621,77 @@ export function createTill(host: TillHost) {
       forgetConnection(store, files)
       broadcast()
       return { status: 200, body: { ok: true } }
+    }
+
+    const postChatMsgMatch = /^\/api\/chat\/threads\/([^/]+)\/messages$/.exec(route)
+    if (postChatMsgMatch) {
+      const device = loadDevice(files)
+      if (!device || device.revokedAt !== null || !config.apiUrl) {
+        throw new OrderError('Connect this till to Kennko to reply to customers.')
+      }
+      try {
+        const r = await fetchFn(
+          `${config.apiUrl.replace(/\/+$/, '')}/v1/sync/chat/threads/${encodeURIComponent(postChatMsgMatch[1]!)}/messages`,
+          {
+            method: 'POST',
+            headers: { authorization: `Bearer ${device.token}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              body: typeof body.body === 'string' ? body.body : '',
+              ...(typeof body.senderName === 'string' && body.senderName.trim() ? { senderName: body.senderName.trim() } : {}),
+            }),
+          },
+        )
+        const data: any = await r.json().catch(() => null)
+        if (!r.ok) throw new OrderError(data?.message || data?.error || 'Could not send reply.')
+        return { status: 200, body: data }
+      } catch (err: any) {
+        if (err instanceof OrderError) throw err
+        throw new OrderError('Chat needs internet — could not send reply.')
+      }
+    }
+
+    const postChatStatusMatch = /^\/api\/chat\/threads\/([^/]+)\/status$/.exec(route)
+    if (postChatStatusMatch) {
+      const device = loadDevice(files)
+      if (!device || device.revokedAt !== null || !config.apiUrl) {
+        throw new OrderError('Connect this till to Kennko to update chat status.')
+      }
+      try {
+        const r = await fetchFn(
+          `${config.apiUrl.replace(/\/+$/, '')}/v1/sync/chat/threads/${encodeURIComponent(postChatStatusMatch[1]!)}/status`,
+          {
+            method: 'POST',
+            headers: { authorization: `Bearer ${device.token}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ status: body.status }),
+          },
+        )
+        const data: any = await r.json().catch(() => null)
+        if (!r.ok) throw new OrderError(data?.message || data?.error || 'Could not update chat thread.')
+        return { status: 200, body: data }
+      } catch (err: any) {
+        if (err instanceof OrderError) throw err
+        throw new OrderError('Chat needs internet — could not update thread.')
+      }
+    }
+
+    if (route === '/api/chat/busy') {
+      const device = loadDevice(files)
+      if (!device || device.revokedAt !== null || !config.apiUrl) {
+        throw new OrderError('Connect this till to Kennko to toggle busy status.')
+      }
+      try {
+        const r = await fetchFn(`${config.apiUrl.replace(/\/+$/, '')}/v1/sync/chat/busy`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${device.token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ barBusy: Boolean(body.barBusy) }),
+        })
+        const data: any = await r.json().catch(() => null)
+        if (!r.ok) throw new OrderError(data?.message || data?.error || 'Could not update busy status.')
+        return { status: 200, body: data }
+      } catch (err: any) {
+        if (err instanceof OrderError) throw err
+        throw new OrderError('Chat needs internet — could not update busy status.')
+      }
     }
 
     if (route === '/api/shop') {

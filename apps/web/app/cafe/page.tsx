@@ -3,6 +3,7 @@ import { apiBase } from '@/lib/api/client'
 import { getServerClient } from '@/lib/supabase/server'
 import { OrderNav } from '@/components/order/OrderNav'
 import { LiveCafeWall } from '@/components/cafe/LiveCafeWall'
+import { BaristaChatWidget } from '@/components/chat/BaristaChatWidget'
 import '../order/order.css'
 import './cafe.css'
 
@@ -10,13 +11,26 @@ export const dynamic = 'force-dynamic'
 
 async function loadInitialWall() {
   const base = apiBase()
-  if (!base) return { now: Date.now(), baristas: 0, theme: 'classic' as CafeThemeId, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
+  const fallback = {
+    now: Date.now(),
+    baristas: 0,
+    theme: 'classic' as CafeThemeId,
+    openNow: false,
+    isOpen: false,
+    barBusy: false,
+    closingTime: '23:00',
+    orders: [],
+    activity: [],
+    visitors: [],
+    offline: true,
+  }
+  if (!base) return fallback
   try {
     const res = await fetch(`${base}/v1/wall`, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   } catch {
-    return { now: Date.now(), baristas: 0, theme: 'classic' as CafeThemeId, openNow: false, isOpen: false, closingTime: '23:00', orders: [], visitors: [], offline: true }
+    return fallback
   }
 }
 
@@ -37,6 +51,7 @@ export default async function CafePage({ searchParams }: { searchParams?: Promis
         <OrderNav place="cafe" signedIn={Boolean(data.user)} />
       </div>
       <LiveCafeWall initial={initial} previewTheme={previewTheme} initialSim={initialSim} />
+      <BaristaChatWidget signedIn={Boolean(data.user)} place="cafe" />
     </div>
   )
 }

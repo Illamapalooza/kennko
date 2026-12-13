@@ -5,6 +5,7 @@ import type { AppEnv } from './auth.js'
 import { apiError } from './http.js'
 import type { AuthAdmin } from './auth-admin.js'
 import { attentionRoutes } from './routes/attention.js'
+import { customerChatRoutes, staffChatRoutes, syncChatRoutes } from './routes/chat.js'
 import { checkinRoutes } from './routes/checkin.js'
 import { cosmeticRoutes } from './routes/cosmetics.js'
 import { customerRoutes, stampCardRoutes, stampRoutes } from './routes/customers.js'
@@ -68,11 +69,13 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   })
 
   app.route('/v1/attention', attentionRoutes(deps))
+  app.route('/v1/chat', staffChatRoutes(deps))
   app.route('/v1/checkin', checkinRoutes(deps))
   app.route('/v1/cosmetics', cosmeticRoutes(deps))
   app.route('/v1/customers', customerRoutes(deps))
   app.route('/v1/derby', derbyRoutes(deps))
   app.route('/v1/devices', deviceRoutes(deps))
+  app.route('/v1/me/chat', customerChatRoutes(deps))
   app.route('/v1/me', meRoutes(deps))
   app.route('/v1/menu', menuRoutes(deps))
   app.route('/v1/orders', ordersRoutes(deps))
@@ -83,6 +86,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/v1/staff', staffRoutes(deps))
   app.route('/v1/stamp-cards', stampCardRoutes(deps))
   app.route('/v1/stamps', stampRoutes(deps))
+  app.route('/v1/sync/chat', syncChatRoutes(deps))
   app.route('/v1/sync', syncRoutes(deps))
   app.route('/v1/vouchers', voucherRoutes(deps))
   app.route('/v1/wall', wallRoutes(deps))

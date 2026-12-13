@@ -38,8 +38,10 @@ describe('GET /v1/wall', () => {
       theme: 'classic',
       openNow: true,
       isOpen: true,
+      barBusy: false,
       closingTime: '23:00',
       orders: [],
+      activity: [],
       visitors: [],
     })
 
@@ -86,6 +88,15 @@ describe('GET /v1/wall', () => {
       status: 'preparing',
       items: [{ name: 'Spanish Latte', qty: 2 }],
     })
+    expect(body.activity).toHaveLength(1)
+    expect(body.activity[0]).toMatchObject({
+      number: 7,
+      series: 'W',
+      label: 'W7',
+      prepStatus: 'preparing',
+      items: [{ name: 'Spanish Latte', qty: 2 }],
+    })
+    expect('name' in body.activity[0]!).toBe(false)
     const text = JSON.stringify(body)
     expect(text).not.toContain('Secret Full Name')
     expect(text).not.toContain('secret@x.test')
@@ -99,5 +110,57 @@ describe('GET /v1/wall', () => {
     expect(res.status).toBe(200)
     const body = (await res.json()) as PublicWallSnapshot
     expect(body.theme).toBe('doomsday')
+  })
+
+  it('caps activity to 20 newest non-cancelled orders for today and clears when closed', async () => {
+    for (let i = 1; i <= 22; i++) {
+      const id = randomUUID()
+      const created = new Date(NOW.getTime() + i * 1000)
+      await db.sql`
+        insert into orders (
+          id, channel, order_code, fulfilment, fulfil_at, prep_status, payment_status, business_day, ticket_series, ticket_number,
+          customer_name, customer_email, customer_phone, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos, created_at, updated_at
+        ) values (
+          ${id}, 'online', ${`KNK-ACT${String(i).padStart(2, '0')}`}, 'pickup', ${created}, 'completed', 'paid', '2026-11-22', 'W', ${100 + i},
+          ${`Hidden Person ${i}`}, ${`hidden${i}@x.test`}, '09179999999', 15000, 0, 0, 15000, ${created}, ${created}
+        )`
+      await db.sql`
+        insert into order_lines (id, order_id, item_name, variant_code, variant_label, quantity, unit_price_centavos, line_total_centavos)
+        values (${randomUUID()}, ${id}, 'Egg Coffee', 'L', 'Large', 1, 15000, 15000)`
+    }
+    const cancelledId = randomUUID()
+    await db.sql`
+      insert into orders (
+        id, channel, order_code, fulfilment, fulfil_at, prep_status, payment_status, business_day, ticket_series, ticket_number,
+        customer_name, customer_email, customer_phone, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos, created_at, updated_at
+      ) values (
+        ${cancelledId}, 'online', 'KNK-ACTCAN', 'pickup', ${NOW}, 'cancelled', 'paid', '2026-11-22', 'W', 999,
+        'Cancelled Person', 'cancel@x.test', '09178888888', 15000, 0, 0, 15000, ${new Date(NOW.getTime() + 99_000)}, ${new Date(NOW.getTime() + 99_000)}
+      )`
+
+    const res = await app.request('/v1/wall')
+    const body = (await res.json()) as PublicWallSnapshot
+    expect(body.activity).toHaveLength(20)
+    expect(body.activity[0]!.number).toBe(122)
+    expect(body.activity.some((a) => a.number === 999)).toBe(false)
+    expect(JSON.stringify(body.activity)).not.toContain('Hidden Person')
+    expect(JSON.stringify(body.activity)).not.toContain('09179999999')
+    expect(Object.keys(body.activity[0]!).sort()).toEqual([
+      'createdAt',
+      'fulfilment',
+      'id',
+      'items',
+      'label',
+      'number',
+      'prepStatus',
+      'series',
+      'updatedAt',
+    ])
+
+    await db.sql`update shop_settings set is_open = false where id = 1`
+    const closedRes = await app.request('/v1/wall')
+    const closedBody = (await closedRes.json()) as PublicWallSnapshot
+    expect(closedBody.openNow).toBe(false)
+    expect(closedBody.activity).toEqual([])
   })
 })

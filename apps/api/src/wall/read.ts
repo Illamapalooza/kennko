@@ -5,6 +5,7 @@ import {
   type CafeThemeId,
   type CatLook,
   type PrepStatus,
+  type PublicWallActivityItem,
   type WallBarista,
   type WallVisitor,
 } from '@kennko/core'
@@ -14,6 +15,12 @@ import { readShopStatus } from '../shop/status.js'
 
 const WALL_LINGER_MS = 2 * 60 * 60 * 1000
 const WALL_ACTIVE_MAX_MS = 12 * 60 * 60 * 1000
+const ACTIVITY_LIMIT = 20
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000
+
+function manilaBusinessDay(now: Date): string {
+  return new Date(now.getTime() + MANILA_OFFSET_MS).toISOString().slice(0, 10)
+}
 
 export type PublicWallOrder = {
   id: number
@@ -37,8 +44,10 @@ export type PublicWallSnapshot = {
   theme: CafeThemeId
   openNow: boolean
   isOpen: boolean
+  barBusy: boolean
   closingTime: string | null
   orders: PublicWallOrder[]
+  activity: PublicWallActivityItem[]
   visitors: WallVisitor[]
 }
 
@@ -89,6 +98,7 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
   const baristas = openNow ? (baristaCats.length > 0 ? baristaCats.length : openShift ? 2 : 0) : 0
 
   const theme = shopStatus.cafeTheme ?? DEFAULT_CAFE_THEME
+  const barBusy = Boolean(shopStatus.barBusy)
 
   if (!openNow) {
     return {
@@ -97,27 +107,41 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
       theme,
       openNow: false,
       isOpen: shopStatus.isOpen,
+      barBusy,
       closingTime: shopStatus.closingTime,
       orders: [],
+      activity: [],
       visitors: [],
     }
   }
 
-  const rows = await sql<OrderRow[]>`
-    select o.id, o.channel, o.ticket_number, o.fulfilment, o.prep_status, o.created_at, o.updated_at,
-      case when ca.hidden_by_admin then null else ca.equipped end as cat_equipped,
-      case when ca.hidden_by_admin then null else ca.name end as cat_name
-    from orders o
-    left join cats ca on ca.customer_id = coalesce(o.customer_id, o.customer_user_id)
-    where (o.payment_status = 'paid' or (o.channel = 'online' and o.payment_status = 'unpaid' and o.fulfilment = 'pickup'))
-      and (
-        (o.prep_status in ('placed', 'preparing', 'ready', 'out_for_delivery') and o.updated_at >= ${activeSince})
-        or (o.prep_status = 'completed' and o.updated_at >= ${since})
-      )
-    order by o.created_at asc, o.ticket_number asc
-    limit 50`
+  const today = manilaBusinessDay(now)
 
-  const orderIds = rows.map((r) => r.id)
+  const [rows, activityRows] = await Promise.all([
+    sql<OrderRow[]>`
+      select o.id, o.channel, o.ticket_number, o.fulfilment, o.prep_status, o.created_at, o.updated_at,
+        case when ca.hidden_by_admin then null else ca.equipped end as cat_equipped,
+        case when ca.hidden_by_admin then null else ca.name end as cat_name
+      from orders o
+      left join cats ca on ca.customer_id = coalesce(o.customer_id, o.customer_user_id)
+      where (o.payment_status = 'paid' or (o.channel = 'online' and o.payment_status = 'unpaid' and o.fulfilment = 'pickup'))
+        and (
+          (o.prep_status in ('placed', 'preparing', 'ready', 'out_for_delivery') and o.updated_at >= ${activeSince})
+          or (o.prep_status = 'completed' and o.updated_at >= ${since})
+        )
+      order by o.created_at asc, o.ticket_number asc
+      limit 50`,
+    sql<Omit<OrderRow, 'cat_equipped' | 'cat_name'>[]>`
+      select o.id, o.channel, o.ticket_number, o.fulfilment, o.prep_status, o.created_at, o.updated_at
+      from orders o
+      where (o.payment_status = 'paid' or (o.channel = 'online' and o.payment_status = 'unpaid' and o.fulfilment = 'pickup'))
+        and o.prep_status <> 'cancelled'
+        and o.business_day = ${today}
+      order by o.created_at desc, o.ticket_number desc
+      limit ${ACTIVITY_LIMIT}`,
+  ])
+
+  const orderIds = [...new Set([...rows.map((r) => r.id), ...activityRows.map((r) => r.id)])]
   const lineRows =
     orderIds.length === 0
       ? []
@@ -161,6 +185,29 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
     })
   }
 
+  const activityTaken = new Set<number>()
+  const activity: PublicWallActivityItem[] = []
+  for (const r of activityRows) {
+    const online = r.channel === 'online'
+    let id = online ? 5000 + r.ticket_number : r.ticket_number
+    while (activityTaken.has(id)) id += 1000
+    activityTaken.add(id)
+
+    const itemMap = itemsByOrder.get(r.id)
+    const items = itemMap ? [...itemMap.entries()].map(([name, qty]) => ({ name, qty })) : []
+    activity.push({
+      id,
+      number: r.ticket_number,
+      series: online ? 'W' : 'C',
+      ...(online ? { label: `W${r.ticket_number}` } : {}),
+      items,
+      fulfilment: r.fulfilment,
+      prepStatus: r.prep_status,
+      createdAt: new Date(r.created_at).getTime(),
+      updatedAt: new Date(r.updated_at).getTime(),
+    })
+  }
+
   const visitors = await readVisitors(sql, now)
   return {
     now: now.getTime(),
@@ -169,8 +216,10 @@ export async function readPublicWall(sql: postgres.Sql, now: Date): Promise<Publ
     theme,
     openNow,
     isOpen: shopStatus.isOpen,
+    barBusy,
     closingTime: shopStatus.closingTime,
     orders,
+    activity,
     visitors,
   }
 }

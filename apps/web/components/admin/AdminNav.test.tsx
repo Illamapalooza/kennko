@@ -103,4 +103,12 @@ describe('AdminNav', () => {
     render(<AdminNav ordersToCheck={0} role="barista" />)
     expect(screen.getByRole('link', { name: 'Guide' }).getAttribute('aria-current')).toBe('page')
   })
+
+  it('shows Chat to staff with an unread badge when chats wait', () => {
+    path = '/admin'
+    render(<AdminNav ordersToCheck={0} role="barista" chatUnread={3} />)
+    const link = screen.getByRole('link', { name: /Chat/ })
+    expect(link.getAttribute('href')).toBe('/admin/chat')
+    expect(link.textContent).toContain('3')
+  })
 })

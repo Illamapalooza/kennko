@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CatToon } from '@kennko/cats'
 import type { CatLook, Discount, LineInput, Menu, OrderType, TillCustomer, TillVoucher } from '@kennko/core'
 import { ApiError, api, setOnLocked, type Bootstrap, type Live, type Session } from './api.ts'
-import { ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
+import { ChatIcon, ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
 import { Gate } from './screens/Gate.tsx'
 import { FirstRun } from './screens/FirstRun.tsx'
 import { Sell } from './screens/Sell.tsx'
 import { Orders } from './screens/Orders.tsx'
+import { Chat } from './screens/Chat.tsx'
 import { History } from './screens/History.tsx'
 import { Till } from './screens/Till.tsx'
 import { MenuScreen } from './screens/MenuScreen.tsx'
 import { bannerText, loadAlertMemory, nextOnlineAlerts, saveAlertMemory } from './onlineAlerts.ts'
+import { nextChatAlerts } from './chatAlerts.ts'
 import { isSfxMuted, playCatSound, playChime, setSfxMuted } from './chime.ts'
 import { clockWarning, offlineBadge, syncProblem } from './syncText.ts'
 import { UpdateBanner } from './app/UpdateBanner.tsx'
@@ -25,10 +27,11 @@ export type CartCustomer = { code: string; info: TillCustomer | null; note: stri
 export type Cart = { lines: CartLine[]; type: OrderType; tableNumber?: number | null; customerName: string; discount: Discount | null; voucher?: TillVoucher | null; customer: CartCustomer | null; catLook?: CatLook | null; /** The walking cat picked or matched for this sale (its visit key). */ visitorKey?: string | null }
 export const EMPTY_CART: Cart = { lines: [], type: 'dine_in', tableNumber: null, customerName: '', discount: null, voucher: null, customer: null, catLook: null, visitorKey: null }
 
-type Tab = 'sell' | 'orders' | 'history' | 'till' | 'menu'
+type Tab = 'sell' | 'orders' | 'chat' | 'history' | 'till' | 'menu'
 const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
   { id: 'sell', label: 'Sell', icon: CupIcon },
   { id: 'orders', label: 'Orders', icon: TicketIcon },
+  { id: 'chat', label: 'Chat', icon: ChatIcon },
   { id: 'history', label: 'History', icon: ClockIcon },
   { id: 'till', label: 'Till', icon: DrawerIcon },
   { id: 'menu', label: 'Menu', icon: ListIcon },
@@ -57,6 +60,9 @@ export function App() {
   const [cart, setCart] = useState<Cart>(EMPTY_CART)
   const [toast, setToast] = useState('')
   const [newCount, setNewCount] = useState(0)
+  const [chatUnread, setChatUnread] = useState(0)
+  const chatSeenRef = useRef<Set<string>>(new Set())
+  const chatInitRef = useRef(false)
   const [freshBanner, setFreshBanner] = useState<string[]>([])
   const [showBaristas, setShowBaristas] = useState(false)
   const [showCatQr, setShowCatQr] = useState(false)
@@ -169,17 +175,44 @@ export function App() {
     refreshBoot()
   }, [unlocked, menuKey, lastSyncAt, refreshBoot])
 
+  // Background poll for customer chat inquiries so baristas get a badge + gentle chime on new messages.
+  useEffect(() => {
+    if (!unlocked) return
+    let stopped = false
+    const poll = async () => {
+      try {
+        const res = await api.chatThreads('open')
+        if (stopped || res.offline) return
+        setChatUnread(res.unreadCount)
+        const { nextSeen, shouldChime } = nextChatAlerts(chatSeenRef.current, res.threads, chatInitRef.current)
+        chatSeenRef.current = nextSeen
+        chatInitRef.current = true
+        if (shouldChime) playChime()
+      } catch {
+        /* ignore transient offline */
+      }
+    }
+    poll()
+    const timer = setInterval(poll, 5000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [unlocked])
+
   const activeCount = (live?.active.length ?? 0) + (live?.online?.length ?? 0) + (live?.pendingPayments?.length ?? 0) + (live?.standby?.length ?? 0)
+  const chatSenderName = who?.name?.trim() || live?.onDuty?.[0]?.name || 'Kennko Barista'
   const screen = useMemo(() => {
     if (!boot || !menu || !live) return <div className="loading">Opening the till…</div>
     switch (tab) {
       case 'sell': return <Sell boot={boot} menu={menu} live={live} cart={cart} setCart={setCart} notify={notify} goTill={() => setTab('till')} />
       case 'orders': return <Orders boot={boot} live={live} online={online && !live.sync.offline} notify={notify} />
+      case 'chat': return <Chat senderName={chatSenderName} notify={notify} onUnreadChange={setChatUnread} />
       case 'history': return <History boot={boot} live={live} notify={notify} />
       case 'till': return <Till live={live} notify={notify} />
       case 'menu': return <MenuScreen boot={boot} live={live} menu={menu} setMenu={setMenu} notify={notify} onDeviceChange={refreshBoot} />
     }
-  }, [boot, menu, live, tab, cart, notify, refreshBoot])
+  }, [boot, menu, live, tab, cart, notify, refreshBoot, chatSenderName])
 
   if (!boot) {
     return (
@@ -218,7 +251,9 @@ export function App() {
               ? <b className="badge badge-new">{newCount}</b>
               : id === 'orders' && activeCount > 0
                 ? <b className="badge">{activeCount}</b>
-                : null}
+                : id === 'chat' && chatUnread > 0
+                  ? <b className="badge badge-new">{chatUnread}</b>
+                  : null}
           </button>
         ))}
         <span className="rail-gap" />

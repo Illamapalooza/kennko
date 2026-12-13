@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -168,6 +168,23 @@ export const api = {
   closeTill: (countedCentavos: number, note: string, managerPin: string) =>
     call<{ shift: Shift; summary: Summary }>('POST', '/api/till/close', { countedCentavos, note, managerPin }),
   report: (day: string) => call<{ day: string; summary: Summary }>('GET', `/api/report?day=${day}`),
+  chatThreads: (status: 'open' | 'resolved' | 'all' = 'open') =>
+    call<StaffChatThreadsSnapshot & { offline?: boolean }>('GET', `/api/chat/threads?status=${status}`),
+  chatMessages: (threadId: string) =>
+    call<{ thread: { id: string; status: ChatThreadStatus; customerUserId: string }; messages: ChatMessage[] }>(
+      'GET',
+      `/api/chat/threads/${encodeURIComponent(threadId)}/messages`,
+    ),
+  sendChatMessage: (threadId: string, body: string, senderName?: string) =>
+    call<{ message: ChatMessage }>('POST', `/api/chat/threads/${encodeURIComponent(threadId)}/messages`, {
+      body,
+      ...(senderName ? { senderName } : {}),
+    }),
+  setChatThreadStatus: (threadId: string, status: ChatThreadStatus) =>
+    call<{ id: string; status: ChatThreadStatus }>('POST', `/api/chat/threads/${encodeURIComponent(threadId)}/status`, {
+      status,
+    }),
+  setChatBarBusy: (barBusy: boolean) => call<{ barBusy: boolean }>('POST', '/api/chat/busy', { barBusy }),
   csvUrl: (day: string) => `/api/report.csv?day=${day}`,
   eventsUrl: () => '/api/events',
   events: (onLive: (live: Live) => void, onDown: (closed: boolean) => void): (() => void) =>
