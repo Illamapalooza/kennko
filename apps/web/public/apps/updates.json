@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 116,
-    "versionName": "0.1.16",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261209-095135/kennko-pos.apk",
-    "notes": "Online sales totals fix, 10-stamp card with 5th Free Upsize & 10th Free Drink vouchers, and voucher apply in POS & online"
+    "versionCode": 118,
+    "versionName": "0.1.18",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261213-174326/kennko-pos.apk",
+    "notes": "Add Barista Chat tab (pos 0.1.18) and auto-trigger Android OTA on version bump"
   },
   "wall": {
     "versionCode": 9,
