@@ -41,8 +41,21 @@ export default async function CafePage({ searchParams }: { searchParams?: Promis
     searchParams ?? Promise.resolve({} as { theme?: string; sim?: string }),
   ])
   const { data } = await supabase.auth.getUser()
+  let isAdmin = false
+  if (data.user) {
+    try {
+      const { data: staffRow } = await supabase
+        .from('staff')
+        .select('id, is_active')
+        .eq('user_id', data.user.id)
+        .maybeSingle()
+      isAdmin = Boolean(staffRow?.is_active)
+    } catch {
+      isAdmin = false
+    }
+  }
   const previewTheme: CafeThemeId | null = params?.theme && isCafeTheme(params.theme) ? params.theme : null
-  const initialSim = params?.sim === '1' || params?.sim === 'true'
+  const initialSim = isAdmin && (params?.sim === '1' || params?.sim === 'true')
   const activeTheme = previewTheme ?? parseCafeTheme(initial.theme)
 
   return (
@@ -50,7 +63,7 @@ export default async function CafePage({ searchParams }: { searchParams?: Promis
       <div className="order-main order-main-nav">
         <OrderNav place="cafe" signedIn={Boolean(data.user)} />
       </div>
-      <LiveCafeWall initial={initial} previewTheme={previewTheme} initialSim={initialSim} />
+      <LiveCafeWall initial={initial} previewTheme={previewTheme} initialSim={initialSim} canSimulate={isAdmin} />
       <BaristaChatWidget signedIn={Boolean(data.user)} place="cafe" />
     </div>
   )

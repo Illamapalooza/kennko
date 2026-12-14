@@ -42,15 +42,17 @@ export function LiveCafeWall({
   initial,
   previewTheme = null,
   initialSim = false,
+  canSimulate = false,
 }: {
   initial: WallPayload
   previewTheme?: CafeThemeId | null
   initialSim?: boolean
+  canSimulate?: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const tagsRef = useRef<HTMLDivElement>(null)
   const [liveSnap, setLiveSnap] = useState<WallPayload>(initial)
-  const [simulating, setSimulating] = useState(initialSim)
+  const [simulating, setSimulating] = useState(canSimulate && initialSim)
   const [simTheme, setSimTheme] = useState<CafeThemeId>(previewTheme ?? parseCafeTheme(initial.theme))
   const [simSnap, setSimSnap] = useState<WallPayload | null>(null)
   const [simDerbyRun, setSimDerbyRun] = useState<number>(0)
@@ -182,44 +184,46 @@ export function LiveCafeWall({
               {previewTheme || simulating ? `Preview · ${themeInfo.badge}` : themeInfo.badge}
             </span>
           ) : null}
-          <div className="cafe-sim-controls">
-            <button
-              type="button"
-              className={`cafe-sim-btn${simulating ? ' is-on' : ''}`}
-              onClick={() => {
-                if (!simulating) setSimTheme(activeTheme)
-                else setSimDerbyRun(0)
-                setSimulating((s) => !s)
-              }}
-            >
-              {simulating ? 'Stop sim' : 'Simulate'}
-            </button>
-            {simulating ? (
-              <>
-                <button
-                  type="button"
-                  className={`cafe-sim-btn${simTheme === 'classic' ? ' is-on' : ''}`}
-                  onClick={() => setSimTheme('classic')}
-                >
-                  Kennko
-                </button>
-                <button
-                  type="button"
-                  className={`cafe-sim-btn${simTheme === 'doomsday' ? ' is-on' : ''}`}
-                  onClick={() => setSimTheme('doomsday')}
-                >
-                  Doomsday
-                </button>
-                <button
-                  type="button"
-                  className={`cafe-sim-btn${simDerbyRun > 0 ? ' is-on' : ''}`}
-                  onClick={() => setSimDerbyRun((n) => (n > 0 ? 0 : Date.now()))}
-                >
-                  {simDerbyRun > 0 ? 'Stop Derby' : 'Run Derby'}
-                </button>
-              </>
-            ) : null}
-          </div>
+          {canSimulate ? (
+            <div className="cafe-sim-controls">
+              <button
+                type="button"
+                className={`cafe-sim-btn${simulating ? ' is-on' : ''}`}
+                onClick={() => {
+                  if (!simulating) setSimTheme(activeTheme)
+                  else setSimDerbyRun(0)
+                  setSimulating((s) => !s)
+                }}
+              >
+                {simulating ? 'Stop sim' : 'Simulate'}
+              </button>
+              {simulating ? (
+                <>
+                  <button
+                    type="button"
+                    className={`cafe-sim-btn${simTheme === 'classic' ? ' is-on' : ''}`}
+                    onClick={() => setSimTheme('classic')}
+                  >
+                    Kennko
+                  </button>
+                  <button
+                    type="button"
+                    className={`cafe-sim-btn${simTheme === 'doomsday' ? ' is-on' : ''}`}
+                    onClick={() => setSimTheme('doomsday')}
+                  >
+                    Doomsday
+                  </button>
+                  <button
+                    type="button"
+                    className={`cafe-sim-btn${simDerbyRun > 0 ? ' is-on' : ''}`}
+                    onClick={() => setSimDerbyRun((n) => (n > 0 ? 0 : Date.now()))}
+                  >
+                    {simDerbyRun > 0 ? 'Stop Derby' : 'Run Derby'}
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <span className="cafe-meta">
           {simulating
