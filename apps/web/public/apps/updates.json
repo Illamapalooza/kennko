@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 118,
-    "versionName": "0.1.18",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261213-174326/kennko-pos.apk",
-    "notes": "Add Barista Chat tab (pos 0.1.18) and auto-trigger Android OTA on version bump"
+    "versionCode": 119,
+    "versionName": "0.1.19",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261217-150737/kennko-pos.apk",
+    "notes": "feat: remove online side-ice, highlight Maxim fee, ready-for-pickup UI, standby add-items, and Kennko Delivery (pos 0.1.19)"
   },
   "wall": {
     "versionCode": 9,
