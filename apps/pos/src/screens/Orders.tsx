@@ -60,7 +60,19 @@ const shouldIgnoreCardClick = (target: EventTarget | null) =>
   target instanceof Element && Boolean(target.closest('button, a, input, select, textarea'))
 
 /** The barista's queue. One big button per card moves it along; tap a card for details, cat assignment, or voiding. */
-export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap; live: Live; online?: boolean; notify: (message: string) => void }) {
+export function Orders({
+  boot,
+  live,
+  online = true,
+  notify,
+  onAddStandbyItems,
+}: {
+  boot: Bootstrap
+  live: Live
+  online?: boolean
+  notify: (message: string) => void
+  onAddStandbyItems?: (item: StandbyOrder) => void
+}) {
   const [now, setNow] = useState(Date.now())
   const [busy, setBusy] = useState<string | null>(null)
   const [selected, setSelected] = useState<SelectedOrder | null>(null)
@@ -134,6 +146,16 @@ export function Orders({ boot, live, online = true, notify }: { boot: Bootstrap;
                   <span className="muted" style={{ fontSize: '0.85rem' }}>{summary}</span>
                   <b>{formatPesos(item.totalCentavos)}</b>
                   <small className="muted">{waited(item.createdAt, now)}</small>
+                  {onAddStandbyItems ? (
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={busy === key}
+                      onClick={() => onAddStandbyItems(item)}
+                    >
+                      + Add items
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn-quiet"

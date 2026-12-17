@@ -472,7 +472,8 @@
   background: var(--blue-soft); color: var(--blue);
 }
 .badge-awaiting_verification { background: #fff4e0; color: #7a4b00; }
-.badge-out_for_delivery, .badge-ready, .badge-preparing, .badge-confirmed { background: var(--blue); color: var(--white); }
+.badge-out_for_delivery, .badge-preparing, .badge-confirmed { background: var(--blue); color: var(--white); }
+.badge-ready { background: var(--amber); color: var(--ink); border: 2px solid var(--ink); }
 .badge-completed { background: #e6f6ec; color: #14663a; }
 .badge-rejected, .badge-cancelled { background: #fdecea; color: #b3261e; }
 
@@ -741,3 +742,142 @@
 
 /* Notify button sits under the done actions / status actions. */
 .notify-button { width: 100%; min-height: 48px; margin-bottom: 14px; padding: 12px 20px; }
+
+/* Prominent ₱15 Maxim booking fee indicator */
+.courier-option-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.courier-fee-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 2px solid var(--ink);
+}
+
+.courier-fee-badge.is-paid {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+.courier-fee-badge.is-free {
+  background: var(--white);
+  color: var(--blue);
+}
+
+.maxim-fee-callout {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-lg);
+  border: 2.5px solid var(--ink);
+  background: #fff4d6;
+  color: var(--ink);
+  display: grid;
+  gap: 3px;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.maxim-fee-callout strong {
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+.maxim-fee-callout span {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.order-total.is-fee-highlight {
+  padding: 9px 11px;
+  margin: 6px -11px;
+  border-radius: 12px;
+  background: #fff4d6;
+  border: 2px solid var(--amber);
+}
+
+.maxim-fee-amount {
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--amber);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  white-space: nowrap;
+  align-self: center;
+}
+
+/* Customer order status tracker (/order/[code]) */
+.order-status-card.is-ready {
+  background: #fff4d6;
+  border-color: var(--ink);
+}
+
+.order-status-head {
+  margin-bottom: 10px;
+}
+
+.order-tracker {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.order-tracker-step {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 5px;
+  color: var(--ink-soft);
+}
+
+.order-tracker-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  background: var(--white);
+  display: grid;
+  place-items: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.order-tracker-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.order-tracker-step.is-done {
+  color: var(--blue);
+}
+
+.order-tracker-step.is-done .order-tracker-dot {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--white);
+}
+
+.order-tracker-step.is-current {
+  color: var(--ink);
+}
+
+.order-tracker-step.is-current .order-tracker-dot {
+  background: var(--amber);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}

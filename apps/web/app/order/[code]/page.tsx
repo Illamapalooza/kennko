@@ -6,6 +6,7 @@ import { formatManilaDateTime } from '@/lib/format/time'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { NotifyButton } from '@/components/order/NotifyButton'
 import { OrderNav } from '@/components/order/OrderNav'
+import { statusLabel } from '@/app/admin/orders/status'
 import '../order.css'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,29 @@ const STATUS_COPY: Record<OrderStage, string> = {
   cancelled: 'This order was cancelled. Contact the cafe if that seems wrong.',
 }
 
+const PICKUP_STEPS: { stage: OrderStage; label: string }[] = [
+  { stage: 'confirmed', label: 'Confirmed' },
+  { stage: 'preparing', label: 'Preparing' },
+  { stage: 'ready', label: 'Ready for pickup' },
+  { stage: 'completed', label: 'Completed' },
+]
+
+const DELIVERY_STEPS: { stage: OrderStage; label: string }[] = [
+  { stage: 'confirmed', label: 'Confirmed' },
+  { stage: 'preparing', label: 'Preparing' },
+  { stage: 'out_for_delivery', label: 'Out for delivery' },
+  { stage: 'completed', label: 'Completed' },
+]
+
+function stepIndex(stage: OrderStage, fulfilment: string): number {
+  if (stage === 'awaiting_verification') return -1
+  if (stage === 'confirmed') return 0
+  if (stage === 'preparing') return 1
+  if (stage === 'ready' || stage === 'out_for_delivery') return 2
+  if (stage === 'completed') return 3
+  return -1
+}
+
 export default async function OrderStatusPage({
   params,
 }: {
@@ -32,6 +56,9 @@ export default async function OrderStatusPage({
   const order = await lookupOrder(code)
   if (!order) notFound()
   const customer = await getCurrentCustomer()
+  const isTerminalError = order.stage === 'rejected' || order.stage === 'cancelled'
+  const steps = order.fulfilment === 'delivery' && order.stage !== 'ready' ? DELIVERY_STEPS : PICKUP_STEPS
+  const activeStep = stepIndex(order.stage, order.fulfilment)
 
   return (
     <div className="order-shell">
@@ -42,10 +69,31 @@ export default async function OrderStatusPage({
         <h1>Order {order.orderCode}</h1>
         <p className="order-note">Your number: {order.ticket}</p>
 
-        <div className="order-card">
+        <div className={`order-card order-status-card${order.stage === 'ready' ? ' is-ready' : ''}`}>
+          <div className="order-status-head">
+            <span className={`badge badge-${order.stage}`}>{statusLabel(order.stage)}</span>
+          </div>
           <p className={order.stage === 'awaiting_verification' ? 'order-note' : undefined}>
             {STATUS_COPY[order.stage]}
           </p>
+          {!isTerminalError ? (
+            <ol className="order-tracker" aria-label="Order progress">
+              {steps.map((s, idx) => {
+                const done = activeStep > idx
+                const current = activeStep === idx
+                return (
+                  <li
+                    key={s.stage}
+                    className={`order-tracker-step${current ? ' is-current' : ''}${done ? ' is-done' : ''}`}
+                    aria-current={current ? 'step' : undefined}
+                  >
+                    <span className="order-tracker-dot" aria-hidden="true">{done ? '✓' : idx + 1}</span>
+                    <span className="order-tracker-label">{s.label}</span>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : null}
         </div>
 
         <div className="order-card">

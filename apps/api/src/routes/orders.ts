@@ -24,7 +24,7 @@ const orderSchema = z.object({
   email: z.string(),
   phone: z.string(),
   fulfilment: z.enum(['pickup', 'delivery']),
-  courierBookedBy: z.enum(['customer', 'kennko']).optional(),
+  courierBookedBy: z.enum(['customer', 'kennko', 'kennko_delivery']).optional(),
   paymentMethod: z.enum(['gcash', 'cash']).optional(),
   address: z.string(),
   barangay: z.string(),

@@ -1273,6 +1273,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
           isOpen: typeof parsed.isOpen === 'boolean' ? parsed.isOpen : true,
           closingTime: parsed.closingTime === null ? null : parseClosingTime(parsed.closingTime) ?? DEFAULT_SHOP_STATUS.closingTime,
           cafeTheme: parseCafeTheme(parsed.cafeTheme ?? DEFAULT_CAFE_THEME),
+          kennkoDeliveryEnabled: Boolean(parsed.kennkoDeliveryEnabled),
           updatedAt: typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
         }
       } catch {
@@ -1285,6 +1286,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         isOpen: Boolean(status.isOpen),
         closingTime: status.closingTime === null ? null : parseClosingTime(status.closingTime) ?? DEFAULT_SHOP_STATUS.closingTime,
         cafeTheme: parseCafeTheme(status.cafeTheme ?? DEFAULT_CAFE_THEME),
+        kennkoDeliveryEnabled: Boolean(status.kennkoDeliveryEnabled),
         updatedAt: status.updatedAt,
       }
       kvSet('shop_status', JSON.stringify(next))
@@ -1563,6 +1565,49 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       if (!existing) throw new OrderError('That standby order is no longer there.')
       db.prepare('update standby_orders set served = ?, updated_at = ? where id = ?').run(served ? 1 : 0, now, id)
       return { ...existing, served, updatedAt: now }
+    },
+
+    addStandbyItems(menu: Menu, id: number, extraLines: LineInput[], now: number): StandbyOrder {
+      if (!openShift()) throw new OrderError('Open the till before editing a standby order.')
+      const existing = this.standbyOrders().find((s) => s.id === id)
+      if (!existing) throw new OrderError('That standby order is no longer there.')
+      if (!Array.isArray(extraLines) || extraLines.length === 0) throw new OrderError('Add at least one item first.')
+
+      const sameRawLine = (a: LineInput, b: LineInput) =>
+        !a.reward && !b.reward
+        && a.menuItemId === b.menuItemId
+        && a.size === b.size
+        && a.iceLevel === b.iceLevel
+        && a.iceServe === b.iceServe
+        && (a.note ?? '') === (b.note ?? '')
+        && a.modifierIds.length === b.modifierIds.length
+        && a.modifierIds.every((mid) => b.modifierIds.includes(mid))
+
+      const merged: LineInput[] = existing.rawLines.map((l) => ({ ...l, modifierIds: [...l.modifierIds] }))
+      for (const next of extraLines) {
+        const hit = merged.find((m) => sameRawLine(m, next))
+        if (hit) hit.quantity += next.quantity
+        else merged.push({ ...next, modifierIds: [...next.modifierIds] })
+      }
+
+      const priced = priceLines(menu, merged)
+      const sums = totals(priced, existing.discount)
+      db.prepare(`
+        update standby_orders
+        set lines = ?, raw_lines = ?, subtotal = ?, discount_centavos = ?, total = ?, served = 0, updated_at = ?
+        where id = ?
+      `).run(
+        JSON.stringify(priced),
+        JSON.stringify(merged),
+        sums.subtotalCentavos,
+        sums.discountCentavos,
+        sums.totalCentavos,
+        now,
+        id,
+      )
+      const updated = this.standbyOrders().find((s) => s.id === id)
+      if (!updated) throw new OrderError('Could not update standby order.')
+      return updated
     },
 
     cancelStandby(id: number): { ok: true } {

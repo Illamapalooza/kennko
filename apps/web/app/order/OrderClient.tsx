@@ -8,7 +8,10 @@ import {
   computeVoucherDiscount,
   courierBookingFeeCentavos,
   formatVoucherBenefit,
+  KENNKO_DELIVERY_RATE,
+  kennkoDeliveryEstimateCentavos,
   MAXIM_BOOKING_FEE_CENTAVOS,
+  ridingDistanceKm,
   validateCheckout,
   type CourierBookedBy,
   type TillVoucher,
@@ -66,12 +69,14 @@ export function OrderClient({
   zones,
   customer,
   customerVouchers = [],
+  kennkoDeliveryEnabled = false,
 }: {
   categories: MenuCategoryWithItems[]
   modifierGroups: ModifierGroup[]
   zones: Zone[]
   customer: { name: string; email: string } | null
   customerVouchers?: TillVoucher[]
+  kennkoDeliveryEnabled?: boolean
 }) {
   const [lines, setLines] = useState<CartLine[]>([])
   const [hydrated, setHydrated] = useState(false)
@@ -284,6 +289,15 @@ export function OrderClient({
     if (lines.length > 0) setNotice(null)
   }, [lines.length])
   const fee = fulfilment === 'delivery' ? courierBookingFeeCentavos(courierBookedBy) : 0
+  const selectedZone = zones.find((z) => z.barangay === form.barangay) ?? null
+  const kennkoDeliveryEstimate =
+    fulfilment === 'delivery'
+      ? pin
+        ? kennkoDeliveryEstimateCentavos(ridingDistanceKm({ lat: pin.lat, lng: pin.lng }))
+        : selectedZone
+          ? Math.round((selectedZone.feeCentavos * KENNKO_DELIVERY_RATE) / 100) * 100
+          : null
+      : null
   const total = Math.max(0, subtotal - voucherDiscountCentavos) + fee
 
   const set = (patch: Partial<typeof form>) => {
@@ -552,6 +566,8 @@ export function OrderClient({
           onRemoveVoucher={() => { setAppliedVoucher(null); setVoucherError(null) }}
           fulfilment={fulfilment} setFulfilment={(f) => { setFulfilment(f); if (f === 'delivery') setPaymentMethod('gcash'); setErrors([]) }}
           courierBookedBy={courierBookedBy} setCourierBookedBy={(c) => { setCourierBookedBy(c); setErrors([]) }}
+          kennkoDeliveryEnabled={kennkoDeliveryEnabled}
+          kennkoDeliveryEstimate={kennkoDeliveryEstimate}
           scheduled={scheduled} setScheduled={(v) => { setScheduled(v); if (!v) set({ fulfilAt: '' }); setErrors([]) }}
           zones={zones} form={form} set={set} errors={errors}
           pin={pin} setPin={setPin}
@@ -603,7 +619,7 @@ function CheckoutStep({
   lines, subtotal, voucherDiscountCentavos, fee, total,
   customerVouchers, appliedVoucher, voucherCodeInput, setVoucherCodeInput, voucherError, checkingVoucher,
   onApplyVoucher, onLookupVoucher, onRemoveVoucher,
-  fulfilment, setFulfilment, courierBookedBy, setCourierBookedBy, scheduled, setScheduled, zones, form, set, errors,
+  fulfilment, setFulfilment, courierBookedBy, setCourierBookedBy, kennkoDeliveryEnabled, kennkoDeliveryEstimate, scheduled, setScheduled, zones, form, set, errors,
   pin, setPin, onBack, onNext, onRemove,
 }: {
   lines: CartLine[]
@@ -621,6 +637,8 @@ function CheckoutStep({
   setFulfilment: (f: Fulfilment) => void
   courierBookedBy: CourierBookedBy
   setCourierBookedBy: (c: CourierBookedBy) => void
+  kennkoDeliveryEnabled: boolean
+  kennkoDeliveryEstimate: number | null
   scheduled: boolean
   setScheduled: (v: boolean) => void
   zones: Zone[]
@@ -705,18 +723,64 @@ function CheckoutStep({
                     aria-pressed={courierBookedBy === 'customer'}
                     onClick={() => setCourierBookedBy('customer')}
                   >
-                    <span>I&apos;ll book my own courier</span>
-                    <small>No extra fee (₱0) — book Maxim or your rider when ready</small>
+                    <span className="courier-option-head">
+                      <span>I&apos;ll book my own courier</span>
+                      <span className="courier-fee-badge is-free">₱0 fee</span>
+                    </span>
+                    <small>No extra fee — book Maxim or your rider when ready</small>
                   </button>
                   <button
                     type="button"
                     aria-pressed={courierBookedBy === 'kennko'}
                     onClick={() => setCourierBookedBy('kennko')}
                   >
-                    <span>Have Kennko book Maxim for me</span>
-                    <small>+{formatPesos(MAXIM_BOOKING_FEE_CENTAVOS)} booking fee · pay rider&apos;s delivery fare on arrival</small>
+                    <span className="courier-option-head">
+                      <span>Have Kennko book Maxim for me</span>
+                      <span className="courier-fee-badge is-paid">+{formatPesos(MAXIM_BOOKING_FEE_CENTAVOS)} fee</span>
+                    </span>
+                    <small>Added to your order total · rider&apos;s delivery fare is paid separately on arrival</small>
                   </button>
+                  {kennkoDeliveryEnabled ? (
+                    <button
+                      type="button"
+                      aria-pressed={courierBookedBy === 'kennko_delivery'}
+                      onClick={() => setCourierBookedBy('kennko_delivery')}
+                    >
+                      <span className="courier-option-head">
+                        <span>Kennko Delivery (Kennko staff)</span>
+                        <span className="courier-fee-badge is-paid">
+                          {kennkoDeliveryEstimate !== null
+                            ? `Est. ~${formatPesos(kennkoDeliveryEstimate)}`
+                            : '60% of Maxim'}
+                        </span>
+                      </span>
+                      <small>Delivered by Kennko staff · estimate only (not added to total yet, verified by staff)</small>
+                    </button>
+                  ) : null}
                 </div>
+                {courierBookedBy === 'kennko' ? (
+                  <div className="maxim-fee-callout" role="note">
+                    <strong>+{formatPesos(MAXIM_BOOKING_FEE_CENTAVOS)} Maxim booking fee applies</strong>
+                    <span>
+                      We&apos;ll add {formatPesos(MAXIM_BOOKING_FEE_CENTAVOS)} to your order total for booking the Maxim
+                      rider. You&apos;ll still pay the Maxim rider&apos;s delivery fare directly on arrival.
+                    </span>
+                  </div>
+                ) : null}
+                {courierBookedBy === 'kennko_delivery' ? (
+                  <div className="maxim-fee-callout" role="note">
+                    <strong>
+                      {kennkoDeliveryEstimate !== null
+                        ? `Estimated Kennko Delivery fee: ~${formatPesos(kennkoDeliveryEstimate)}`
+                        : 'Kennko Delivery estimate (60% of Maxim rate)'}
+                    </strong>
+                    <span>
+                      {kennkoDeliveryEstimate !== null
+                        ? 'Not added to your order total yet — our staff will verify and confirm the final delivery fee with you.'
+                        : 'Choose your barangay or pin your location below to see your estimated fee. Not added to your total yet — staff will verify.'}
+                    </span>
+                  </div>
+                ) : null}
               </label>
               <label className="order-field">
                 <span>Street address</span>
@@ -879,16 +943,40 @@ function CheckoutStep({
               </div>
             ) : null}
             {fulfilment === 'delivery' ? (
-              <div className="order-total">
+              <div
+                className={`order-total${
+                  courierBookedBy === 'kennko' || courierBookedBy === 'kennko_delivery' ? ' is-fee-highlight' : ''
+                }`}
+              >
                 <span>
-                  {courierBookedBy === 'kennko' ? 'Maxim booking fee' : 'Courier'}
+                  {courierBookedBy === 'kennko'
+                    ? 'Maxim booking fee'
+                    : courierBookedBy === 'kennko_delivery'
+                      ? 'Kennko Delivery (est.)'
+                      : 'Courier'}
                   <small className="fee-basis">
                     {courierBookedBy === 'kennko'
                       ? 'Kennko books Maxim · rider fare paid on arrival'
-                      : 'You book your own courier · no fee'}
+                      : courierBookedBy === 'kennko_delivery'
+                        ? '60% of Maxim · not added to total yet (staff to verify)'
+                        : 'You book your own courier · no fee'}
                   </small>
                 </span>
-                <span>{fee > 0 ? formatPesos(fee) : 'Free'}</span>
+                <span
+                  className={
+                    courierBookedBy === 'kennko' || courierBookedBy === 'kennko_delivery'
+                      ? 'maxim-fee-amount'
+                      : undefined
+                  }
+                >
+                  {courierBookedBy === 'kennko_delivery'
+                    ? kennkoDeliveryEstimate !== null
+                      ? `~${formatPesos(kennkoDeliveryEstimate)}`
+                      : 'TBD'
+                    : fee > 0
+                      ? `+${formatPesos(fee)}`
+                      : 'Free'}
+                </span>
               </div>
             ) : null}
             <div className="order-total grand">

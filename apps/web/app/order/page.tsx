@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { liveTillMenu, type MenuSnapshot, type TillVoucher } from '@kennko/core'
 import { fetchMenuSnapshot } from '@/lib/menu/api'
+import { apiBase } from '@/lib/api/client'
 import { orderMenuFromSnapshot } from '@/lib/menu/queries'
 import { getPublicClient } from '@/lib/supabase/public'
 import { getCurrentCustomer } from '@/lib/auth/customer'
@@ -100,6 +101,20 @@ export default async function OrderPage() {
     },
   )
 
+  let kennkoDeliveryEnabled = false
+  const base = apiBase()
+  if (base) {
+    try {
+      const shopRes = await fetch(`${base}/v1/shop`, { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+      if (shopRes.ok) {
+        const shopBody = (await shopRes.json()) as { kennkoDeliveryEnabled?: boolean }
+        kennkoDeliveryEnabled = Boolean(shopBody.kennkoDeliveryEnabled)
+      }
+    } catch {
+      kennkoDeliveryEnabled = false
+    }
+  }
+
   return (
     <div className="order-shell">
       <OrderClient
@@ -110,6 +125,7 @@ export default async function OrderPage() {
           customer ? { name: customer.name, email: customer.email } : null
         }
         customerVouchers={customerVouchers}
+        kennkoDeliveryEnabled={kennkoDeliveryEnabled}
       />
       <BaristaChatWidget signedIn={Boolean(customer)} place="order" />
     </div>

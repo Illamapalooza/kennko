@@ -16,10 +16,15 @@ export const shopStatusPatchSchema = z
       .string()
       .refine((v): v is CafeThemeId => isCafeTheme(v), 'Unknown cafe theme.')
       .optional(),
+    kennkoDeliveryEnabled: z.boolean().optional(),
   })
   .refine(
-    (b) => b.isOpen !== undefined || b.closingTime !== undefined || b.cafeTheme !== undefined,
-    'Provide isOpen, closingTime, or cafeTheme.',
+    (b) =>
+      b.isOpen !== undefined ||
+      b.closingTime !== undefined ||
+      b.cafeTheme !== undefined ||
+      b.kennkoDeliveryEnabled !== undefined,
+    'Provide isOpen, closingTime, cafeTheme, or kennkoDeliveryEnabled.',
   )
 
 export function shopRoutes(deps: AppDeps): Hono<AppEnv> {

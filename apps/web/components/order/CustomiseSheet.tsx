@@ -7,7 +7,7 @@ import { DrinkPlaceholder } from './DrinkPlaceholder'
 import { drinkPhoto } from './drinkImage'
 import { SIZE_VOLUMES } from '@/lib/menu/sizes'
 import {
-  ICE_LEVELS, ICE_SERVES, takesIce, takesIceServe, normaliseIce,
+  ICE_LEVELS, takesIce, normaliseIce,
   type IceLevel, type IceServe,
 } from '@/lib/cart/ice'
 import { groupsForItem } from '@/lib/menu/item-groups'
@@ -45,7 +45,6 @@ export function CustomiseSheet({
   const [modIds, setModIds] = useState<string[]>([])
   const [qty, setQty] = useState(1)
   const [iceLevel, setIceLevel] = useState<IceLevel | null>(null)
-  const [iceServe, setIceServe] = useState<IceServe | null>(null)
   const [note, setNote] = useState('')
 
   // Escape closes, and the page behind must not scroll under the sheet.
@@ -61,8 +60,8 @@ export function CustomiseSheet({
   }, [onCancel])
 
   const ice = useMemo(
-    () => normaliseIce(size, iceLevel, iceServe),
-    [size, iceLevel, iceServe],
+    () => normaliseIce(size, iceLevel, null),
+    [size, iceLevel],
   )
 
   const base = item.prices.find((p) => p.size === size)?.priceCentavos ?? 0
@@ -139,25 +138,6 @@ export function CustomiseSheet({
                   </button>
                 ))}
               </div>
-
-              {takesIceServe(size, ice.level) ? (
-                <>
-                  <p className="sheet-label">How should we serve the ice?</p>
-                  <div className="chips chips-stacked">
-                    {ICE_SERVES.map((serve) => (
-                      <button
-                        key={serve.value}
-                        type="button"
-                        aria-pressed={ice.serve === serve.value}
-                        onClick={() => setIceServe(serve.value)}
-                      >
-                        <span>{serve.label}</span>
-                        <small>{serve.hint}</small>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : null}
             </>
           ) : size === 'HOT' ? (
             <p className="sheet-hint">Served hot — no ice.</p>
@@ -225,7 +205,6 @@ export function CustomiseSheet({
               <div>
                 <dt>
                   {ice.level === 'none' ? 'No ice' : 'Less ice'}
-                  {ice.serve === 'side' ? ', on the side' : ''}
                 </dt>
                 <dd>Free</dd>
               </div>

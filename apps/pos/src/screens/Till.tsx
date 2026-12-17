@@ -13,7 +13,7 @@ type Pending =
 /** The cash drawer: open it with starting cash, track cash in and out, and count it at closing. */
 export function Till({ live, notify }: { live: Live; notify: (message: string) => void }) {
   const [state, setState] = useState<TillState | null>(null)
-  const [shop, setShop] = useState<{ isOpen: boolean; closingTime: string | null; openNow: boolean } | null>(null)
+  const [shop, setShop] = useState<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; openNow: boolean } | null>(null)
   const [closingDraft, setClosingDraft] = useState('23:00')
   const [shopBusy, setShopBusy] = useState(false)
   const [float, setFloat] = useState('')
@@ -29,13 +29,21 @@ export function Till({ live, notify }: { live: Live; notify: (message: string) =
   }, [notify])
   useEffect(load, [load, live.version])
 
-  const updateShop = async (patch: { isOpen?: boolean; closingTime?: string | null }) => {
+  const updateShop = async (patch: { isOpen?: boolean; closingTime?: string | null; kennkoDeliveryEnabled?: boolean }) => {
     setShopBusy(true)
     try {
       const next = await api.setShopStatus(patch)
       setShop(next)
       setClosingDraft(next.closingTime ?? '')
-      notify(next.openNow ? 'Kennko is now open.' : 'Kennko is now closed.')
+      if (patch.kennkoDeliveryEnabled !== undefined) {
+        notify(
+          next.kennkoDeliveryEnabled
+            ? 'Kennko Delivery ON — online customers can now choose Kennko staff delivery.'
+            : 'Kennko Delivery OFF.',
+        )
+      } else {
+        notify(next.openNow ? 'Kennko is now open.' : 'Kennko is now closed.')
+      }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not update shop status.')
     } finally {
@@ -105,6 +113,31 @@ export function Till({ live, notify }: { live: Live; notify: (message: string) =
                 No auto-close
               </button>
             ) : null}
+          </div>
+          <div
+            className="foot-row"
+            style={{
+              flexWrap: 'wrap',
+              gap: 10,
+              alignItems: 'center',
+              marginTop: 14,
+              paddingTop: 12,
+              borderTop: '1px solid var(--line)',
+            }}
+          >
+            <button
+              type="button"
+              className={`btn ${shop.kennkoDeliveryEnabled ? 'btn-amber' : 'btn-outline'}`}
+              disabled={shopBusy}
+              onClick={() => updateShop({ kennkoDeliveryEnabled: !shop.kennkoDeliveryEnabled })}
+            >
+              {shop.kennkoDeliveryEnabled ? 'Kennko Delivery: ON' : 'Kennko Delivery: OFF'}
+            </button>
+            <span className="muted" style={{ fontSize: '0.86rem' }}>
+              {shop.kennkoDeliveryEnabled
+                ? 'Staff delivery offered online (est. 60% of Maxim rate — staff verifies fee).'
+                : 'Toggle ON when Kennko staff are available to deliver orders.'}
+            </span>
           </div>
         </section>
       ) : null}

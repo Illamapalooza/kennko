@@ -8,6 +8,8 @@ export type ShopStatus = {
   cafeTheme?: CafeThemeId
   /** True when baristas toggle "Bar is busy" to set customer chat wait expectations. */
   barBusy?: boolean
+  /** True when Kennko staff are actively offering in-house Kennko Delivery (60% of Maxim estimate). */
+  kennkoDeliveryEnabled?: boolean
   /** Epoch ms when `isOpen`, `closingTime`, or `cafeTheme` was last explicitly updated. */
   updatedAt: number
 }
@@ -19,6 +21,7 @@ export const DEFAULT_SHOP_STATUS: ShopStatus = {
   closingTime: DEFAULT_CLOSING_TIME,
   cafeTheme: DEFAULT_CAFE_THEME,
   barBusy: false,
+  kennkoDeliveryEnabled: false,
   updatedAt: 0,
 }
 

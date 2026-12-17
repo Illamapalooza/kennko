@@ -3,7 +3,7 @@ import {
   ORDER_TYPE_LABELS, OrderError, computeVoucherDiscount, findItem, findVisitor, formatPesos, formatVoucherBenefit, iceLabel, isFoodItem, parsePesos, priceLine, sameLook, sizeTag, totals,
   type Discount, type LineInput, type Menu, type MenuItem, type OrderType, type PricedLine, type TillVoucher, type VoucherCartLine, type WallVisitor,
 } from '@kennko/core'
-import { api, type Bootstrap, type Live } from '../api.ts'
+import { api, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
 import { EMPTY_CART, type Cart, type CartLine } from '../App.tsx'
 import { AddCustomer } from '../components/AddCustomer.tsx'
 import { Modal } from '../components/Modal.tsx'
@@ -20,6 +20,8 @@ type Props = {
   setCart: Dispatch<SetStateAction<Cart>>
   notify: (message: string) => void
   goTill: () => void
+  addingToStandby?: StandbyOrder | null
+  onDoneStandbyAdd?: () => void
 }
 
 const STARS = '★ Bestsellers'
@@ -31,7 +33,7 @@ const sameDrink = (a: LineInput, b: LineInput) =>
   !a.reward && !b.reward && a.menuItemId === b.menuItemId && a.size === b.size && a.iceLevel === b.iceLevel && a.iceServe === b.iceServe && a.note === b.note
   && a.modifierIds.length === b.modifierIds.length && a.modifierIds.every((id) => b.modifierIds.includes(id))
 
-export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props) {
+export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingToStandby = null, onDoneStandbyAdd }: Props) {
   const [tab, setTab] = useState(STARS)
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState<MenuItem | null>(null)
@@ -197,10 +199,35 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
   const cartPanel = (
     <aside className={`cart${cartOpen ? ' open' : ''}`} aria-label="Current order">
       <header className="cart-head">
-        <h2>Current order</h2>
+        <h2>{addingToStandby ? 'Add to standby' : 'Current order'}</h2>
         {cart.lines.length ? <button type="button" className="link" onClick={() => setCart(EMPTY_CART)}>Clear</button> : null}
         <button type="button" className="icon-btn cart-close" onClick={() => setCartOpen(false)} aria-label="Back to the menu">✕</button>
       </header>
+      {addingToStandby ? (
+        <div
+          className="banner"
+          style={{
+            background: '#fffbeb',
+            border: '2px solid #f59e0b',
+            color: '#92400e',
+            borderRadius: 12,
+            padding: '10px 12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <div style={{ fontSize: '0.88rem' }}>
+            <b>Adding to: {addingToStandby.customerName || ORDER_TYPE_LABELS[addingToStandby.type]}</b>
+            <div>Current total {formatPesos(addingToStandby.totalCentavos)}</div>
+          </div>
+          {onDoneStandbyAdd ? (
+            <button type="button" className="btn btn-quiet" onClick={onDoneStandbyAdd}>Cancel</button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="segmented" role="group" aria-label="Order type">
         {(Object.keys(ORDER_TYPE_LABELS) as OrderType[]).map((type) => (
           <button
@@ -359,6 +386,39 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
         <div className="sum-row sum-total"><span>Total</span><b>{formatPesos(sums.totalCentavos)}</b></div>
       </div>
       {tillOpen ? (
+        addingToStandby ? (
+          <div className="row-actions">
+            {onDoneStandbyAdd ? (
+              <button type="button" className="btn btn-quiet btn-big" disabled={parking} onClick={onDoneStandbyAdd}>
+                Cancel
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-primary btn-big grow"
+              disabled={cart.lines.length === 0 || blocked || parking}
+              onClick={async () => {
+                setParking(true)
+                try {
+                  const linesToAdd = cart.lines.map(({ key: _key, ...line }) => line)
+                  const addedCount = linesToAdd.reduce((sum, l) => sum + l.quantity, 0)
+                  const updated = await api.addStandbyItems(addingToStandby.id, linesToAdd)
+                  setCartOpen(false)
+                  notify(
+                    `Added ${addedCount} item${addedCount === 1 ? '' : 's'} to ${updated.customerName || ORDER_TYPE_LABELS[updated.type]} (${formatPesos(updated.totalCentavos)}).`,
+                  )
+                  onDoneStandbyAdd?.()
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : 'Could not add items to standby order.')
+                } finally {
+                  setParking(false)
+                }
+              }}
+            >
+              {parking ? 'Adding…' : `Add to standby · +${formatPesos(sums.subtotalCentavos)}`}
+            </button>
+          </div>
+        ) : (
         <div className="row-actions">
           <button
             type="button"
@@ -393,6 +453,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill }: Props)
             Charge {formatPesos(sums.totalCentavos)}
           </button>
         </div>
+        )
       ) : (
         <button type="button" className="btn btn-amber btn-big" onClick={goTill}>Open the till to start selling</button>
       )}

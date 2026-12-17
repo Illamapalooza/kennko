@@ -30,7 +30,7 @@ const BOARD_CAP = 5
 const DELIVERY_STAGE: Record<string, string> = {
   placed: 'Queued',
   preparing: 'Preparing',
-  ready: 'Ready',
+  ready: 'Ready for pickup',
   out_for_delivery: 'Out for delivery',
 }
 

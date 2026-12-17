@@ -1,7 +1,10 @@
 import {
   computeVoucherDiscount,
   courierBookingFeeCentavos,
+  formatPesos,
   iceSummary,
+  KENNKO_DELIVERY_RATE,
+  kennkoDeliveryEstimateCentavos,
   manilaDay,
   parseManilaDateTime,
   priceOnlineOrder,
@@ -20,6 +23,7 @@ import {
 import type postgres from 'postgres'
 import type { AppDeps } from '../create-app.js'
 import { readLatestMenu } from '../menu/read.js'
+import { readShopStatus } from '../shop/status.js'
 import { validateImage } from './image.js'
 import { afterCommit } from '../push/defer.js'
 import { notifyStaffNewOrder, watchForAccount } from '../push/notify.js'
@@ -86,6 +90,7 @@ const fail = (status: Failure['status'], code: string, error: string): Failure =
 
 type Delivery = {
   feeCentavos: number
+  estimateCentavos: number | null
   bookedBy: CourierBookedBy | null
   zoneId: string | null
   distanceKm: number | null
@@ -96,14 +101,32 @@ type Delivery = {
  * Online orders carry no zone/distance delivery fee. For delivery orders, the customer chooses who books the courier:
  *   - 'customer' (default): ₱0
  *   - 'kennko': ₱15 Maxim booking fee (1500 centavos)
+ *   - 'kennko_delivery': ₱0 added to total yet; computes a 60%-of-Maxim estimate recorded on the order for staff verification
  * The zone row still validates the barangay and records the pin/distance for dispatch.
  */
 async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promise<Delivery | Failure> {
   if (order.fulfilment !== 'delivery') {
-    return { feeCentavos: 0, bookedBy: null, zoneId: null, distanceKm: null, pin: null }
+    return { feeCentavos: 0, estimateCentavos: null, bookedBy: null, zoneId: null, distanceKm: null, pin: null }
   }
 
-  const bookedBy: CourierBookedBy = order.courierBookedBy === 'kennko' ? 'kennko' : 'customer'
+  const bookedBy: CourierBookedBy =
+    order.courierBookedBy === 'kennko'
+      ? 'kennko'
+      : order.courierBookedBy === 'kennko_delivery'
+        ? 'kennko_delivery'
+        : 'customer'
+
+  if (bookedBy === 'kennko_delivery') {
+    const shopStatus = await readShopStatus(sql)
+    if (!shopStatus.kennkoDeliveryEnabled) {
+      return fail(
+        409,
+        'KENNKO_DELIVERY_UNAVAILABLE',
+        'Kennko Delivery is not available right now. Please choose Maxim or your own courier.',
+      )
+    }
+  }
+
   const feeCentavos = courierBookingFeeCentavos(bookedBy)
 
   const [zone] = await sql<
@@ -122,7 +145,11 @@ async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promis
   }
 
   if (zone.latitude === null || zone.longitude === null) {
-    return { feeCentavos, bookedBy, zoneId: zone.id, distanceKm: null, pin: null }
+    const estimateCentavos =
+      bookedBy === 'kennko_delivery' && zone.fee_override_centavos !== null
+        ? Math.round((zone.fee_override_centavos * KENNKO_DELIVERY_RATE) / 100) * 100
+        : null
+    return { feeCentavos, estimateCentavos, bookedBy, zoneId: zone.id, distanceKm: null, pin: null }
   }
 
   const centre = { lat: Number(zone.latitude), lng: Number(zone.longitude) }
@@ -131,8 +158,15 @@ async function resolveDelivery(sql: postgres.Sql, order: SubmittedOrder): Promis
 
   const target = check.ok ? check.pin : centre
   const distanceKm = ridingDistanceKm(target)
+  const estimateCentavos =
+    bookedBy === 'kennko_delivery'
+      ? zone.fee_override_centavos !== null && !check.ok
+        ? Math.round((zone.fee_override_centavos * KENNKO_DELIVERY_RATE) / 100) * 100
+        : kennkoDeliveryEstimateCentavos(distanceKm)
+      : null
   return {
     feeCentavos,
+    estimateCentavos,
     bookedBy,
     zoneId: zone.id,
     distanceKm,
@@ -302,7 +336,11 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
   const courierTag = isDelivery
     ? delivery.bookedBy === 'kennko'
       ? '[Courier: Kennko books Maxim (+₱15)]'
-      : '[Courier: Customer books own rider]'
+      : delivery.bookedBy === 'kennko_delivery'
+        ? delivery.estimateCentavos !== null
+          ? `[Courier: Kennko Delivery · Est. ${formatPesos(delivery.estimateCentavos)} (60% of Maxim — to verify, not added to total)]`
+          : '[Courier: Kennko Delivery · Est. to verify (60% of Maxim — not added to total)]'
+        : '[Courier: Customer books own rider]'
     : ''
   const rawNote = order.note.trim()
   const finalNote = courierTag ? (rawNote ? `${courierTag} ${rawNote}` : courierTag) : (rawNote || null)

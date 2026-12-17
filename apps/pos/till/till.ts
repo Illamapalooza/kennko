@@ -469,11 +469,12 @@ export function createTill(host: TillHost) {
       return done(store.createStandby(menu(), body, t))
     }
 
-    const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel)$/.exec(route)
+    const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel|items)$/.exec(route)
     if (standbyAction) {
       const id = Number(standbyAction[1])
       if (standbyAction[2] === 'served') return done(store.setStandbyServed(id, Boolean(body.served), t))
       if (standbyAction[2] === 'cancel') return done(store.cancelStandby(id))
+      if (standbyAction[2] === 'items') return done(store.addStandbyItems(menu(), id, body.lines, t))
       return done(store.settleStandby(menu(), id, body.payment ?? body, t, by))
     }
 
@@ -700,6 +701,8 @@ export function createTill(host: TillHost) {
         isOpen: typeof body.isOpen === 'boolean' ? body.isOpen : cur.isOpen,
         closingTime: body.closingTime === undefined ? cur.closingTime : body.closingTime === null ? null : parseClosingTime(body.closingTime),
         cafeTheme: isCafeTheme(body.cafeTheme) ? body.cafeTheme : cur.cafeTheme,
+        kennkoDeliveryEnabled:
+          typeof body.kennkoDeliveryEnabled === 'boolean' ? body.kennkoDeliveryEnabled : Boolean(cur.kennkoDeliveryEnabled),
         updatedAt: t,
       })
       const device = loadDevice(files)
@@ -707,7 +710,11 @@ export function createTill(host: TillHost) {
         fetchFn(`${config.apiUrl.replace(/\/+$/, '')}/v1/sync/shop`, {
           method: 'PATCH',
           headers: { authorization: `Bearer ${device.token}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ isOpen: next.isOpen, closingTime: next.closingTime }),
+          body: JSON.stringify({
+            isOpen: next.isOpen,
+            closingTime: next.closingTime,
+            kennkoDeliveryEnabled: Boolean(next.kennkoDeliveryEnabled),
+          }),
         }).catch(() => {})
       }
       broadcast()

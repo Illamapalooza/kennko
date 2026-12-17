@@ -111,6 +111,7 @@ export const api = {
   createOrder: (body: unknown) => call<Order>('POST', '/api/orders', body),
   createStandby: (body: unknown) => call<StandbyOrder>('POST', '/api/standby', body),
   setStandbyServed: (id: number, served: boolean) => call<StandbyOrder>('POST', `/api/standby/${id}/served`, { served }),
+  addStandbyItems: (id: number, lines: LineInput[]) => call<StandbyOrder>('POST', `/api/standby/${id}/items`, { lines }),
   payStandby: (id: number, payment: { method: PaymentMethod; tenderedCentavos?: number; ref?: string }) =>
     call<Order>('POST', `/api/standby/${id}/pay`, { payment }),
   cancelStandby: (id: number) => call<{ ok: true }>('POST', `/api/standby/${id}/cancel`, {}),
@@ -159,9 +160,9 @@ export const api = {
       '/api/wall/derby',
       { action, game },
     ),
-  shopStatus: () => call<{ isOpen: boolean; closingTime: string | null; updatedAt: number; openNow: boolean }>('GET', '/api/shop'),
-  setShopStatus: (patch: { isOpen?: boolean; closingTime?: string | null }) =>
-    call<{ isOpen: boolean; closingTime: string | null; updatedAt: number; openNow: boolean }>('POST', '/api/shop', patch),
+  shopStatus: () => call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('GET', '/api/shop'),
+  setShopStatus: (patch: { isOpen?: boolean; closingTime?: string | null; kennkoDeliveryEnabled?: boolean }) =>
+    call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('POST', '/api/shop', patch),
   openTill: (floatCentavos: number) => call<Shift>('POST', '/api/till/open', { floatCentavos }),
   cashMove: (kind: 'in' | 'out', amountCentavos: number, reason: string, managerPin: string) =>
     call<CashMove>('POST', '/api/till/cash', { kind, amountCentavos, reason, managerPin }),

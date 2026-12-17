@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CatToon } from '@kennko/cats'
 import type { CatLook, Discount, LineInput, Menu, OrderType, TillCustomer, TillVoucher } from '@kennko/core'
-import { ApiError, api, setOnLocked, type Bootstrap, type Live, type Session } from './api.ts'
+import { ApiError, api, setOnLocked, type Bootstrap, type Live, type Session, type StandbyOrder } from './api.ts'
 import { ChatIcon, ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
 import { Gate } from './screens/Gate.tsx'
 import { FirstRun } from './screens/FirstRun.tsx'
@@ -58,6 +58,7 @@ export function App() {
   const [online, setOnline] = useState(true)
   const [tab, setTab] = useState<Tab>('sell')
   const [cart, setCart] = useState<Cart>(EMPTY_CART)
+  const [addingToStandby, setAddingToStandby] = useState<StandbyOrder | null>(null)
   const [toast, setToast] = useState('')
   const [newCount, setNewCount] = useState(0)
   const [chatUnread, setChatUnread] = useState(0)
@@ -200,19 +201,53 @@ export function App() {
     }
   }, [unlocked])
 
+  const startAddingToStandby = useCallback((item: StandbyOrder) => {
+    setAddingToStandby(item)
+    setCart(EMPTY_CART)
+    setTab('sell')
+  }, [])
+
+  const finishAddingToStandby = useCallback(() => {
+    setAddingToStandby(null)
+    setCart(EMPTY_CART)
+    setTab('orders')
+  }, [])
+
   const activeCount = (live?.active.length ?? 0) + (live?.online?.length ?? 0) + (live?.pendingPayments?.length ?? 0) + (live?.standby?.length ?? 0)
   const chatSenderName = who?.name?.trim() || live?.onDuty?.[0]?.name || 'Kennko Barista'
   const screen = useMemo(() => {
     if (!boot || !menu || !live) return <div className="loading">Opening the till…</div>
     switch (tab) {
-      case 'sell': return <Sell boot={boot} menu={menu} live={live} cart={cart} setCart={setCart} notify={notify} goTill={() => setTab('till')} />
-      case 'orders': return <Orders boot={boot} live={live} online={online && !live.sync.offline} notify={notify} />
+      case 'sell':
+        return (
+          <Sell
+            boot={boot}
+            menu={menu}
+            live={live}
+            cart={cart}
+            setCart={setCart}
+            notify={notify}
+            goTill={() => setTab('till')}
+            addingToStandby={addingToStandby}
+            onDoneStandbyAdd={finishAddingToStandby}
+          />
+        )
+      case 'orders':
+        return (
+          <Orders
+            boot={boot}
+            live={live}
+            online={online && !live.sync.offline}
+            notify={notify}
+            onAddStandbyItems={startAddingToStandby}
+          />
+        )
       case 'chat': return <Chat senderName={chatSenderName} notify={notify} onUnreadChange={setChatUnread} />
       case 'history': return <History boot={boot} live={live} notify={notify} />
       case 'till': return <Till live={live} notify={notify} />
       case 'menu': return <MenuScreen boot={boot} live={live} menu={menu} setMenu={setMenu} notify={notify} onDeviceChange={refreshBoot} />
     }
-  }, [boot, menu, live, tab, cart, notify, refreshBoot, chatSenderName])
+  }, [boot, menu, live, tab, cart, notify, refreshBoot, chatSenderName, addingToStandby, finishAddingToStandby, startAddingToStandby])
 
   if (!boot) {
     return (

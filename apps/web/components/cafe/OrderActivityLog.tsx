@@ -6,7 +6,7 @@ import { itemsLabel } from '@/lib/cafe/scene/logic.mjs'
 const STATUS_LABEL: Record<string, string> = {
   placed: 'Queued',
   preparing: 'Preparing',
-  ready: 'Ready',
+  ready: 'Ready for pickup',
   out_for_delivery: 'Out for delivery',
   completed: 'Completed',
 }

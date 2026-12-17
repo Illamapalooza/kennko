@@ -1,10 +1,13 @@
 export type LatLng = { lat: number; lng: number }
 
 /** Who books the delivery rider for an online delivery order. */
-export type CourierBookedBy = 'customer' | 'kennko'
+export type CourierBookedBy = 'customer' | 'kennko' | 'kennko_delivery'
 
 /** Flat ₱15 booking fee when Kennko books the Maxim courier on the customer's behalf. */
 export const MAXIM_BOOKING_FEE_CENTAVOS = 1500
+
+/** Kennko staff delivery estimate is 60% of the Maxim distance computation. */
+export const KENNKO_DELIVERY_RATE = 0.6
 
 /** Online orders carry no zone/distance delivery fee; only a ₱15 fee when Kennko books Maxim. */
 export function courierBookingFeeCentavos(bookedBy: CourierBookedBy = 'customer'): number {
@@ -86,6 +89,16 @@ export function deliveryFeeCentavos(distanceKm: number): number {
 
   const buffered = Math.round(raw + DELIVERY_BUFFER_CENTAVOS)
   return Math.ceil(buffered / DELIVERY_ROUND_CENTAVOS) * DELIVERY_ROUND_CENTAVOS
+}
+
+/**
+ * Estimated Kennko staff delivery fee: 60% of the Maxim distance computation,
+ * rounded to the nearest ₱1 (100 centavos). Displayed as an estimate only and
+ * not added to the online checkout total until verified by staff.
+ */
+export function kennkoDeliveryEstimateCentavos(distanceKm: number): number {
+  const maxim = deliveryFeeCentavos(distanceKm)
+  return Math.round((maxim * KENNKO_DELIVERY_RATE) / 100) * 100
 }
 
 export function describeFee(distanceKm: number): string {
