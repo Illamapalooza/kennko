@@ -3,6 +3,7 @@ import { formatPesos, type AttentionView } from '@kennko/core'
 import { requireOwner } from '@/lib/auth/session'
 import { staffFetch } from '@/lib/api/client'
 import { AttentionRow, FlaggedOrderRow, RetryTillButton } from '@/components/admin/AttentionRow'
+import { ResolveAllButton } from '@/components/admin/ResolveAllButton'
 import { PaperStampRow } from '@/components/admin/PaperStampRow'
 import { CloseShiftForm } from '@/components/admin/CloseShiftForm'
 import { manilaStamp } from '../reports/dates'
@@ -57,6 +58,10 @@ export default async function AttentionPage({ searchParams }: { searchParams: Pr
         <p>Nothing needs a look.</p>
       ) : (
         <>
+          {show === 'open' && view.events.length + view.orders.length > 0 ? (
+            <ResolveAllButton count={view.events.length + view.orders.length} />
+          ) : null}
+
           {view.stamps.length > 0 ? (
             <section aria-labelledby="stamps-to-check">
               <h2 id="stamps-to-check">Stamps to check</h2>

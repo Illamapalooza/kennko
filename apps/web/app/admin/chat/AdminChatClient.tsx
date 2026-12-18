@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BARISTA_QUICK_REPLIES,
+  formatChatTimestamp,
   type ChatMessage,
   type ChatThreadStatus,
   type ChatThreadSummary,
@@ -14,16 +15,6 @@ const STAGE_LABEL: Record<string, string> = {
   preparing: 'Preparing',
   ready: 'Ready',
   out_for_delivery: 'Out for delivery',
-}
-
-function formatTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString('en-PH', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Manila',
-  })
 }
 
 export function AdminChatClient({
@@ -187,7 +178,7 @@ export function AdminChatClient({
               >
                 <div className="achat-thread-head">
                   <strong>{t.customerName}</strong>
-                  <span>{formatTime(t.lastMessageAt)}</span>
+                  <span>{formatChatTimestamp(t.lastMessageAt)}</span>
                 </div>
                 {t.activeOrder ? (
                   <span className="achat-order">
@@ -232,7 +223,7 @@ export function AdminChatClient({
                     <div className="achat-bubble">
                       <span className="achat-who">{m.senderName}</span>
                       <p>{m.body}</p>
-                      <time>{formatTime(m.createdAt)}</time>
+                      <time>{formatChatTimestamp(m.createdAt)}</time>
                     </div>
                   </div>
                 ))}

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BARISTA_QUICK_REPLIES, type ChatMessage, type ChatThreadStatus, type ChatThreadSummary } from '@kennko/core'
+import {
+  BARISTA_QUICK_REPLIES,
+  formatChatTimestamp,
+  type ChatMessage,
+  type ChatThreadStatus,
+  type ChatThreadSummary,
+} from '@kennko/core'
 import { api } from '../api.ts'
 
 const THREAD_POLL_MS = 3_000
@@ -10,16 +16,6 @@ const STAGE_LABEL: Record<string, string> = {
   preparing: 'Preparing',
   ready: 'Ready',
   out_for_delivery: 'Out for delivery',
-}
-
-function formatTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString('en-PH', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Manila',
-  })
 }
 
 export function Chat({
@@ -185,7 +181,7 @@ export function Chat({
               >
                 <div className="pos-chat-thread-top">
                   <strong>{t.customerName}</strong>
-                  <span>{formatTime(t.lastMessageAt)}</span>
+                  <span>{formatChatTimestamp(t.lastMessageAt)}</span>
                 </div>
                 {t.activeOrder ? (
                   <span className="pos-chat-order-chip">
@@ -236,7 +232,7 @@ export function Chat({
                       <div className="pos-chat-bubble">
                         <span className="pos-chat-who">{m.senderName}</span>
                         <p>{m.body}</p>
-                        <time>{formatTime(m.createdAt)}</time>
+                        <time>{formatChatTimestamp(m.createdAt)}</time>
                       </div>
                     </div>
                   ))

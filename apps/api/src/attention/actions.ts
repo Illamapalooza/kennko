@@ -91,3 +91,48 @@ export async function markOrderSeen(deps: AppDeps, input: { orderId: string; sta
     return OK
   }) as Promise<ActionResult>
 }
+
+/**
+ * Bulk-resolves all open flagged/held till records and all open flagged orders in one action.
+ * Leaves open shifts (which require counted cash) and paper stamp reviews untouched.
+ */
+export async function resolveAllAttention(
+  deps: AppDeps,
+  input: { staffId: string; note: string },
+): Promise<{ ok: true; events: number; orders: number }> {
+  const now = deps.now()
+  const { staffId, note } = input
+
+  const openEvents = await deps.sql<{ device_id: string }[]>`
+    select distinct device_id
+    from sync_events
+    where resolved_at is null and result in ('flagged', 'held')`
+
+  let resolvedEvents = 0
+  for (const { device_id: deviceId } of openEvents) {
+    const count = await withDeviceLock(deps, deviceId, async (tx, notes) => {
+      const flagged = await tx<{ id: string }[]>`
+        update sync_events
+        set resolved_at = ${now}, resolved_by = ${staffId}, resolve_note = ${note}
+        where device_id = ${deviceId} and resolved_at is null and result = 'flagged'
+        returning id`
+      const held = await tx<{ id: string }[]>`
+        update sync_events
+        set result = 'discarded', resolved_at = ${now}, resolved_by = ${staffId}, resolve_note = ${note}
+        where device_id = ${deviceId} and resolved_at is null and result = 'held'
+        returning id`
+      await retryHeld(tx, deviceId, now, notes)
+      return flagged.length + held.length
+    })
+    resolvedEvents += count
+  }
+
+  const resolvedOrders = await deps.sql<{ id: string }[]>`
+    update orders
+    set flags_seen_at = ${now}, flags_seen_by = ${staffId}
+    where flags_seen_at is null
+      and exists (select 1 from unnest(flags) f where f <> 'legacy')
+    returning id`
+
+  return { ok: true, events: resolvedEvents, orders: resolvedOrders.length }
+}

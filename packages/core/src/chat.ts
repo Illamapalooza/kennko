@@ -70,3 +70,42 @@ export const BARISTA_QUICK_REPLIES = [
   'Busy at the bar — give us 5–10 mins!',
   'Ready for pickup!',
 ] as const
+
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Formats a chat timestamp in Asia/Manila (UTC+8):
+ * - Today: "2:45 PM"
+ * - Yesterday: "Yesterday · 2:45 PM"
+ * - Earlier this year: "Dec 12 · 2:45 PM"
+ * - Earlier year: "Dec 12, 2025 · 2:45 PM"
+ */
+export function formatChatTimestamp(iso: string, nowMs: number = Date.now()): string {
+  const d = new Date(iso)
+  const ms = d.getTime()
+  if (Number.isNaN(ms)) return ''
+
+  const time = d.toLocaleTimeString('en-PH', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Manila',
+  })
+
+  const msgDay = Math.floor((ms + MANILA_OFFSET_MS) / DAY_MS)
+  const today = Math.floor((nowMs + MANILA_OFFSET_MS) / DAY_MS)
+  const diffDays = today - msgDay
+
+  if (diffDays === 0) return time
+  if (diffDays === 1) return `Yesterday · ${time}`
+
+  const msgYear = new Date(ms + MANILA_OFFSET_MS).getUTCFullYear()
+  const nowYear = new Date(nowMs + MANILA_OFFSET_MS).getUTCFullYear()
+  const datePart = d.toLocaleDateString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    ...(msgYear !== nowYear ? { year: 'numeric' } : {}),
+    timeZone: 'Asia/Manila',
+  })
+  return `${datePart} · ${time}`
+}

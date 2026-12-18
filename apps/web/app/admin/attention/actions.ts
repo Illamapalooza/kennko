@@ -75,3 +75,12 @@ export async function markOrderSeen(orderId: string): Promise<Result> {
   await requireOwner()
   return send(path('orders', orderId, 'seen'))
 }
+
+/** Bulk-resolves all open till records and flagged orders. */
+export async function resolveAllAttention(note: string): Promise<Result> {
+  await requireOwner()
+  const clean = cleanNote(note) ?? 'Reviewed and resolved'
+  const out = await send(path('resolve-all'), { note: clean })
+  if (out.ok) revalidatePath('/admin')
+  return out
+}

@@ -2,22 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import type { ChatMessage, CustomerChatSnapshot } from '@kennko/core'
+import { formatChatTimestamp, type ChatMessage, type CustomerChatSnapshot } from '@kennko/core'
 import './barista-chat.css'
 
 const OPEN_POLL_MS = 3_000
 const CLOSED_POLL_MS = 20_000
 const MAX_LEN = 500
-
-function formatMsgTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleTimeString('en-PH', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Manila',
-  })
-}
 
 export function BaristaChatWidget({
   signedIn,
@@ -200,7 +190,7 @@ export function BaristaChatWidget({
                           <span className="bchat-sender">{m.senderName}</span>
                         ) : null}
                         <p>{m.body}</p>
-                        <time>{formatMsgTime(m.createdAt)}</time>
+                        <time>{formatChatTimestamp(m.createdAt)}</time>
                       </div>
                     </div>
                   ))

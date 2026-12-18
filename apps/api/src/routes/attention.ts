@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { closeShift, markOrderSeen, resolveEvent, retryDevice, type ActionResult } from '../attention/actions.js'
+import { closeShift, markOrderSeen, resolveAllAttention, resolveEvent, retryDevice, type ActionResult } from '../attention/actions.js'
 import { countAttention, readAttention } from '../attention/read.js'
 import { requireStaff, type AppEnv } from '../auth.js'
 import { sweepStrandedClaimsQuietly } from '../loyalty/cards.js'
@@ -16,6 +16,7 @@ const note = z
   .refine((s) => !s.includes('\u0000'))
 const showSchema = z.enum(['open', 'resolved'])
 const resolveSchema = z.object({ action: z.enum(['discard', 'seen']), note })
+const resolveAllSchema = z.object({ note: note.optional() })
 const closeSchema = z.object({ countedCentavos: z.number().int().min(0).max(100_000_000), note })
 
 /** A path id that is not a uuid is simply not found. */
@@ -68,6 +69,17 @@ export function attentionRoutes(deps: AppDeps): Hono<AppEnv> {
 
   app.post('/orders/:id/seen', async (c) => {
     return respond(c, await markOrderSeen(deps, { orderId: uuidParam(c, 'id'), staffId: c.get('staff').id }))
+  })
+
+  app.post('/resolve-all', async (c) => {
+    const raw = (await body(c)) ?? {}
+    const parsed = resolveAllSchema.safeParse(raw)
+    if (!parsed.success) return invalid('Note must be 1 to 200 characters.')
+    const out = await resolveAllAttention(deps, {
+      staffId: c.get('staff').id,
+      note: parsed.data.note ?? 'Reviewed and resolved',
+    })
+    return c.json(out)
   })
 
   return app
