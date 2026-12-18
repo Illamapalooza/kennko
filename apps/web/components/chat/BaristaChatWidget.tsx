@@ -120,7 +120,7 @@ export function BaristaChatWidget({
   const hasUnread = Boolean(!open && snap?.hasUnread)
 
   return (
-    <div className={`bchat-root is-${place}`}>
+    <div className={`bchat-root is-${place}${open ? ' is-open' : ''}`}>
       {open ? (
         <section className="bchat-panel" role="dialog" aria-label="Chat with Kennko baristas">
           <header className="bchat-head">
