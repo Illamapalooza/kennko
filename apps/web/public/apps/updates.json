@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 119,
-    "versionName": "0.1.19",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261217-150737/kennko-pos.apk",
-    "notes": "feat: remove online side-ice, highlight Maxim fee, ready-for-pickup UI, standby add-items, and Kennko Delivery (pos 0.1.19)"
+    "versionCode": 120,
+    "versionName": "0.1.20",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261218-073433/kennko-pos.apk",
+    "notes": "chore(release): bump pos 0.1.20 (day/date chat timestamps)"
   },
   "wall": {
     "versionCode": 9,
