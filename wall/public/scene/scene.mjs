@@ -166,6 +166,24 @@ export function createScene(canvas, tagLayer, opts = {}) {
   room.width = W; room.height = H;
   const roomCtx = room.getContext("2d");
   paintRoom(roomCtx, theme);
+
+  // Optional Pixel Studio layered cafe art (288 x 152 PNGs with transparent sky + separate counter foreground).
+  // Falls back seamlessly to procedural paintRoom/paintCounter while loading, on error, or on non-classic themes.
+  const assetsBase = typeof opts.assetsBase === "string" ? opts.assetsBase.replace(/\/$/, "") : "/scene/assets";
+  const loadLayer = (name) => {
+    if (typeof Image === "undefined") return null;
+    const img = new Image();
+    img.src = `${assetsBase}/${name}`;
+    return img;
+  };
+  const roomBgImg = loadLayer("room-bg.png");
+  const counterFgImg = loadLayer("counter-fg.png");
+  const tableRoundImg = loadLayer("table-round.png");
+  const tableSofaImg = loadLayer("table-sofa.png");
+  const tableCampImg = loadLayer("table-camp.png");
+  const layerReady = (img) => Boolean(img && img.complete && img.naturalWidth === W && img.naturalHeight === H);
+  const spriteReady = (img) => Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+  const useSpriteCafe = () => theme.id === "classic" && layerReady(roomBgImg) && layerReady(counterFgImg);
   const manilaHour = opts.manilaHour ?? (() => ((Date.now() / 3600000 + 8) % 24));
   const clock = opts.clock ?? Date.now;
 
@@ -733,13 +751,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
     ctx.fillRect(cx - 1, cy - 1, 2, 2);
   }
 
-  function drawWindow() {
+  function drawSkyBackdrop() {
     const sky = skyFor(manilaHour(), theme);
     const S = theme.sky;
-    // indoor window sky (x: 152..178, y: 10..34)
+    // indoor window sky (x: 152..178, y: 8..34)
     ctx.save();
-    ctx.beginPath(); ctx.rect(152, 10, 26, 24); ctx.clip();
-    ctx.fillStyle = sky.top; ctx.fillRect(152, 10, 26, 15);
+    ctx.beginPath(); ctx.rect(152, 8, 26, 26); ctx.clip();
+    ctx.fillStyle = sky.top; ctx.fillRect(152, 8, 26, 17);
     ctx.fillStyle = sky.low; ctx.fillRect(152, 25, 26, 9);
     if (sky.stars) {
       ctx.fillStyle = "#ffffff";
@@ -759,15 +777,12 @@ export function createScene(canvas, tagLayer, opts = {}) {
       }
     }
     ctx.restore();
-    ctx.fillStyle = INK; ctx.fillRect(165, 10, 1, 24); ctx.fillRect(152, 21, 26, 1);
-    drawLoaf(ctx, 155, 26, "cream", Math.floor(t / 1.6) % 2);
-    drawZzz(170, 20);
 
-    // outdoor al fresco sky (x: 184..288, y: 0..53), matching the exact same atmosphere as the window
+    // outdoor al fresco sky (x: 184..288, y: 0..56), matching the exact same atmosphere as the window
     ctx.save();
-    ctx.beginPath(); ctx.rect(184, 0, 104, 53); ctx.clip();
-    ctx.fillStyle = sky.top; ctx.fillRect(184, 0, 104, 33);
-    ctx.fillStyle = sky.low; ctx.fillRect(184, 33, 104, 20);
+    ctx.beginPath(); ctx.rect(184, 0, 104, 56); ctx.clip();
+    ctx.fillStyle = sky.top; ctx.fillRect(184, 0, 104, 34);
+    ctx.fillStyle = sky.low; ctx.fillRect(184, 34, 104, 22);
     if (sky.stars) {
       ctx.fillStyle = "#ffffff";
       for (const [x, y] of [[194, 8], [212, 15], [228, 6], [244, 18], [260, 10], [276, 20], [202, 26], [238, 29], [268, 32]]) {
@@ -785,7 +800,18 @@ export function createScene(canvas, tagLayer, opts = {}) {
         ctx.fillRect(Math.round(x), y, w, 3); ctx.fillRect(Math.round(x) + 3, y - 2, w - 6, 2);
       }
     }
+    ctx.restore();
+  }
+
+  function drawWindowOverlays() {
+    const S = theme.sky;
+    ctx.fillStyle = INK; ctx.fillRect(165, 10, 1, 24); ctx.fillRect(152, 21, 26, 1);
+    drawLoaf(ctx, 155, 26, "cream", Math.floor(t / 1.6) % 2);
+    drawZzz(170, 20);
+
     // festoon patio string lights
+    ctx.save();
+    ctx.beginPath(); ctx.rect(184, 0, 104, 53); ctx.clip();
     ctx.fillStyle = INK;
     for (let px = 184; px < 288; px += 2) {
       const sag = Math.round(Math.sin(((px - 184) / 104) * Math.PI) * 7);
@@ -925,6 +951,23 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
     const TB = theme.table;
     const outdoor = tb.x >= 184;
+    if (useSpriteCafe()) {
+      const sp = outdoor ? tableCampImg : tb.x > 130 ? tableSofaImg : tableRoundImg;
+      if (spriteReady(sp)) {
+        const sw = sp.naturalWidth, sh = sp.naturalHeight;
+        const sx = Math.round(tb.x - sw / 2);
+        const sy = tb.y + 1 - sh;
+        R("rgba(26,35,64,.16)", sx + 2, tb.y, sw - 4, 2);
+        ctx.drawImage(sp, sx, sy);
+        if (outdoor && (theme.lighting.alwaysOn || skyFor(manilaHour(), theme).phase !== "day")) {
+          // tiny lit camp lantern resting on the slatted wooden tabletop
+          R(INK, tb.x - 1, sy - 2, 3, 4);
+          R(TB.lanternOuter, tb.x, sy - 1, 1, 2);
+          R(TB.lanternInner, tb.x, sy, 1, 1);
+        }
+        return;
+      }
+    }
     R("rgba(26,35,64,.14)", tb.x - 7, tb.y, 14, 2);
     if (outdoor) {
       // wooden camp table
@@ -1121,8 +1164,16 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
   function draw() {
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(room, 0, 0);
-    drawWindow();
+    const spriteCafe = useSpriteCafe();
+    if (spriteCafe) {
+      drawSkyBackdrop();
+      ctx.drawImage(roomBgImg, 0, 0);
+      drawWindowOverlays();
+    } else {
+      ctx.drawImage(room, 0, 0);
+      drawSkyBackdrop();
+      drawWindowOverlays();
+    }
 
     // tickets waiting on the rail
     const queued = orders.filter((o) => o.status === "queued").sort((a, b) => a.id - b.id).slice(0, MAX_TICKETS);
@@ -1163,7 +1214,11 @@ export function createScene(canvas, tagLayer, opts = {}) {
         ctx.fillStyle = "#ffffff"; ctx.fillRect(wx, BARISTA_TOP + 11, 3, 2);
       }
     });
-    paintCounter(ctx, theme);
+    if (spriteCafe) {
+      ctx.drawImage(counterFgImg, 0, 0);
+    } else {
+      paintCounter(ctx, theme);
+    }
     if (baristaCount === 0) {
       drawLoaf(ctx, 96, 67, "tuxedo", Math.floor(t / 1.8) % 2);
       drawZzz(116, 60);
@@ -1185,7 +1240,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     // floor: tables, acoustic stage band, customers and the server, back to front
     const things = [
       { y: 70, draw: drawAcousticBand },
-      ...TABLES.map((tb) => ({ y: tb.y + 0.5, draw: () => drawTable(tb) })),
+      ...TABLES.map((tb) => ({ y: tb.y - 0.5, draw: () => drawTable(tb) })),
       ...[...custs.values()].map((c) => ({ y: c.y, draw: () => drawCust(c) })),
       ...[...visitors.values()].map((v) => ({ y: v.y, draw: () => drawVisitor(v) })),
       ...campCats.map((n) => ({ y: n.y, draw: () => drawCampCat(n) })),
