@@ -172,3 +172,30 @@ test("phone-played Cat Derby accepts applyRemoteState progress & finish from pla
   assert.equal(r.progress, 100);
   assert.equal(r.finishedMs, 6100);
 });
+
+test("only the player who opened a Cat Derby lobby can close it while in lobby", () => {
+  let clock = 8_000_000;
+  const eng = createDerbyEngine({ now: () => clock });
+  eng.join({ customerId: "host-1", name: "Mochi", look: { coat: "ginger" } });
+  eng.join({ customerId: "guest-2", name: "Biko", look: { coat: "tuxedo" } });
+  assert.equal(eng.snapshot().hostId, "host-1");
+
+  // Non-host cannot close
+  assert.deepEqual(eng.closeLobby("guest-2"), { ok: false, reason: "NOT_HOST" });
+  assert.equal(eng.snapshot().phase, "lobby");
+
+  // Host can close back to idle
+  assert.deepEqual(eng.closeLobby("host-1"), { ok: true });
+  assert.equal(eng.snapshot().phase, "idle");
+  assert.equal(eng.snapshot().racers.length, 0);
+
+  // POS-opened lobby cannot be closed by a joining customer
+  eng.openLobby();
+  eng.join({ customerId: "guest-2", name: "Biko", look: { coat: "tuxedo" } });
+  assert.equal(eng.snapshot().hostId, null);
+  assert.deepEqual(eng.closeLobby("guest-2"), { ok: false, reason: "NOT_HOST" });
+
+  // Once started, nobody can close it
+  eng.startRace();
+  assert.deepEqual(eng.closeLobby("host-1"), { ok: false, reason: "NOT_IN_LOBBY" });
+});

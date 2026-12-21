@@ -1358,9 +1358,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
     baristas.forEach((b, i) => {
       const o = byId.get(assignment[i]);
       if (o) {
-        const items = o.items?.length ? o.items : [{ name: "", qty: 1 }];
-        const drink = itemsLabel([items[Math.floor(t / 2.5) % items.length]]);
-        tag(`b${i}`, "tag bubble", ambient ? drink : `${o.label ?? o.id} · ${drink}`, b.x, BARISTA_TOP - 3 - (i % 2) * 9);
+        const drink = o.items?.length ? itemsLabel([o.items[Math.floor(t / 2.5) % o.items.length]]) : "";
+        const bubble = ambient ? (drink || "Brewing") : (drink ? `${o.label ?? o.id} · ${drink}` : String(o.label ?? o.id));
+        tag(`b${i}`, "tag bubble", bubble, b.x, BARISTA_TOP - 3 - (i % 2) * 9);
       } else if (b.name) {
         tag(`bn${i}`, "tag barista", b.name, b.x, BARISTA_TOP + Math.min(0, catBounds(b.look ?? b.coat).y0) - 2);
       }

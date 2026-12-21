@@ -45,6 +45,7 @@ export type WallGameState = {
   roomCode?: string | null
   seed?: number
   hostId?: string | null
+  lobbyOwnerId?: string | null
   phase: 'idle' | 'lobby' | 'countdown' | 'racing' | 'podium' | 'cooldown'
   raceId: string | null
   remainingMs: number

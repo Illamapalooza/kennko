@@ -50,6 +50,7 @@ export function createTugOfBrewEngine(opts = {}) {
   let phase = "idle";
   let raceId = null;
   let roomCode = null;
+  let hostCustomerId = null;
   let phaseEndsAt = 0;
   let startedAt = 0;
   let lastCountdownNum = 0;
@@ -84,6 +85,7 @@ export function createTugOfBrewEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
@@ -212,7 +214,14 @@ export function createTugOfBrewEngine(opts = {}) {
   }
 
   function reset() {
-    phase = "idle"; raceId = null; roomCode = null; phaseEndsAt = 0; players = []; rope = 0;
+    phase = "idle"; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; players = []; rope = 0;
+  }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) return { ok: false, reason: "NOT_HOST" };
+    reset();
+    return { ok: true };
   }
 
   function snapshot() {
@@ -223,6 +232,7 @@ export function createTugOfBrewEngine(opts = {}) {
       maxPlayers: 2,
       raceId,
       roomCode,
+      hostId: hostCustomerId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       rope: Number(rope.toFixed(1)),
       winner: lastWinner,
@@ -269,11 +279,13 @@ export function createTugOfBrewEngine(opts = {}) {
       if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
       if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
       raceId = idGen();
+      hostCustomerId = null;
       roomCode = makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
+    closeLobby,
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
     input, applyHostFrame, tick, snapshot, reset,
   };
@@ -290,6 +302,7 @@ export function createAirHockeyEngine(opts = {}) {
   let phase = "idle";
   let raceId = null;
   let roomCode = null;
+  let hostCustomerId = null;
   let phaseEndsAt = 0;
   let startedAt = 0;
   let lastCountdownNum = 0;
@@ -332,6 +345,7 @@ export function createAirHockeyEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
@@ -457,12 +471,19 @@ export function createAirHockeyEngine(opts = {}) {
     return events;
   }
 
-  function reset() { phase = "idle"; raceId = null; roomCode = null; phaseEndsAt = 0; players = []; resetPuck(1); }
+  function reset() { phase = "idle"; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; players = []; resetPuck(1); }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) return { ok: false, reason: "NOT_HOST" };
+    reset();
+    return { ok: true };
+  }
 
   function snapshot() {
     const t = now();
     return {
-      phase, mode: "duel", maxPlayers: 2, raceId, roomCode,
+      phase, mode: "duel", maxPlayers: 2, raceId, roomCode, hostId: hostCustomerId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       puck: { x: Number(puck.x.toFixed(1)), y: Number(puck.y.toFixed(1)) },
       winner: lastWinner,
@@ -511,11 +532,13 @@ export function createAirHockeyEngine(opts = {}) {
       if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
       if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
       raceId = idGen();
+      hostCustomerId = null;
       roomCode = makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
+    closeLobby,
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
     input, applyHostFrame, tick, snapshot, reset,
   };
@@ -541,6 +564,7 @@ export function createTwinBaristasEngine(opts = {}) {
   let phase = "idle";
   let raceId = null;
   let roomCode = null;
+  let hostCustomerId = null;
   let phaseEndsAt = 0;
   let startedAt = 0;
   let lastCountdownNum = 0;
@@ -581,6 +605,7 @@ export function createTwinBaristasEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
@@ -686,12 +711,19 @@ export function createTwinBaristasEngine(opts = {}) {
     return events;
   }
 
-  function reset() { phase = "idle"; raceId = null; roomCode = null; phaseEndsAt = 0; players = []; teamScore = 0; combo = 0; ordersDone = 0; }
+  function reset() { phase = "idle"; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; players = []; teamScore = 0; combo = 0; ordersDone = 0; }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) return { ok: false, reason: "NOT_HOST" };
+    reset();
+    return { ok: true };
+  }
 
   function snapshot() {
     const t = now();
     return {
-      phase, mode: "duel", maxPlayers: 2, raceId, roomCode,
+      phase, mode: "duel", maxPlayers: 2, raceId, roomCode, hostId: hostCustomerId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       teamScore, combo, ordersDone, targetScore: TWIN_TARGET_SCORE,
       ticket, step,
@@ -736,11 +768,13 @@ export function createTwinBaristasEngine(opts = {}) {
       if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
       if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
       raceId = idGen();
+      hostCustomerId = null;
       roomCode = makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
+    closeLobby,
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
     input, applyHostFrame, tick, snapshot, reset,
   };

@@ -55,6 +55,7 @@ export function createDerbyEngine(opts = {}) {
   let mode = "party"; // party | duel
   let roomCode = null;
   let raceId = null;
+  let hostCustomerId = null;
   let phaseStartedAt = 0;
   let phaseEndsAt = 0;
   let raceStartedAt = 0;
@@ -98,6 +99,7 @@ export function createDerbyEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       mode = player.mode === "duel" ? "duel" : "party";
       roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
         ? player.roomCode.trim().toUpperCase().slice(0, 4)
@@ -342,6 +344,7 @@ export function createDerbyEngine(opts = {}) {
       maxPlayers: mode === "duel" ? 2 : MAX_LANES,
       roomCode,
       raceId,
+      hostId: hostCustomerId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       winner: lastWinner,
       racers: racers.map((r) => ({
@@ -366,9 +369,19 @@ export function createDerbyEngine(opts = {}) {
     }
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
+    hostCustomerId = null;
     racers = [];
     enterPhase("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
+  }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) {
+      return { ok: false, reason: "NOT_HOST" };
+    }
+    reset();
+    return { ok: true };
   }
 
   function startRace() {
@@ -389,6 +402,7 @@ export function createDerbyEngine(opts = {}) {
     mode = "party";
     roomCode = null;
     raceId = null;
+    hostCustomerId = null;
     racers = [];
     phaseStartedAt = 0;
     phaseEndsAt = 0;
@@ -419,5 +433,5 @@ export function createDerbyEngine(opts = {}) {
     return true;
   }
 
-  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
+  return { join, openLobby, closeLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }

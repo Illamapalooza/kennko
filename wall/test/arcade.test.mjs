@@ -105,3 +105,17 @@ test("seededRandom is deterministic and createSnapshotSmoother interpolates smoo
   const s2 = sm.smooth({ raceId: "r1", phase: "racing", puck: { x: 95, y: 50 }, racers: [{ id: "p1", progress: 30 }] }, 0.016);
   assert.equal(s2.puck.x, 95);
 });
+
+test("Bean Catch and Perfect Pour allow only the lobby opener to close their lobby", () => {
+  for (const factory of [createBeanCatchEngine, createPerfectPourEngine]) {
+    let clock = 4_000_000;
+    const eng = factory({ now: () => clock });
+    eng.join({ customerId: "opener", name: "Mochi", look: { coat: "ginger" } });
+    eng.join({ customerId: "friend", name: "Biko", look: { coat: "tuxedo" } });
+    assert.equal(eng.snapshot().hostId, "opener");
+    assert.deepEqual(eng.closeLobby("friend"), { ok: false, reason: "NOT_HOST" });
+    assert.equal(eng.snapshot().phase, "lobby");
+    assert.deepEqual(eng.closeLobby("opener"), { ok: true });
+    assert.equal(eng.snapshot().phase, "idle");
+  }
+});

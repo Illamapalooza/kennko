@@ -54,6 +54,7 @@ export function createBeanCatchEngine(opts = {}) {
   let mode = "party";
   let roomCode = null;
   let raceId = null;
+  let hostCustomerId = null;
   let phaseEndsAt = 0;
   let startedAt = 0;
   let lastCountdownNum = 0;
@@ -126,6 +127,7 @@ export function createBeanCatchEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       mode = player.mode === "duel" ? "duel" : "party";
       roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
         ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
@@ -171,6 +173,7 @@ export function createBeanCatchEngine(opts = {}) {
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
+    hostCustomerId = null;
     players = [];
     enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
@@ -366,10 +369,20 @@ export function createBeanCatchEngine(opts = {}) {
     mode = "party";
     roomCode = null;
     raceId = null;
+    hostCustomerId = null;
     players = [];
     items = [];
     popups = [];
     phaseEndsAt = 0;
+  }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) {
+      return { ok: false, reason: "NOT_HOST" };
+    }
+    reset();
+    return { ok: true };
   }
 
   function snapshot() {
@@ -381,6 +394,7 @@ export function createBeanCatchEngine(opts = {}) {
       maxPlayers: mode === "duel" ? 2 : MAX_PLAYERS,
       roomCode,
       raceId,
+      hostId: hostCustomerId,
       remainingMs: phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       winner: lastWinner,
       items: items.map((it) => ({ id: it.id, kind: it.kind, x: Number(it.x.toFixed(1)), y: Number(it.y.toFixed(1)) })),
@@ -429,7 +443,7 @@ export function createBeanCatchEngine(opts = {}) {
     return true;
   }
 
-  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
+  return { join, openLobby, closeLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }
 
 /**
@@ -444,6 +458,7 @@ export function createPerfectPourEngine(opts = {}) {
   let mode = "party";
   let roomCode = null;
   let raceId = null;
+  let hostCustomerId = null;
   let phaseEndsAt = 0;
   let round = 0; // 0..POUR_ROUNDS-1
   let roundEndsAt = 0;
@@ -528,6 +543,7 @@ export function createPerfectPourEngine(opts = {}) {
 
     if (phase === "idle") {
       raceId = idGen();
+      hostCustomerId = player.customerId;
       mode = player.mode === "duel" ? "duel" : "party";
       roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
         ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
@@ -572,6 +588,7 @@ export function createPerfectPourEngine(opts = {}) {
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
+    hostCustomerId = null;
     players = [];
     enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
@@ -738,10 +755,20 @@ export function createPerfectPourEngine(opts = {}) {
     mode = "party";
     roomCode = null;
     raceId = null;
+    hostCustomerId = null;
     players = [];
     round = 0;
     phaseEndsAt = 0;
     roundEndsAt = 0;
+  }
+
+  function closeLobby(customerId) {
+    if (phase !== "lobby") return { ok: false, reason: "NOT_IN_LOBBY" };
+    if (!customerId || !hostCustomerId || customerId !== hostCustomerId) {
+      return { ok: false, reason: "NOT_HOST" };
+    }
+    reset();
+    return { ok: true };
   }
 
   function snapshot() {
@@ -754,6 +781,7 @@ export function createPerfectPourEngine(opts = {}) {
       maxPlayers: mode === "duel" ? 2 : MAX_PLAYERS,
       roomCode,
       raceId,
+      hostId: hostCustomerId,
       remainingMs: phase === "racing" ? Math.max(0, roundEndsAt - t) : phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       round: round + 1,
       totalRounds: POUR_ROUNDS,
@@ -797,5 +825,5 @@ export function createPerfectPourEngine(opts = {}) {
     return true;
   }
 
-  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
+  return { join, openLobby, closeLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }

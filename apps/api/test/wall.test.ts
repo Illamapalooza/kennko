@@ -7,6 +7,8 @@ import { startTestDb, type TestDb } from './pg.js'
 import { seedDevice, seedStaff } from './sync-helpers.js'
 
 const NOW = new Date('2026-11-22T02:00:00Z')
+const ALICE_ID = '11111111-1111-4111-8111-111111111111'
+const BOB_ID = '22222222-2222-4222-8222-222222222222'
 let db: TestDb
 let app: ReturnType<typeof createApp>
 
@@ -14,7 +16,11 @@ beforeAll(async () => {
   db = await startTestDb()
   app = createApp({
     sql: db.sql,
-    verifyUser: async () => ({ userId: 'unused' }),
+    verifyUser: async (token) => {
+      if (token === 'alice-token') return { userId: ALICE_ID }
+      if (token === 'bob-token') return { userId: BOB_ID }
+      throw new Error('invalid token')
+    },
     proofs: fakeProofs(),
     authAdmin: fakeAuthAdmin(),
     now: () => NOW,
@@ -51,15 +57,16 @@ describe('GET /v1/wall', () => {
       insert into shifts (id, device_id, opened_at, opened_by_staff, opening_float_centavos, received_at, updated_at)
       values (${randomUUID()}, ${dev.deviceId}, ${NOW}, ${staffId}, 0, ${NOW}, ${NOW})`
 
+    await db.sql`insert into auth.users (id, email) values (${ALICE_ID}, 'alice@x.test') on conflict do nothing`
     const paidId = randomUUID()
     await db.sql`
       insert into orders (
         id, channel, order_code, fulfilment, fulfil_at, prep_status, payment_status, business_day, ticket_series, ticket_number,
-        customer_name, customer_email, customer_phone, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos,
+        customer_user_id, customer_name, customer_email, customer_phone, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos,
         created_at, updated_at
       ) values (
         ${paidId}, 'online', 'KNK-WALL01', 'pickup', ${NOW}, 'preparing', 'paid', '2026-11-22', 'W', 7,
-        'Secret Full Name', 'secret@x.test', '09171234567', 12000, 0, 0, 12000, ${NOW}, ${NOW}
+        ${ALICE_ID}, 'Secret Full Name', 'secret@x.test', '09171234567', 12000, 0, 0, 12000, ${NOW}, ${NOW}
       )`
     await db.sql`
       insert into order_lines (id, order_id, item_name, variant_code, variant_label, quantity, unit_price_centavos, line_total_centavos)
@@ -75,6 +82,7 @@ describe('GET /v1/wall', () => {
         'Unpaid Person', 'unpaid@x.test', '09170000000', 12000, 0, 0, 12000, ${NOW}, ${NOW}
       )`
 
+    // Anonymous guest sees ONLY order numbers & statuses — never other customers' drink items!
     const res = await app.request('/v1/wall')
     expect(res.status).toBe(200)
     const body = (await res.json()) as PublicWallSnapshot
@@ -86,22 +94,65 @@ describe('GET /v1/wall', () => {
       label: 'W7',
       name: '',
       status: 'preparing',
-      items: [{ name: 'Spanish Latte', qty: 2 }],
+      items: [],
     })
+    expect('isMine' in body.orders[0]!).toBe(false)
     expect(body.activity).toHaveLength(1)
-    expect(body.activity[0]).toMatchObject({
+    expect(body.activity[0]).toEqual({
+      id: 5007,
       number: 7,
       series: 'W',
       label: 'W7',
       prepStatus: 'preparing',
-      items: [{ name: 'Spanish Latte', qty: 2 }],
     })
     expect('name' in body.activity[0]!).toBe(false)
+    expect('items' in body.activity[0]!).toBe(false)
+    expect('fulfilment' in body.activity[0]!).toBe(false)
+    expect('createdAt' in body.activity[0]!).toBe(false)
+    expect('updatedAt' in body.activity[0]!).toBe(false)
     const text = JSON.stringify(body)
+    expect(text).not.toContain('Spanish Latte')
     expect(text).not.toContain('Secret Full Name')
     expect(text).not.toContain('secret@x.test')
     expect(text).not.toContain('09171234567')
     expect(text).not.toContain('Unpaid Person')
+
+    // Signed-in owner (Alice) sees her own order details with isMine: true
+    const aliceRes = await app.request('/v1/wall', {
+      headers: { Authorization: 'Bearer alice-token' },
+    })
+    expect(aliceRes.status).toBe(200)
+    expect(aliceRes.headers.get('cache-control')).toBe('private, no-store')
+    const aliceBody = (await aliceRes.json()) as PublicWallSnapshot
+    expect(aliceBody.orders[0]).toMatchObject({
+      number: 7,
+      label: 'W7',
+      isMine: true,
+      items: [{ name: 'Spanish Latte', qty: 2 }],
+    })
+    expect(aliceBody.activity[0]).toMatchObject({
+      number: 7,
+      label: 'W7',
+      isMine: true,
+      fulfilment: 'pickup',
+      items: [{ name: 'Spanish Latte', qty: 2 }],
+    })
+
+    // Another signed-in customer (Bob) does NOT see Alice's drink details — only ticket W7
+    const bobRes = await app.request('/v1/wall', {
+      headers: { Authorization: 'Bearer bob-token' },
+    })
+    expect(bobRes.status).toBe(200)
+    const bobBody = (await bobRes.json()) as PublicWallSnapshot
+    expect(bobBody.orders[0]!.items).toEqual([])
+    expect(bobBody.activity[0]).toEqual({
+      id: 5007,
+      number: 7,
+      series: 'W',
+      label: 'W7',
+      prepStatus: 'preparing',
+    })
+    expect(JSON.stringify(bobBody)).not.toContain('Spanish Latte')
   })
 
   it('reflects cafe_theme updates on /v1/wall', async () => {
@@ -144,17 +195,14 @@ describe('GET /v1/wall', () => {
     expect(body.activity[0]!.number).toBe(122)
     expect(body.activity.some((a) => a.number === 999)).toBe(false)
     expect(JSON.stringify(body.activity)).not.toContain('Hidden Person')
+    expect(JSON.stringify(body.activity)).not.toContain('Egg Coffee')
     expect(JSON.stringify(body.activity)).not.toContain('09179999999')
     expect(Object.keys(body.activity[0]!).sort()).toEqual([
-      'createdAt',
-      'fulfilment',
       'id',
-      'items',
       'label',
       'number',
       'prepStatus',
       'series',
-      'updatedAt',
     ])
 
     await db.sql`update shop_settings set is_open = false where id = 1`

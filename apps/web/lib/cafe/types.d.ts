@@ -17,6 +17,7 @@ declare module '@/lib/cafe/scene/logic.mjs' {
     number: number
     series: 'C' | 'W'
     label?: string
+    isMine?: boolean
     name: string
     items: { name: string; qty: number }[]
     status: 'queued' | 'preparing' | 'serving' | 'done' | 'cancelled'

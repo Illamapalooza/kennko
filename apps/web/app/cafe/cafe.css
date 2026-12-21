@@ -687,6 +687,35 @@
   background: #fcfdff;
 }
 
+.cafe-activity-row.is-mine {
+  border-color: #0055ff;
+  background: #eef4ff;
+}
+
+.cafe-activity-row.is-masked {
+  background: #f8fafc;
+}
+
+.cafe-activity-mine-badge,
+.cafe-mine-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ffb830;
+  color: #0d1b3d;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.cafe-activity-items.is-redacted {
+  color: #475569;
+  font-weight: 700;
+}
+
 .cafe-activity-ticket {
   display: inline-flex;
   align-items: center;

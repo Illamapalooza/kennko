@@ -41,11 +41,11 @@ export function OrderActivityLog({
   simulating?: boolean
 }) {
   return (
-    <section className="cafe-activity" aria-label="Recent order activity">
+    <section className="cafe-activity" aria-label="Order queue history">
       <header className="cafe-activity-head">
         <div>
-          <h2>Order Activity</h2>
-          <p>Today&rsquo;s recent pours at Kennko Butuan</p>
+          <h2>Order Queue &amp; History</h2>
+          <p>Only your own order details are shown — other orders display their ticket number only</p>
         </div>
         <span className="cafe-activity-count">
           {simulating ? 'Simulated' : items.length > 0 ? `Last ${items.length}` : 'Waiting for first pour'}
@@ -58,20 +58,35 @@ export function OrderActivityLog({
         </p>
       ) : (
         <ol className="cafe-activity-list">
-          {items.map((o) => (
-            <li key={`${o.series}-${o.id}-${o.createdAt}`} className="cafe-activity-row">
-              <span className="cafe-activity-ticket">{ticketLabel(o)}</span>
-              <div className="cafe-activity-body">
-                <strong className="cafe-activity-items">{itemsLabel(o.items) || 'Drink order'}</strong>
-                <span className="cafe-activity-sub">
-                  {FULFILMENT_LABEL[o.fulfilment] ?? o.fulfilment} · {formatRelativeTime(o.updatedAt || o.createdAt, nowMs)}
+          {items.map((o, idx) => {
+            const mine = Boolean(o.isMine)
+            const fulfilmentLabel = mine && o.fulfilment ? (FULFILMENT_LABEL[o.fulfilment] ?? o.fulfilment) : null
+            const ts = mine ? (o.updatedAt || o.createdAt || null) : null
+            return (
+              <li key={`${o.series}-${o.id}-${idx}`} className={`cafe-activity-row${mine ? ' is-mine' : ' is-masked'}`}>
+                <span className="cafe-activity-ticket">{ticketLabel(o)}</span>
+                <div className="cafe-activity-body">
+                  {mine ? (
+                    <>
+                      <strong className="cafe-activity-items">
+                        <span className="cafe-activity-mine-badge">Your order</span>
+                        {itemsLabel(o.items ?? []) || 'Your drink order'}
+                      </strong>
+                      <span className="cafe-activity-sub">
+                        {fulfilmentLabel ? `${fulfilmentLabel}${ts ? ' · ' : ''}` : ''}
+                        {ts ? formatRelativeTime(ts, nowMs) : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <strong className="cafe-activity-items is-redacted">Order {ticketLabel(o)}</strong>
+                  )}
+                </div>
+                <span className={`cafe-activity-status is-${o.prepStatus}`}>
+                  {STATUS_LABEL[o.prepStatus] ?? o.prepStatus}
                 </span>
-              </div>
-              <span className={`cafe-activity-status is-${o.prepStatus}`}>
-                {STATUS_LABEL[o.prepStatus] ?? o.prepStatus}
-              </span>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ol>
       )}
     </section>

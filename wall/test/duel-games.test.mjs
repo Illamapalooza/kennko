@@ -134,3 +134,17 @@ test("phone-hosted 2P Air Hockey mirrors authoritative duel_frame and finishes o
   assert.equal(eng.snapshot().phase, "podium");
   assert.equal(fin.payload.winnerCustomerId, "p1");
 });
+
+test("all 2P duel engines allow only the lobby opener to close their waiting lobby", () => {
+  for (const factory of [createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine]) {
+    let clock = 5_000_000;
+    const eng = factory({ now: () => clock });
+    eng.join({ customerId: "opener", name: "Mochi", look: { coat: "ginger" } });
+    assert.equal(eng.snapshot().phase, "lobby");
+    assert.equal(eng.snapshot().hostId, "opener");
+    assert.deepEqual(eng.closeLobby("stranger"), { ok: false, reason: "NOT_HOST" });
+    assert.equal(eng.snapshot().phase, "lobby");
+    assert.deepEqual(eng.closeLobby("opener"), { ok: true });
+    assert.equal(eng.snapshot().phase, "idle");
+  }
+});

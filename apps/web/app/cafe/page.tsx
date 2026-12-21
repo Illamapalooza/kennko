@@ -9,7 +9,7 @@ import './cafe.css'
 
 export const dynamic = 'force-dynamic'
 
-async function loadInitialWall() {
+async function loadInitialWall(accessToken?: string | null) {
   const base = apiBase()
   const fallback = {
     now: Date.now(),
@@ -26,7 +26,13 @@ async function loadInitialWall() {
   }
   if (!base) return fallback
   try {
-    const res = await fetch(`${base}/v1/wall`, { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    const headers: Record<string, string> = {}
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+    const res = await fetch(`${base}/v1/wall`, {
+      cache: 'no-store',
+      headers,
+      signal: AbortSignal.timeout(5000),
+    })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return await res.json()
   } catch {
@@ -35,12 +41,15 @@ async function loadInitialWall() {
 }
 
 export default async function CafePage({ searchParams }: { searchParams?: Promise<{ theme?: string; sim?: string }> }) {
-  const [initial, supabase, params] = await Promise.all([
-    loadInitialWall(),
+  const [supabase, params] = await Promise.all([
     getServerClient(),
     searchParams ?? Promise.resolve({} as { theme?: string; sim?: string }),
   ])
-  const { data } = await supabase.auth.getUser()
+  const [{ data }, sessionRes] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.auth.getSession(),
+  ])
+  const initial = await loadInitialWall(sessionRes.data.session?.access_token ?? null)
   let isAdmin = false
   if (data.user) {
     try {

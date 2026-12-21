@@ -99,6 +99,7 @@ export function DerbyController({
   const [justUnlocked, setJustUnlocked] = useState(false)
   const [lastAward, setLastAward] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
+  const [closingLobby, setClosingLobby] = useState(false)
   const [playMode, setPlayMode] = useState<PlayMode>('duel')
   const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tug')
   const [roomCodeInput, setRoomCodeInput] = useState('')
@@ -127,6 +128,8 @@ export function DerbyController({
     if (wallState.phase === 'lobby') {
       setLastAward(null)
       setJustUnlocked(false)
+    } else {
+      setClosingLobby(false)
     }
   }, [wallState.phase, wallState.raceId])
 
@@ -229,6 +232,28 @@ export function DerbyController({
     })
   }
 
+  function handleCloseLobby() {
+    if (!connected || wallState.phase !== 'lobby') return
+    setClosingLobby(true)
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12)
+    const sendClose = () =>
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'derby_close_lobby',
+        payload: {
+          customerId: cat.customerId,
+          raceId: wallState.raceId,
+        },
+      })
+    sendClose()
+    setTimeout(() => {
+      setClosingLobby((still) => {
+        if (still) sendClose()
+        return still
+      })
+    }, 1200)
+  }
+
   function handleJoin() {
     if (!connected) return
     setJoining(true)
@@ -264,6 +289,10 @@ export function DerbyController({
   const lobbyTimerSuffix = secondsLeft > 0 ? ` · Closes in ${lobbyMins}:${lobbySecs}` : ''
   const maxP = wallState.maxPlayers ?? 6
   const canJoin = connected && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
+  const isLobbyOwner =
+    wallState.phase === 'lobby' &&
+    Boolean(wallState.lobbyOwnerId) &&
+    wallState.lobbyOwnerId === cat.customerId
 
   const shownGame: ArcadeGame = wallState.phase === 'idle' ? selectedGame : activeGame
   let padTitle = joining ? 'Opening Lobby…' : 'Open Lobby'
@@ -499,17 +528,39 @@ export function DerbyController({
           remoteDuelInputsRef={remoteDuelInputsRef}
         />
       ) : wallState.phase === 'idle' && (playMode === 'solo' || playMode === 'cat') ? null : (
-        <button
-          type="button"
-          className="play-pad"
-          disabled={!canJoin}
-          onClick={handleJoin}
-        >
-          <span>
-            <span className="play-pad-title">{padTitle}</span>
-            <span className="play-pad-sub">{padSub}</span>
-          </span>
-        </button>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <button
+            type="button"
+            className="play-pad"
+            disabled={!canJoin}
+            onClick={handleJoin}
+          >
+            <span>
+              <span className="play-pad-title">{padTitle}</span>
+              <span className="play-pad-sub">{padSub}</span>
+            </span>
+          </button>
+          {isLobbyOwner ? (
+            <button
+              type="button"
+              disabled={!connected || closingLobby}
+              onClick={handleCloseLobby}
+              style={{
+                minHeight: 46,
+                borderRadius: 14,
+                border: '2px solid #dc2626',
+                background: '#fff5f5',
+                color: '#b91c1c',
+                fontWeight: 900,
+                fontSize: '0.9rem',
+                cursor: connected && !closingLobby ? 'pointer' : 'not-allowed',
+                opacity: connected && !closingLobby ? 1 : 0.65,
+              }}
+            >
+              {closingLobby ? 'Closing Lobby…' : '✕ Close Lobby'}
+            </button>
+          ) : null}
+        </div>
       )}
 
       <div className="play-meta">

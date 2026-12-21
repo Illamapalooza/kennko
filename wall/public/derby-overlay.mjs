@@ -113,6 +113,12 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
         if (res?.result === "PERFECT!") sfx?.playArcade?.("pourPerfect");
         else if (res?.result === "GREAT!") sfx?.playArcade?.("pourGreat");
         else if (res?.result === "OVERFLOW!") sfx?.playArcade?.("pourOverflow");
+      } else if (event === "derby_close_lobby") {
+        const res = currentEngine().closeLobby?.(payload?.customerId);
+        if (res?.ok) {
+          smoother.reset();
+          broadcastState(true);
+        }
       } else if (event === "derby_ping") {
         broadcastState(true);
       } else if (event === "cat_action") {
@@ -133,7 +139,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       maxPlayers: snap.maxPlayers ?? 6,
       roomCode: snap.roomCode ?? null,
       seed: matchSeed,
-      hostId: firstHuman?.id ?? null,
+      hostId: snap.hostId ?? firstHuman?.id ?? null,
+      lobbyOwnerId: snap.hostId ?? null,
       phase: snap.phase,
       raceId: snap.raceId,
       remainingMs: snap.remainingMs,

@@ -153,17 +153,44 @@ export function LiveCafeWall({
     ? [...snap.orders]
         .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
         .slice(0, 20)
-        .map((o) => ({
-          id: o.id,
-          number: o.number,
-          series: o.series === 'W' ? 'W' : 'C',
-          ...(o.label ? { label: o.label } : {}),
-          items: o.items,
-          fulfilment: o.fulfilment ?? 'dine_in',
-          prepStatus: (o.prepStatus as PublicWallActivityItem['prepStatus']) ?? (o.status === 'done' ? 'completed' : o.status === 'serving' ? 'ready' : o.status === 'preparing' ? 'preparing' : 'placed'),
-          createdAt: o.createdAt ?? snap.now ?? Date.now(),
-          updatedAt: o.updatedAt ?? o.createdAt ?? snap.now ?? Date.now(),
-        }))
+        .map((o, idx) =>
+          idx === 0
+            ? {
+                id: o.id,
+                number: o.number,
+                series: o.series === 'W' ? 'W' : 'C',
+                ...(o.label ? { label: o.label } : {}),
+                isMine: true,
+                items: o.items,
+                fulfilment: o.fulfilment ?? 'dine_in',
+                prepStatus:
+                  (o.prepStatus as PublicWallActivityItem['prepStatus']) ??
+                  (o.status === 'done'
+                    ? 'completed'
+                    : o.status === 'serving'
+                      ? 'ready'
+                      : o.status === 'preparing'
+                        ? 'preparing'
+                        : 'placed'),
+                createdAt: o.createdAt ?? snap.now ?? Date.now(),
+                updatedAt: o.updatedAt ?? o.createdAt ?? snap.now ?? Date.now(),
+              }
+            : {
+                id: o.id,
+                number: o.number,
+                series: o.series === 'W' ? 'W' : 'C',
+                ...(o.label ? { label: o.label } : {}),
+                prepStatus:
+                  (o.prepStatus as PublicWallActivityItem['prepStatus']) ??
+                  (o.status === 'done'
+                    ? 'completed'
+                    : o.status === 'serving'
+                      ? 'ready'
+                      : o.status === 'preparing'
+                        ? 'preparing'
+                        : 'placed'),
+              },
+        )
     : (snap.activity ?? [])
 
   return (
@@ -279,9 +306,12 @@ export function LiveCafeWall({
                 <ol className="cafe-rows">
                   {view.preparing.shown.length === 0 ? <li className="cafe-empty">—</li> : null}
                   {view.preparing.shown.map((o) => (
-                    <li key={o.id}>
+                    <li key={o.id} className={o.isMine ? 'is-mine' : undefined}>
                       <strong>{shownNumber(o)}</strong>
-                      <div><b>{itemsLabel(o.items)}</b></div>
+                      <div>
+                        <b>{o.isMine ? (itemsLabel(o.items) || 'Your order') : 'Preparing'}</b>
+                        {o.isMine ? <small className="cafe-mine-tag">Your order</small> : null}
+                      </div>
                     </li>
                   ))}
                 </ol>
@@ -293,9 +323,12 @@ export function LiveCafeWall({
                 <ol className="cafe-rows">
                   {view.serving.shown.length === 0 ? <li className="cafe-empty">—</li> : null}
                   {view.serving.shown.map((o) => (
-                    <li key={o.id}>
+                    <li key={o.id} className={o.isMine ? 'is-mine' : undefined}>
                       <strong>{shownNumber(o)}</strong>
-                      <div><b>{itemsLabel(o.items)}</b></div>
+                      <div>
+                        <b>{o.isMine ? (itemsLabel(o.items) || 'Your order') : 'Ready for pickup'}</b>
+                        {o.isMine ? <small className="cafe-mine-tag">Your order</small> : null}
+                      </div>
                     </li>
                   ))}
                 </ol>

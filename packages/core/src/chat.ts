@@ -5,11 +5,12 @@ export type PublicWallActivityItem = {
   number: number
   series: 'C' | 'W'
   label?: string
-  items: { name: string; qty: number }[]
-  fulfilment: string
+  isMine?: boolean
+  items?: { name: string; qty: number }[]
+  fulfilment?: string
   prepStatus: PrepStatus
-  createdAt: number
-  updatedAt: number
+  createdAt?: number
+  updatedAt?: number
 }
 
 export type ChatThreadStatus = 'open' | 'resolved'
