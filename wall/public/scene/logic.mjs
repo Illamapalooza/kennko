@@ -1,10 +1,22 @@
 // Scene bookkeeping with no DOM in it, so it can be tested in node.
 
 export const COATS = ["ginger", "tuxedo", "tabby", "white", "calico", "siamese", "black", "cream"];
+export const BODIES = ["tall", "chubby", "fat", "classic", "smol"];
 
 /** The same order is the same cat from the door to the table. */
 export function coatFor(orderId) {
   return COATS[(orderId * 5 + 2) % COATS.length];
+}
+
+/** Deterministic body size variety (slim/tall, chubby, fat, classic, smol) for an order id or visitor key. */
+export function bodyFor(seed) {
+  if (typeof seed === "number" && Number.isFinite(seed)) {
+    return BODIES[Math.abs(Math.trunc(seed) * 3 + 1) % BODIES.length];
+  }
+  const s = String(seed ?? "");
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return BODIES[Math.abs(h) % BODIES.length];
 }
 
 /**

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import {
-  drawCat, catBounds, COSMETICS, COAT_COLOURS, COAT_KEYS, SLOTS, isKnownKey, CAT_W, CAT_H,
+  drawCat, drawFatCat, catBounds, COSMETICS, COAT_COLOURS, COAT_KEYS, SLOTS, CAT_ACTIONS, FAT_CAT_SPRITES, isKnownKey, CAT_W, CAT_H,
 } from "../src/pixel-cats.js";
 
 /** A fake canvas context that records every fillRect with the fillStyle at that moment. */
@@ -137,4 +137,20 @@ test("the module has no import statement and touches no document or window", () 
   const src = fs.readFileSync(new URL("../src/pixel-cats.js", import.meta.url), "utf8");
   assert.doesNotMatch(src, /^\s*import[\s{(*"']/m);
   assert.doesNotMatch(src, /\bdocument\b|\bwindow\b/);
+});
+
+test("drawFatCat supports sip coffee and all canonical cafe actions with rectangular 20px rows", () => {
+  assert.ok(CAT_ACTIONS.includes("sip"));
+  for (const key of ["sipHold", "sipDrink", "idle", "happyUp", "loafAwake", "sleepA"]) {
+    const rows = FAT_CAT_SPRITES[key];
+    assert.ok(Array.isArray(rows) && rows.length > 0, `${key} rows`);
+    for (const row of rows) assert.equal(row.length, 20, `${key} width 20`);
+  }
+  const r1 = recorder();
+  drawFatCat(r1.ctx, 20, 20, { coat: "ginger", hat: "beanie" }, { state: "sip", t: 0 });
+  const r2 = recorder();
+  drawFatCat(r2.ctx, 20, 20, { coat: "ginger", hat: "beanie" }, { state: "sip", t: 1 });
+  assert.ok(r1.calls.length > 100);
+  assert.ok(r2.calls.length > 100);
+  assert.notDeepEqual(r1.calls, r2.calls, "sip alternates between holding cup and raising cup to drink");
 });

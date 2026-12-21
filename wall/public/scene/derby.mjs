@@ -1,6 +1,7 @@
 // Pure Kennko Cat Derby race engine (zero DOM/network dependencies; unit tested in wall/test/derby.test.mjs).
 
 export const LOBBY_MS = 15_000;
+export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
 export const COUNTDOWN_MS = 3_000;
 export const RACE_MAX_MS = 25_000;
 export const PODIUM_MS = 8_000;
@@ -102,8 +103,8 @@ export function createDerbyEngine(opts = {}) {
         ? player.roomCode.trim().toUpperCase().slice(0, 4)
         : null;
       racers = [];
-      // Lobby waits until full (2/2 in duel, 6/6 in party) or explicitly started from POS.
-      enterPhase("lobby", 0, t);
+      // Lobby waits until full (2/2 in duel, 6/6 in party), explicitly started from POS, or 5m inactivity.
+      enterPhase("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
       return { ok: false, reason: "WRONG_ROOM" };
     }
@@ -132,10 +133,13 @@ export function createDerbyEngine(opts = {}) {
     });
 
     // Auto-start countdown as soon as all lanes are filled (2/2 in duel, 6/6 in party).
+    // Otherwise reset the 5-minute inactivity auto-close timer on each new join.
     let autoStarted = false;
     if (racers.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
+    } else {
+      phaseEndsAt = t + LOBBY_IDLE_TIMEOUT_MS;
     }
     return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
@@ -248,7 +252,11 @@ export function createDerbyEngine(opts = {}) {
     const events = [];
 
     if (phase === "lobby") {
-      // Lobby waits until 6/6 humans join or POS explicitly calls startRace().
+      // Auto-close lobby after 5 minutes with no new players joining.
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
       return events;
     }
 
@@ -280,7 +288,7 @@ export function createDerbyEngine(opts = {}) {
           const wave = Math.sin(elapsed / 900 + r.lane * 1.7) * 0.75;
           r.speed = Math.max(2.5, r.pace + wave);
           r.progress = Math.min(TRACK_LENGTH, r.progress + r.speed * dt);
-        } else {
+        } else if (!r.phoneControlled) {
           r.speed = Math.max(0, r.speed - FRICTION_PER_SEC * dt);
           const mult = t < r.boostUntil ? BOOST_MULTIPLIER : 1;
           const stepSpeed = (BASE_SPEED + r.speed) * mult;
@@ -359,7 +367,7 @@ export function createDerbyEngine(opts = {}) {
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
     racers = [];
-    enterPhase("lobby", 0, t);
+    enterPhase("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
   }
 
@@ -387,5 +395,29 @@ export function createDerbyEngine(opts = {}) {
     raceStartedAt = 0;
   }
 
-  return { join, openLobby, startRace, input, tick, snapshot, reset };
+  function applyRemoteState(payload) {
+    if (phase !== "racing" || !payload || typeof payload.customerId !== "string") return false;
+    if (payload.raceId && raceId && payload.raceId !== raceId) return false;
+    const r = racers.find((x) => !x.isBot && x.id === payload.customerId);
+    if (!r) return false;
+    const t = now();
+    r.phoneControlled = true;
+    if (typeof payload.progress === "number" && Number.isFinite(payload.progress)) {
+      r.progress = Math.max(r.progress, Math.min(TRACK_LENGTH, payload.progress));
+    }
+    if (typeof payload.tapCount === "number" && Number.isFinite(payload.tapCount)) {
+      r.tapCount = Math.max(r.tapCount, Math.min(300, Math.floor(payload.tapCount)));
+    }
+    if (payload.usedBoost) r.usedBoost = true;
+    if (payload.boosted) r.boostUntil = Math.max(r.boostUntil, t + 260);
+    if (r.finishedMs === null && (payload.finishedMs !== null && typeof payload.finishedMs === "number" || r.progress >= TRACK_LENGTH)) {
+      const elapsed = Math.max(5000, Math.round(t - raceStartedAt));
+      r.finishedMs = typeof payload.finishedMs === "number" ? Math.max(5000, Math.round(payload.finishedMs)) : elapsed;
+      r.progress = TRACK_LENGTH;
+    }
+    rankRacers();
+    return true;
+  }
+
+  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }

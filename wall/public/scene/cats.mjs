@@ -28,6 +28,101 @@ export const CAT_FRONT = [
 export const CAT_W = CAT_FRONT[0].length;
 export const CAT_H = CAT_FRONT.length;
 
+// Body size variants sharing the exact same coat letters (o, f, d, c, k, w, p, e, a) so every coat and cosmetic fits.
+// Each variant aligns its feet to y + CAT_H and centers horizontally on x + CAT_W / 2.
+export const CAT_BODIES = {
+  smol: {
+    rows: [
+      ".oo.....oo..",
+      "ofpo...opfo.",
+      "offoooooffo.",
+      "occfdfdfkko.",
+      "offefffeffo.",
+      "offefffeffo.",
+      "offfwpwfffo.",
+      ".offwwwffo..",
+      "..ooooooo...",
+      "..ofaaafo.o.",
+      "..ofaaafoo..",
+      "..ofooofo...",
+      "..oo...oo...",
+    ],
+    w: 12, h: 13, blinkRow: 5, headDx: 0, headDy: 2, neckDy: 2, heldDx: -1, heldDy: 1, visorY: 2, apronCols: [3, 7], apronTop: 9, apronBot: 12,
+  },
+  classic: {
+    rows: CAT_FRONT,
+    w: CAT_W, h: CAT_H, blinkRow: 6, headDx: 0, headDy: 0, neckDy: 0, heldDx: 0, heldDy: 0, visorY: 2, apronCols: [3, 9], apronTop: 10, apronBot: 15,
+  },
+  tall: {
+    rows: [
+      ".oo.....oo..",
+      "ofpo...opfo.",
+      "offo...offo.",
+      "offoooooffo.",
+      "occfdfdfkko.",
+      "occcfffkkko.",
+      "offefffeffo.",
+      "offefffeffo.",
+      "offfwpwfffo.",
+      ".offwwwffo..",
+      "..ooooooo...",
+      "..ofaaafo...",
+      "..ofaaafo..o",
+      "..ofaaafo..o",
+      "..ofaaafo.o.",
+      "..ofaaafoo..",
+      "..ofooofo...",
+      "..ofo.ofo...",
+      "..oo...oo...",
+    ],
+    w: 12, h: 19, blinkRow: 7, headDx: 0, headDy: -2, neckDy: -2, heldDx: -1, heldDy: 0, visorY: 3, apronCols: [3, 7], apronTop: 11, apronBot: 16,
+  },
+  chubby: {
+    rows: [
+      "..oo........oo...",
+      ".ofpo......opfo..",
+      ".offfoooooofffo..",
+      ".occfdfdfdfkkko..",
+      "oocccffffffkkkoo.",
+      "offfeffffffefffo.",
+      "offfeffffffefffo.",
+      "offffwwppwwffffo.",
+      ".offffwwwwffffo..",
+      "..oooooooooooo...",
+      ".offfaaaaaafffo..",
+      "offfaaaaaaaafffo.",
+      "offfaaaaaaaafffoo",
+      "offfaaaaaaaafffo.",
+      ".offfaaaaaafffo..",
+      "..ooo......ooo...",
+    ],
+    w: 17, h: 16, blinkRow: 6, headDx: 0, headDy: 0, neckDy: 0, heldDx: 2, heldDy: 0, visorY: 2, apronCols: [4, 11], apronTop: 10, apronBot: 15,
+  },
+  fat: {
+    rows: [
+      "...oo........oo....",
+      "..ofpo......opfo...",
+      "..offfoooooofffo...",
+      ".ooccfdfdfdfkkkoo..",
+      ".occccffffffkkkko..",
+      ".offooffffffooffo..",
+      ".offfeffffffefffo..",
+      ".offffwwppwwffffo..",
+      "..offffwwwwffffo...",
+      "..oooooooooooooo...",
+      ".offfaaaaaaaafffo..",
+      "offfaaaaaaaaaafffo.",
+      "offfaaaaaaaaaafffoo",
+      "offfaaaaaaaaaafffo.",
+      "offfaaaaaaaaaafffo.",
+      ".offoaaaaaaaaoffo..",
+      "..ooo..oooo..ooo...",
+    ],
+    w: 19, h: 17, blinkRow: 6, headDx: 0, headDy: -1, neckDy: -1, heldDx: 3, heldDy: 0, visorY: 2, apronCols: [5, 13], apronTop: 10, apronBot: 16,
+  },
+};
+export const BODY_KEYS = Object.keys(CAT_BODIES);
+
 const coat = (f, o) => ({ o: INK, f, d: f, c: f, k: f, w: "#ffffff", p: "#ff9db0", e: INK, a: "#ffffff", ...o });
 export const COAT_COLOURS = {
   ginger: coat("#f2a03c", { d: "#c9701c", w: "#fff3df", a: "#fff3df" }),
@@ -295,55 +390,69 @@ const normalise = (look) => (typeof look === "string" ? { coat: look } : look ??
 const overlaysOf = (look) =>
   ["neck", "face", "hat", "held"].filter((s) => isKnownKey(s, look[s])).map((s) => lookupCosmetic(look[s]));
 
+const bodyOf = (look, o) => {
+  const k = o?.body ?? look?.body;
+  return own(CAT_BODIES, k) ? CAT_BODIES[k] : CAT_BODIES.classic;
+};
+
 /**
- * Draw a standing cat with its top-left at (x, y).
+ * Draw a standing cat anchored to the classic 14 x 16 box at (x, y) (feet at y + CAT_H, centered on x + CAT_W / 2).
  * @param {CanvasRenderingContext2D} ctx
- * @param look a coat name, or { coat, hat?, face?, neck?, held? }
- * @param {{flip?: boolean, apron?: boolean, blink?: boolean, rows?: number}} [o] rows: draw only the top N rows
+ * @param look a coat name, or { coat, body?, hat?, face?, neck?, held? }
+ * @param {{flip?: boolean, apron?: boolean, blink?: boolean, rows?: number, body?: string}} [o] rows: draw only the top N rows
  */
 export function drawCat(ctx, x, y, look, o = {}) {
   const l = normalise(look);
   const pal = COAT_COLOURS[l.coat] ?? COAT_COLOURS.ginger;
-  const rows = Math.min(o.rows ?? CAT_H, CAT_H);
-  const px = (c) => x + (o.flip ? CAT_W - 1 - c : c);
+  const B = bodyOf(l, o);
+  const ox = x + Math.floor((CAT_W - B.w) / 2);
+  const oy = y + (CAT_H - B.h);
+  const rows = Math.min(o.rows ?? B.h, B.h);
+  const px = (c) => ox + (o.flip ? B.w - 1 - c : c);
   for (let r = 0; r < rows; r++) {
-    const line = CAT_FRONT[r];
-    for (let c = 0; c < CAT_W; c++) {
+    const line = B.rows[r];
+    for (let c = 0; c < B.w; c++) {
       let ch = line[c];
       if (ch === ".") continue;
-      if (ch === "e" && o.blink) ch = r === 6 ? "o" : "f";
+      if (ch === "e" && o.blink) ch = r === B.blinkRow ? "o" : "f";
       ctx.fillStyle = ch === "a" && o.apron ? BLUE : pal[ch];
-      ctx.fillRect(px(c), y + r, 1, 1);
+      ctx.fillRect(px(c), oy + r, 1, 1);
     }
   }
   if (o.apron) {
     // barista visor, blue apron straps, wide blue apron bib, and white badge
+    const [ac0, ac1] = B.apronCols;
+    const mid = Math.floor((ac0 + ac1) / 2);
     ctx.fillStyle = BLUE;
-    if (rows > 2) ctx.fillRect(x + (o.flip ? 5 : 4), y + 2, 5, 1);
-    if (rows > 9) {
-      ctx.fillRect(px(3), y + 9, 1, rows > 10 ? 2 : 1);
-      ctx.fillRect(px(9), y + 9, 1, rows > 10 ? 2 : 1);
+    if (rows > B.visorY) ctx.fillRect(ox + (o.flip ? Math.ceil((B.w - 5) / 2) : Math.floor((B.w - 5) / 2)), oy + B.visorY, 5, 1);
+    if (rows > B.apronTop - 1) {
+      ctx.fillRect(px(ac0), oy + B.apronTop - 1, 1, rows > B.apronTop ? 2 : 1);
+      ctx.fillRect(px(ac1), oy + B.apronTop - 1, 1, rows > B.apronTop ? 2 : 1);
     }
-    for (let r = 10; r < Math.min(15, rows); r++) {
-      for (let c = 3; c <= 9; c++) ctx.fillRect(px(c), y + r, 1, 1);
+    for (let r = B.apronTop; r < Math.min(B.apronBot, rows); r++) {
+      for (let c = ac0; c <= ac1; c++) ctx.fillRect(px(c), oy + r, 1, 1);
     }
-    if (rows > 11) {
+    if (rows > B.apronTop + 1) {
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(px(6), y + 11, 1, 1);
-      if (rows > 13) {
+      ctx.fillRect(px(mid), oy + B.apronTop + 1, 1, 1);
+      if (rows > B.apronTop + 3) {
         ctx.fillStyle = AMBER;
-        ctx.fillRect(px(5), y + 13, 3, 1);
+        ctx.fillRect(o.flip ? px(mid + 1) : px(mid - 1), oy + B.apronTop + 3, 3, 1);
       }
     }
   }
+  const cpx = (c) => x + (o.flip ? CAT_W - 1 - c : c);
+  const clipY = oy + rows;
   for (const cos of overlaysOf(l)) {
+    const adx = cos.slot === "held" ? B.heldDx : B.headDx;
+    const ady = cos.slot === "held" ? B.heldDy : cos.slot === "neck" ? B.neckDy : B.headDy;
     cos.rows.forEach((line, r) => {
-      const row = cos.dy + r;
-      if (row >= rows) return;
+      const yy = y + cos.dy + ady + r;
+      if (yy >= clipY) return;
       for (let c = 0; c < line.length; c++) {
         if (line[c] === ".") continue;
         ctx.fillStyle = cos.colours[line[c]];
-        ctx.fillRect(px(cos.dx + c), y + row, 1, 1);
+        ctx.fillRect(cpx(cos.dx + adx + c), yy, 1, 1);
       }
     });
   }
@@ -351,12 +460,18 @@ export function drawCat(ctx, x, y, look, o = {}) {
 
 /** The box (in cat pixels, inclusive) around the cat and its overlays: { x0, y0, x1, y1 }. Not flipped. */
 export function catBounds(look) {
-  const b = { x0: 0, y0: 0, x1: CAT_W - 1, y1: CAT_H - 1 };
-  for (const cos of overlaysOf(normalise(look))) {
-    b.x0 = Math.min(b.x0, cos.dx);
-    b.y0 = Math.min(b.y0, cos.dy);
-    b.x1 = Math.max(b.x1, cos.dx + cos.rows[0].length - 1);
-    b.y1 = Math.max(b.y1, cos.dy + cos.rows.length - 1);
+  const l = normalise(look);
+  const B = bodyOf(l);
+  const dx0 = Math.floor((CAT_W - B.w) / 2);
+  const dy0 = CAT_H - B.h;
+  const b = { x0: dx0, y0: dy0, x1: dx0 + B.w - 1, y1: dy0 + B.h - 1 };
+  for (const cos of overlaysOf(l)) {
+    const adx = cos.slot === "held" ? B.heldDx : B.headDx;
+    const ady = cos.slot === "held" ? B.heldDy : cos.slot === "neck" ? B.neckDy : B.headDy;
+    b.x0 = Math.min(b.x0, cos.dx + adx);
+    b.y0 = Math.min(b.y0, cos.dy + ady);
+    b.x1 = Math.max(b.x1, cos.dx + adx + cos.rows[0].length - 1);
+    b.y1 = Math.max(b.y1, cos.dy + ady + cos.rows.length - 1);
   }
   return b;
 }
@@ -373,4 +488,376 @@ export function drawLoaf(ctx, x, y, coatName, breathe = 0) {
   R(pal.p, 1, 1, 1, 1); R(pal.p, 6, 1, 1, 1);
   R(pal.e === INK ? INK : "#22263a", 2, 5, 2, 1); R(pal.e === INK ? INK : "#22263a", 5, 5, 2, 1);
   R(pal.p, 4, 6, 1, 1);
+}
+
+// ============================================================================
+// Unified Pure Pixel-Art Fat Cat Engine (20x16 seated/walk/happy/barista, 20x14 awake & sleep loaf)
+// Zero pink in ears, matching 2px jewel eyes (u pupil + e/r iris), 1px pink nose, 1px cheek whiskers,
+// crisp 1px #1a2340 outline, all 8 Kennko coats, and all 41 cosmetics persisted across every action.
+// ============================================================================
+const fatPal = (f, d, w, s, e, extra = {}) => ({
+  o: INK, f, d, c: f, k: f, w, s, p: "#ff8fab", u: extra.o ?? INK, e, r: extra.r ?? e, t: d,
+  b: BLUE, l: "#4d94ff", a: AMBER, h: WHITE, m: "#cfd8eb", n: "#8d97b3", ...extra,
+});
+
+export const FAT_COAT_PALETTES = {
+  ginger:  fatPal("#e69138", "#b85d19", "#f6c978", "#9c4814", "#3ea856"),
+  tuxedo:  fatPal("#383d50", "#252938", "#edf1f8", "#1d202d", "#f5c842", { o: "#141826", u: "#141826" }),
+  tabby:   fatPal("#9ea5b2", "#697180", "#e7ecf5", "#515866", "#c44545"),
+  white:   fatPal("#ffffff", "#cfd6e4", "#ffffff", "#adb8cc", "#2f80ed", { r: "#e08b2c" }),
+  calico:  fatPal("#fbf6ea", "#e8c49a", "#fffdf7", "#cfc4b4", "#2f80ed", { c: "#f09a3e", k: "#4a4350", t: "#f09a3e" }),
+  siamese: fatPal("#f1e2c9", "#825d4c", "#f8eee0", "#b89c82", "#38bdf8", { c: "#6d4c3d", k: "#6d4c3d", t: "#5c4034", p: "#5c4034" }),
+  black:   fatPal("#343848", "#222532", "#3b4052", "#1c1f2b", "#8de05a", { o: "#141826", u: "#141826", p: "#8b728e" }),
+  cream:   fatPal("#f6dba8", "#d9ab62", "#fff8e8", "#c2944c", "#c97d28"),
+};
+
+const FAT_IDLE_A = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..occfdfdfkko.......",
+  ".ooccfffffkkoo......",
+  "oofffufffufffoo.....",
+  ".offfefffrfffo......",
+  "ooffffwpwffffoo.....",
+  "..offfwwwfffo.......",
+  ".offfwwwwwfffo......",
+  ".ocffwwwwwffko...oo.",
+  "ocfffwwwwwfffko.oto.",
+  "offffwwwwwffffo.ofo.",
+  "offfswwwwwsfffo.oto.",
+  "odwfswwwwwsfwdo.ofo.",
+  "odwoswwswwsowdooto..",
+  ".ooooooooooooooo....",
+];
+const FAT_IDLE_TAIL_B = [...FAT_IDLE_A];
+FAT_IDLE_TAIL_B[9]  = ".ocffwwwwwffko....oo";
+FAT_IDLE_TAIL_B[10] = "ocfffwwwwwfffko..oto";
+FAT_IDLE_TAIL_B[11] = "offffwwwwwffffo..ofo";
+
+const FAT_IDLE_BLINK = [...FAT_IDLE_A];
+FAT_IDLE_BLINK[4] = "oofffffffffffoo.....";
+FAT_IDLE_BLINK[5] = ".offfofffofffo......";
+
+const FAT_HAPPY_DOWN = [...FAT_IDLE_A];
+FAT_HAPPY_DOWN[4] = "oofffofffofffoo.....";
+FAT_HAPPY_DOWN[5] = ".offpfffffpffo......";
+
+const FAT_HAPPY_UP = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..occfdfdfkko.......",
+  ".ooccfffffkkoo......",
+  "oofffofffofffoo.....",
+  ".offpfffffpffo......",
+  "ooffffwpwffffoo.....",
+  ".oooffwwwffooo......",
+  "owwofwwwwwfowwo.....",
+  "owwofwwwwwfowwo..oo.",
+  ".ooofwwwwwfooo..oto.",
+  "offffwwwwwffffo.ofo.",
+  "offffwwwwwffffo.oto.",
+  "odwwfwwwwwfwwdo.ofo.",
+  "odwwoooooowwdooto...",
+  ".ooooooooooooooo....",
+];
+
+const FAT_BARISTA_IDLE = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..ooollllbooo.......",
+  ".ooobbbbbbbboo......",
+  "oofffufffufffoo.....",
+  ".offfefffrfffo......",
+  "ooffffwpwffffoo.....",
+  "..ooobbbbbooo.......",
+  ".offobbhbbboffo.....",
+  ".ocfobbbbbbofko..oo.",
+  "ocffoobbbbooffko.oto",
+  "offfffobboffffo.ofo.",
+  "offfswwwwwsfffo.oto.",
+  "odwfswwwwwsfwdo.ofo.",
+  "odwoswwswwsowdooto..",
+  ".ooooooooooooooo....",
+];
+const FAT_BARISTA_BLINK = [...FAT_BARISTA_IDLE];
+FAT_BARISTA_BLINK[4] = "oofffffffffffoo.....";
+FAT_BARISTA_BLINK[5] = ".offfofffofffo......";
+
+const FAT_BARISTA_POUR = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..ooollllbooo.......",
+  ".ooobbbbbbbboo......",
+  "oofffofffofffoo.....",
+  ".offpfffffpffo......",
+  "ooffffwpwffffoo.....",
+  "..ooobbbbbooo.......",
+  ".ooobommmoobooo.....",
+  "owwooomhmmoowwo..oo.",
+  ".oooommnmmoooo..oto.",
+  "offffwooowffffo.ofo.",
+  "offffwwwwwffffo.oto.",
+  "odwwfwwwwwfwwdo.ofo.",
+  "odwwoooooowwdooto...",
+  ".ooooooooooooooo....",
+];
+
+// Tall, round Pusheen-proportion 4-frame walk (20x16, facing RIGHT) with base-cat face & zero pink ears.
+const buildFatWalk = (dy, tailMode, paw1, paw2) => {
+  const body = [
+    [1,  "..........o.....o..."],
+    [2,  ".........ocoooooko.."],
+    [3,  ".........offdfdffo.."],
+    [4,  ".....ooooffufffuffoo"],
+    [5,  "....ofdfdffefffrffo."],
+    [6,  "....ofdfdfffwpwfffoo"],
+    [7,  "....offfffffwwwfffo."],
+    [8,  "....offfffffwwwwffo."],
+    [9,  "....offfffffwwwwffo."],
+    [10, "....odffffffwwwffdo."],
+    [11, ".....odfffffffffdo.."],
+    [12, "......odfdfffdfdo..."],
+    [13, paw1],
+    [14, paw2],
+  ];
+  const grid = Array.from({ length: 16 }, () => Array(20).fill("."));
+  for (const [by, line] of body) {
+    const ny = by + 1 + dy;
+    if (ny >= 0 && ny < 16) for (let x = 0; x < 20; x++) grid[ny][x] = line[x];
+  }
+  const tails = {
+    mid:   [[4, ".oo.."], [5, "oto.."], [6, "ofo.."], [7, ".oto."], [8, "..ofo"], [9, "...ot"]],
+    left:  [[3, "oo..."], [4, "oto.."], [5, "ofo.."], [6, ".oto."], [7, "..ofo"], [8, "...ot"]],
+    right: [[3, "..oo."], [4, ".oto."], [5, ".ofo."], [6, ".oto."], [7, "..ofo"], [8, "...ot"]],
+  };
+  for (const [ty, tstr] of tails[tailMode]) {
+    const ny = ty + dy;
+    if (ny >= 0 && ny < 16) {
+      for (let tx = 0; tx < tstr.length; tx++) {
+        const ch = tstr[tx];
+        if (ch === ".") continue;
+        if (tx === 4 && grid[ny][tx] === "o") grid[ny][tx] = ch === "t" || ch === "f" ? "t" : ch;
+        else grid[ny][tx] = ch;
+      }
+    }
+  }
+  return grid.map((r) => r.join(""));
+};
+
+const FAT_WALK_FRAMES = [
+  buildFatWalk(0,  "mid",   "......ofooooofooo...", ".......o.....o......"),
+  buildFatWalk(-1, "left",  "......ofofooofofo...", ".......o.o...o.o...."),
+  buildFatWalk(0,  "mid",   "......ooofooooofo...", ".........o.....o...."),
+  buildFatWalk(-1, "right", "......ofofooofofo...", ".......o.o...o.o...."),
+];
+
+// Zero-paws plump bread loaf (20x14) — Awake & Sleeping share the exact same silhouette & base-cat head.
+const FAT_LOAF_AWAKE = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..offdfdfdffoooo....",
+  ".oofffffffffoffdo...",
+  "oofffufffufffffddo..",
+  ".offfefffrffffdfdo..",
+  "ooffffwpwfffffdfdfo.",
+  ".offfwwwwwffffdfdfo.",
+  ".offwwwwwwwfffdfdfo.",
+  ".offwwwwwwwfffffdfo.",
+  ".offwwwwwwwfffdfdfo.",
+  ".offfwwwwwfffffdfo..",
+  "..offfwwwffffffdo...",
+  "...ooooooooooooo....",
+];
+const FAT_LOAF_BLINK = [...FAT_LOAF_AWAKE];
+FAT_LOAF_BLINK[4] = "oofffffffffffffddo..";
+FAT_LOAF_BLINK[5] = ".offfofffoffffdfdo..";
+
+const FAT_LOAF_BREATHE = [...FAT_LOAF_AWAKE];
+FAT_LOAF_BREATHE[2] = "..offdfdfdffooooo...";
+FAT_LOAF_BREATHE[3] = ".oofffffffffdffddo..";
+
+const FAT_SLEEP_A = [
+  "....................",
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..offdfdfdffoooo....",
+  ".oofffffffffoffdo...",
+  "oofffffffffffffddo..",
+  ".offoofffoofffdfdo..",
+  "ooffffwpwfffffdfdfo.",
+  ".offfwwwwwffffdfdfo.",
+  ".offwwwwwwwfffdfdfo.",
+  ".offwwwwwwwfffffdfo.",
+  ".offfwwwwwfffffdfo..",
+  "..offfwwwffffffdo...",
+  "...ooooooooooooo....",
+];
+const FAT_SLEEP_B = [...FAT_SLEEP_A];
+FAT_SLEEP_B[2] = "..ocfooooofkoooo....";
+FAT_SLEEP_B[3] = "..offdfdfdffoffdo...";
+FAT_SLEEP_B[4] = ".oofffffffffdffddo..";
+
+const FAT_SIP_HOLD = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..occfdfdfkko.......",
+  ".ooccfffffkkoo......",
+  "oofffufffufffoo.....",
+  ".offfefffrfffo......",
+  "ooffffwpwffffoo.....",
+  "..offfwaafffo.......",
+  ".offfoooaooffo......",
+  "ofowwohahowwofo..oo.",
+  "ofowwobhbowwofo.oto.",
+  "offooobbbbooffo.ofo.",
+  "offfwooooowfffo.oto.",
+  "odwwfwwwwwfwwdo.ofo.",
+  "odwwoooooowwdooto...",
+  ".ooooooooooooooo....",
+];
+
+const FAT_SIP_DRINK = [
+  "...oo.....oo........",
+  "..ocfooooofko.......",
+  "..occfdfdfkko.......",
+  ".ooccfffffkkoo......",
+  "oofffofffofffoo.....",
+  ".offpfffffpffo......",
+  "ooffffwawffffoo.....",
+  "..offoooaooff.......",
+  ".oowwohahowwoo......",
+  "ofowwobhbowwofo..oo.",
+  "offooobbbbooffo.oto.",
+  "offfwooooowfffo.ofo.",
+  "offffwwwwwffffo.oto.",
+  "odwwfwwwwwfwwdo.ofo.",
+  "odwwoooooowwdooto...",
+  ".ooooooooooooooo....",
+];
+
+export const CAT_ACTIONS = ["idle", "sip", "happy", "hop", "loaf", "nap", "look", "wander", "move"];
+
+export const FAT_CAT_SPRITES = {
+  idle: FAT_IDLE_A,
+  idleTail: FAT_IDLE_TAIL_B,
+  idleBlink: FAT_IDLE_BLINK,
+  happyDown: FAT_HAPPY_DOWN,
+  happyUp: FAT_HAPPY_UP,
+  sipHold: FAT_SIP_HOLD,
+  sipDrink: FAT_SIP_DRINK,
+  baristaIdle: FAT_BARISTA_IDLE,
+  baristaBlink: FAT_BARISTA_BLINK,
+  baristaPour: FAT_BARISTA_POUR,
+  walk: FAT_WALK_FRAMES,
+  loafAwake: FAT_LOAF_AWAKE,
+  loafBlink: FAT_LOAF_BLINK,
+  loafBreathe: FAT_LOAF_BREATHE,
+  sleepA: FAT_SLEEP_A,
+  sleepB: FAT_SLEEP_B,
+};
+
+/**
+ * Draw the unified pure pixel-art Fat Cat anchored bottom-center at (cx, cy).
+ * Supports all 6 actions ('idle' | 'walk' | 'awake_loaf' | 'sleep_loaf' | 'happy' | 'barista_idle' | 'barista_pour'),
+ * all 8 Kennko coats, staff visor/bandana, and all 41 cosmetics persisted across every action.
+ */
+export function drawFatCat(ctx, cx, cy, look, o = {}) {
+  const l = normalise(look);
+  const pal = FAT_COAT_PALETTES[l.coat] ?? FAT_COAT_PALETTES.ginger;
+  const state = o.state ?? "idle";
+  const t = o.t ?? 0;
+  const seed = o.seed ?? 0;
+  const flip = Boolean(o.flip);
+
+  let rows = FAT_IDLE_A;
+  let anchorX = 7; // sprite column aligned to cx
+  let cosDx = 1;   // sprite-local x offset for classic 14x16 cosmetics (head center 6.5 -> col 7.5)
+  let cosDy = 0;   // sprite-local y offset for cosmetics
+  let walkStep = 0;
+
+  if (state === "walk") {
+    walkStep = Math.floor(t * 7 + seed) % 4;
+    rows = FAT_WALK_FRAMES[walkStep];
+    anchorX = 11; // body cols 4..18 centered at 11
+    cosDx = 6;    // head centered at col 13 -> 6 + 6.5 = 12.5
+    cosDy = walkStep === 1 || walkStep === 3 ? 0 : 1;
+  } else if (state === "awake_loaf") {
+    rows = o.blink ? FAT_LOAF_BLINK : (Math.floor(t * 1.4 + seed) % 2 ? FAT_LOAF_BREATHE : FAT_LOAF_AWAKE);
+    anchorX = 9;
+    cosDx = 1;
+    cosDy = 0;
+  } else if (state === "sleep_loaf") {
+    rows = Math.floor(t * 1.2 + seed) % 2 ? FAT_SLEEP_B : FAT_SLEEP_A;
+    anchorX = 9;
+    cosDx = 1;
+    cosDy = 1;
+  } else if (state === "happy") {
+    rows = Math.floor(t * 6 + seed) % 2 === 0 ? FAT_HAPPY_UP : FAT_HAPPY_DOWN;
+  } else if (state === "sip") {
+    // Alternate holding the Kennko cup and lifting it up for a happy bliss sip!
+    rows = Math.floor(t * 1.6 + seed) % 2 === 1 ? FAT_SIP_DRINK : FAT_SIP_HOLD;
+  } else if (state === "barista_pour") {
+    if (o.apron !== false) {
+      rows = Math.floor(t * 4 + seed) % 3 === 0 ? FAT_BARISTA_IDLE : FAT_BARISTA_POUR;
+    } else {
+      rows = Math.floor(t * 5 + seed) % 2 === 0 ? FAT_HAPPY_UP : FAT_HAPPY_DOWN;
+    }
+  } else if (state === "barista_idle") {
+    if (o.apron !== false) {
+      rows = o.blink ? FAT_BARISTA_BLINK : FAT_BARISTA_IDLE;
+    } else {
+      rows = o.blink ? FAT_IDLE_BLINK : (Math.floor(t * 2.2 + seed) % 2 ? FAT_IDLE_TAIL_B : FAT_IDLE_A);
+    }
+  } else {
+    rows = o.blink ? FAT_IDLE_BLINK : (Math.floor(t * 2.2 + seed) % 2 ? FAT_IDLE_TAIL_B : FAT_IDLE_A);
+  }
+
+  const h = rows.length;
+  const w = rows[0].length;
+  const ox = Math.round(cx) - (flip ? w - 1 - anchorX : anchorX);
+  const oy = Math.round(cy) - h;
+  const px = (c) => ox + (flip ? w - 1 - c : c);
+
+  for (let r = 0; r < h; r++) {
+    const line = rows[r];
+    for (let c = 0; c < w; c++) {
+      const ch = line[c];
+      if (ch === ".") continue;
+      ctx.fillStyle = pal[ch];
+      ctx.fillRect(px(c), oy + r, 1, 1);
+    }
+  }
+
+  // Keep Kennko electric-blue visor + bandana on staff while walking (server cleaner & walking baristas).
+  if (o.apron && state === "walk") {
+    const bob = walkStep === 1 || walkStep === 3 ? -1 : 0;
+    const vRow = oy + 3 + bob;
+    const put = (col, row, colr) => { ctx.fillStyle = colr; ctx.fillRect(px(col), row, 1, 1); };
+    // Crisp blue visor band sitting neatly across the forehead (cols 9..17)
+    for (let c = 9; c <= 17; c++) put(c, vRow, c === 9 || c === 17 ? INK : c >= 11 && c <= 14 ? "#4d94ff" : BLUE);
+    for (let c = 9; c <= 18; c++) put(c, vRow + 1, c === 9 || c === 18 ? INK : BLUE);
+    // Crisp blue bandana bib under the chin (cols 10..16, rows +6..+8)
+    for (let c = 10; c <= 16; c++) put(c, oy + 8 + bob, c === 10 || c === 16 ? INK : BLUE);
+    for (let c = 11; c <= 15; c++) put(c, oy + 9 + bob, c === 11 || c === 15 ? INK : c === 13 ? WHITE : BLUE);
+    for (let c = 12; c <= 14; c++) put(c, oy + 10 + bob, c === 12 || c === 14 ? INK : BLUE);
+  }
+
+  // Render all equipped cosmetics (neck, face, hat, held) aligned to the head/face/neck/paw across EVERY action.
+  for (const cos of overlaysOf(l)) {
+    const slotDy = cos.slot === "face" || cos.slot === "neck" ? -1 : 0;
+    const slotDx = cos.slot === "held" ? 1 : 0;
+    const isLoaf = state === "awake_loaf" || state === "sleep_loaf";
+    const heldFloorY = cos.slot === "held" && isLoaf
+      ? Math.round(cy) - (oy + cosDy + cos.dy + slotDy + cos.rows.length)
+      : 0;
+    for (let r = 0; r < cos.rows.length; r++) {
+      const line = cos.rows[r];
+      const yy = oy + cosDy + cos.dy + slotDy + heldFloorY + r;
+      for (let c = 0; c < line.length; c++) {
+        if (line[c] === ".") continue;
+        ctx.fillStyle = cos.colours[line[c]];
+        ctx.fillRect(px(cosDx + cos.dx + slotDx + c), yy, 1, 1);
+      }
+    }
+  }
 }

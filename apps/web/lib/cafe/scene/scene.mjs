@@ -1,7 +1,7 @@
 // The cat cafe: a 288 x 152 pixel room drawn on a canvas, with crisp DOM labels laid over it.
 // Table service: customers sit down, a barista makes the drink, a server cat carries it over.
-import { drawCat, drawLoaf, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
-import { coatFor, assignBaristas, assignSlots, claimVisitors, selectOrdersForCats, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
+import { drawCat, drawLoaf, drawFatCat, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_ACTIONS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
+import { coatFor, bodyFor, assignBaristas, assignSlots, claimVisitors, selectOrdersForCats, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
 import { resolveTheme, paintWallPosters, paintFramedArt } from "./themes.mjs";
 
 export const W = 288;
@@ -15,6 +15,7 @@ const DOOR = { x: 298, y: 112 };
 const STATIONS = [62, 104, 132];
 const BARISTA_TOP = 63;
 const BARISTA_COATS = ["tuxedo", "ginger", "tabby"];
+const BARISTA_BODIES = ["tall", "chubby", "classic"];
 const TRAY = { x: 126, y: 108 }; // where the server collects drinks (clear of the red sofa)
 const SERVER_HOME = { x: 18, y: 108 }; // beside the left end of the counter, clear of tables & sofa
 const WALK = 30; // px per second
@@ -184,6 +185,19 @@ export function createScene(canvas, tagLayer, opts = {}) {
   const layerReady = (img) => Boolean(img && img.complete && img.naturalWidth === W && img.naturalHeight === H);
   const spriteReady = (img) => Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
   const useSpriteCafe = () => theme.id === "classic" && layerReady(roomBgImg) && layerReady(counterFgImg);
+
+  /** Draw the unified pure pixel-art Fat Cat anchored bottom-center at (cx, cy) on the 288x152 pixel grid. */
+  function drawSpriteCat(cx, cy, look, o = {}) {
+    drawFatCat(ctx, cx, cy, look, {
+      state: o.state ?? "idle",
+      t,
+      seed: o.seed ?? 0,
+      flip: Boolean(o.flip),
+      blink: Boolean(o.blink),
+      apron: o.apron,
+    });
+    return true;
+  }
   const manilaHour = opts.manilaHour ?? (() => ((Date.now() / 3600000 + 8) % 24));
   const clock = opts.clock ?? Date.now;
 
@@ -198,11 +212,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
   const server = { x: SERVER_HOME.x, y: SERVER_HOME.y, tx: SERVER_HOME.x, ty: SERVER_HOME.y, route: [], state: "idle", job: null, carrying: false, flip: false, moving: false };
   const steam = [];
   /** @type {Map<string, any>} visiting cats by their per-visit key */ const visitors = new Map();
-  const campCats = [
-    { x: 236, y: 86, tx: 236, ty: 86, flip: true, moving: false, seed: 301, look: { coat: "ginger" }, spot: { x: 236, y: 86, flip: true }, nextAct: 1.5 },
-    { x: 236, y: 109, tx: 236, ty: 109, flip: false, moving: false, seed: 302, look: { coat: "calico" }, spot: { x: 236, y: 109, flip: false }, nextAct: 2.8 },
-    { x: 196, y: 76, tx: 196, ty: 76, flip: false, moving: false, seed: 303, look: { coat: "tabby" }, spot: { x: 196, y: 76, flip: false }, nextAct: 4.1 },
-  ];
+  const campCats = [];
   let visitSlots = new Map();
   let lastVisitors = []; // the feed's visitors as last given to sync(), claimed ones included
   const tags = new Map();
@@ -631,8 +641,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
       e.nextAct = t + rand(3, 6);
       return;
     }
-    if (canNap && r < 0.4) {
+    if (canNap && r < 0.36) {
       e.act = "nap";
+      e.nextAct = t + rand(4.5, 7.5);
+      return;
+    }
+    if (canNap && r < 0.52) {
+      e.act = "loaf";
       e.nextAct = t + rand(4, 7);
       return;
     }
@@ -806,7 +821,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
   function drawWindowOverlays() {
     const S = theme.sky;
     ctx.fillStyle = INK; ctx.fillRect(165, 10, 1, 24); ctx.fillRect(152, 21, 26, 1);
-    drawLoaf(ctx, 155, 26, "cream", Math.floor(t / 1.6) % 2);
+    if (!drawSpriteCat(164, 34, "cream", { state: "sleep_loaf", size: 18, seed: 99 })) {
+      drawLoaf(ctx, 155, 26, "cream", Math.floor(t / 1.6) % 2);
+    }
     drawZzz(170, 20);
 
     // festoon patio string lights
@@ -850,101 +867,23 @@ export function createScene(canvas, tagLayer, opts = {}) {
     }
   }
 
-  /** Solo acoustic cat performing on the al fresco wooden stage, or resting instruments on stage when closed. */
+  /** Acoustic instruments resting on the al fresco wooden stage (no NPC band cat). */
   function drawAcousticBand() {
     const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
     const ST = theme.stage;
     const cx = 236, cy = 68;
     const mx = cx + 7;
 
-    if (baristaCount === 0) {
-      // Shop closed: band rests, leaving their guitar & mic stand on the stage
-      R("rgba(26,35,64,.16)", cx - 5, cy - 1, 7, 2);
-      R(INK, cx - 2, cy - 10, 2, 4); R(ST.guitarNeck, cx - 2, cy - 9, 1, 3); // guitar neck leaning
-      R(INK, cx - 4, cy - 6, 6, 5);
-      R(ST.guitarBody, cx - 3, cy - 5, 4, 3);
-      R(ST.guitarHole, cx - 2, cy - 4, 2, 1); // soundhole
-      // mic stand left on stage
-      R(INK, mx - 2, cy - 1, 5, 1);
-      R("#3b4459", mx, cy - 10, 1, 9);
-      R(INK, mx - 2, cy - 11, 3, 2);
-      R("#cfd8eb", mx - 1, cy - 11, 1, 1);
-      return;
-    }
-
-    const beat = t * 3.4; // ~102 BPM cozy acoustic groove
-    const bob = Math.floor(beat) % 2;
-    const botBob = Math.floor(beat + 0.5) % 2;
-    const strum = Math.floor(beat * 2) % 2;
-    const isDoomStage = Boolean(ST.cloak);
-
-    // In Doomsday theme, two armored Doombot cats flank Doctor Doom on the outdoor stage
-    if (isDoomStage) {
-      const bots = [
-        { x: cx - 17, y: cy - 1, flip: false, seed: 502 },
-        { x: cx + 17, y: cy - 1, flip: true, seed: 503 },
-      ];
-      for (const bot of bots) {
-        const bTop = bot.y - CAT_H - botBob;
-        R("rgba(26,35,64,.22)", bot.x - 5, bot.y - 1, 10, 2);
-        drawCat(ctx, bot.x - 7, bTop, {
-          coat: "tabby",
-          hat: "doom-hood",
-          face: "doom-mask",
-        }, { flip: bot.flip, blink: false });
-        // metallic Doombot chest armor + glowing emerald reactor core
-        R("#475569", bot.x - 3, bTop + 10, 6, 4);
-        R("#94a3b8", bot.x - 2, bTop + 10, 4, 1);
-        R(Math.floor(beat * 2 + bot.seed) % 2 === 0 ? "#4ade80" : "#22c55e", bot.x - 1, bTop + 11, 2, 2);
-      }
-    }
-
-    // Centered singer cat playing guitar & singing at the mic (feet at x=236, y=68)
-    const cTop = cy - CAT_H - bob;
-    R("rgba(26,35,64,.2)", cx - 5, cy - 1, 11, 2);
-    if (isDoomStage) {
-      // Doctor Doom headliner cat in full Latverian hood, steel mask & emerald cloak
-      R("rgba(74, 222, 128, 0.16)", cx - 9, cTop + 3, 18, 13);
-      drawCat(ctx, cx - 7, cTop, {
-        coat: "tuxedo",
-        hat: "doom-hood",
-        face: "doom-mask",
-        neck: "doom-cloak",
-      }, { flip: false, blink: false });
-    } else {
-      drawCat(ctx, cx - 7, cTop, "ginger", { flip: false, blink: blink(501) });
-      if (Math.floor(beat * 1.5) % 2 === 0) {
-        R("#ff8fab", cx - 1, cTop + 7, 2, 1); // singing mouth
-      }
-    }
-    // guitar slung across chest
-    const gTop = cTop + 9;
-    R(INK, cx - 4, gTop, 6, 5);
-    R(ST.guitarBody, cx - 3, gTop + 1, 4, 3);
-    R(ST.guitarHole, cx - 2, gTop + 2, 2, 1); // soundhole / pickup
-    R(INK, cx + 2, gTop - 2, 4, 2);
-    R(ST.guitarNeck, cx + 2, gTop - 1, 3, 1); // guitar neck
-    R(isDoomStage ? "#cbd5e1" : "#f7d7b5", cx - 1 + strum, gTop + 2, 2, 1); // strumming paw (gauntlet in Doomsday)
-
-    // mic stand slightly to the right in front of the singer
+    R("rgba(26,35,64,.16)", cx - 5, cy - 1, 7, 2);
+    R(INK, cx - 2, cy - 10, 2, 4); R(ST.guitarNeck, cx - 2, cy - 9, 1, 3); // guitar neck leaning
+    R(INK, cx - 4, cy - 6, 6, 5);
+    R(ST.guitarBody, cx - 3, cy - 5, 4, 3);
+    R(ST.guitarHole, cx - 2, cy - 4, 2, 1); // soundhole
+    // mic stand on stage
     R(INK, mx - 2, cy - 1, 5, 1);
     R("#3b4459", mx, cy - 10, 1, 9);
     R(INK, mx - 2, cy - 11, 3, 2);
     R("#cfd8eb", mx - 1, cy - 11, 1, 1);
-
-    // floating pixel musical notes drifting up from the solo performance
-    const notes = [
-      { ox: 231, oy: 48, phase: 0.0, col: ST.noteA, dbl: false },
-      { ox: 241, oy: 46, phase: 0.5, col: ST.noteB, dbl: true },
-    ];
-    for (const n of notes) {
-      const p = (t * 0.45 + n.phase) % 1;
-      const nx = Math.round(n.ox + Math.sin(p * Math.PI * 2 + n.phase * 6) * 2.5);
-      const ny = Math.round(n.oy - p * 14);
-      ctx.globalAlpha = p < 0.15 ? p / 0.15 : Math.max(0, 1 - p);
-      drawMusicNote(nx, ny, n.col, n.dbl);
-    }
-    ctx.globalAlpha = 1;
   }
 
   function drawTable(tb) {
@@ -1018,114 +957,124 @@ export function createScene(canvas, tagLayer, opts = {}) {
   }
 
   function themedCustLook(c) {
-    if (typeof c.coat !== "string") return c.coat;
+    const body = (typeof c.coat === "object" && c.coat?.body) ? c.coat.body : bodyFor(c.id);
+    if (typeof c.coat !== "string") return { ...c.coat, body };
     const pool = theme.costumes?.randomCustomers;
-    if (!pool?.length) return c.coat;
+    if (!pool?.length) return { coat: c.coat, body };
     const outfit = pool[Math.abs(c.id) % pool.length];
-    return { coat: c.coat, ...outfit };
+    return { coat: c.coat, body, ...outfit };
   }
 
-  function themedStaffLook(baseLook) {
+  function themedStaffLook(baseLook, defaultBody = "classic") {
+    const body = (typeof baseLook === "object" && baseLook?.body) ? baseLook.body : defaultBody;
     const staffCostume = theme.costumes?.staff;
-    if (!staffCostume) return { look: baseLook, apron: true };
+    if (!staffCostume) {
+      return { look: typeof baseLook === "string" ? { coat: baseLook, body } : { ...baseLook, body }, apron: true };
+    }
     const coat = typeof baseLook === "string" ? baseLook : baseLook?.coat ?? "tuxedo";
-    return { look: { coat, ...staffCostume }, apron: false };
+    return { look: { coat, body, ...staffCostume }, apron: false };
   }
 
   function drawCust(c) {
-    const bob = (c.moving ? Math.floor(t * 7 + c.id) % 2 : 0) + hopOffset(c);
-    const x = Math.round(c.x) - 7, y = Math.round(c.y) - CAT_H - bob;
+    const hop = hopOffset(c);
+    const bob = (c.moving ? Math.floor(t * 7 + c.id) % 2 : 0) + hop;
+    const cx = Math.round(c.x), cy = Math.round(c.y);
+    const x = cx - 7, y = cy - CAT_H - bob;
     const flip = !c.moving && c.act === "look" && c.lookFlip !== undefined ? c.lookFlip : c.flip;
-    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(c.y) - 1, 12, 2);
+    const look = themedCustLook(c);
+    if (!c.moving && (c.act === "nap" || c.act === "loaf")) {
+      const sleeping = c.act === "nap";
+      ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(cx - 8, cy - 1, 16, 2);
+      drawSpriteCat(cx, cy, look, { state: sleeping ? "sleep_loaf" : "awake_loaf", flip, blink: blink(c.id), seed: c.id });
+      if (sleeping) drawZzz(cx + 4, cy - 14);
+      if (c.cup) {
+        const seat = SEATS[seatOf.get(c.id)];
+        if (seat) drawCup(ctx, cx + (seat.flip ? -12 : 9), cy - 17);
+      }
+      return;
+    }
+    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(cx - 7, cy - 1, 14, 2);
     if (c.delivery) drawDeliveryBag(ctx, x, y, flip);
-    drawCat(ctx, x, y, themedCustLook(c), { flip, blink: blink(c.id) });
+    const sipping = !c.moving && (c.act === "sip" || (c.cup && ((t * 1000 + c.id * 911) % 5200) < 900));
+    const state = c.moving ? "walk" : c.act === "sip" ? "sip" : (c.act === "happy" || c.act === "hop") ? "happy" : "idle";
+    if (!drawSpriteCat(cx, cy - hop, look, { state, flip, blink: blink(c.id), seed: c.id })) {
+      drawCat(ctx, x, y, look, { flip, blink: blink(c.id) });
+    }
     if (c.online && !c.delivery && !c.cup) drawOnlinePhone(ctx, x, y, flip);
-    if (!c.moving && c.act === "happy") drawHeart(x + 5, y - 6, t - (c.actAt ?? t));
-    if (!c.cup) return;
+    if (!c.moving && c.act === "happy") drawHeart(cx - 2, cy - 22 - hop, t - (c.actAt ?? t));
+    if (!c.moving && c.act === "sip") drawSipSteam(cx, cy - 16, c.id);
+    if (!c.cup || c.act === "sip") return;
     const seat = c.moving ? null : SEATS[seatOf.get(c.id)];
-    const sipping = !c.moving && ((t * 1000 + c.id * 911) % 5200) < 900;
-    if (seat && !sipping) drawCup(ctx, Math.round(c.x) + (seat.flip ? -12 : 9), Math.round(c.y) - 17);
+    if (seat && !sipping) drawCup(ctx, cx + (seat.flip ? -12 : 9), cy - 17);
     else drawCup(ctx, flip ? x - 2 : x + CAT_W - 2, y + (sipping ? 5 : 9));
   }
 
-  function drawVisitor(v) {
-    if (!v.moving && v.act === "nap") {
-      const x = Math.round(v.x) - 7, y = Math.round(v.y) - 8;
-      ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(v.y) - 1, 12, 2);
-      drawLoaf(ctx, x, y, v.look?.coat ?? "cream", Math.floor(t / 1.4) % 2);
-      drawZzz(x + 11, y - 2);
-      return;
-    }
-    const bob = (v.moving ? Math.floor(t * 7 + v.seed) % 2 : 0) + hopOffset(v);
-    const x = Math.round(v.x) - 7, y = Math.round(v.y) - CAT_H - bob;
-    const flip = !v.moving && v.act === "look" && v.lookFlip !== undefined ? v.lookFlip : v.flip;
-    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(v.y) - 1, 12, 2);
-    drawCat(ctx, x, y, v.look, { flip, blink: blink(200 + v.seed) });
-    if (!v.moving && v.act === "happy") drawHeart(x + 5, y - 6, t - (v.actAt ?? t));
+  function drawSipSteam(cx, y, seed) {
+    const phase = (t * 0.9 + seed * 0.37) % 1;
+    ctx.globalAlpha = Math.max(0, 1 - phase) * 0.85;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(Math.round(cx + Math.sin(phase * 6.28) * 1.5), Math.round(y - phase * 6), 1, 2);
+    ctx.globalAlpha = 1;
   }
 
-  /** Compact ambient camp cat (smaller, 4-legged/loafing style, distinct from upright user sprites). */
-  function drawCampCat(n) {
-    const coatKey = n.look?.coat ?? "ginger";
-    const coat = COAT_COLOURS[coatKey] ?? COAT_COLOURS.ginger;
-    const flip = !n.moving && n.act === "look" && n.lookFlip !== undefined ? n.lookFlip : n.flip;
-    if (!n.moving && n.act === "nap") {
-      const x = Math.round(n.x) - 7, y = Math.round(n.y) - 8;
-      ctx.fillStyle = "rgba(26,35,64,.16)"; ctx.fillRect(x + 1, Math.round(n.y) - 1, 12, 2);
-      drawLoaf(ctx, x, y, coatKey, Math.floor(t / 1.4) % 2);
-      drawZzz(x + 11, y - 2);
+  function drawVisitor(v) {
+    const cx = Math.round(v.x), cy = Math.round(v.y);
+    const vBody = v.look?.body ?? bodyFor(v.key);
+    if (!v.moving && (v.act === "nap" || v.act === "loaf")) {
+      const sleeping = v.act === "nap";
+      ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(cx - 7, cy - 1, 14, 2);
+      if (!drawSpriteCat(cx, cy, v.look, { state: sleeping ? "sleep_loaf" : "awake_loaf", body: vBody, blink: blink(200 + v.seed), seed: v.seed })) {
+        drawLoaf(ctx, cx - 7, cy - 8, v.look?.coat ?? "cream", Math.floor(t / 1.4) % 2);
+      }
+      if (sleeping) drawZzz(cx + 4, cy - 14);
       return;
     }
-    const hop = hopOffset(n);
-    const stepFrame = n.moving ? Math.floor(t * 8 + n.seed) % 2 : 0;
-    const cx = Math.round(n.x), cy = Math.round(n.y) - hop;
-    const x = cx - 5, y = cy - 8;
-    ctx.fillStyle = "rgba(26,35,64,.16)"; ctx.fillRect(x + 1, Math.round(n.y) - 1, 9, 2);
-    ctx.save();
-    if (flip) { ctx.translate(cx * 2, 0); ctx.scale(-1, 1); }
-    // tail (wags gently)
-    const tailWag = Math.floor(t * 3 + n.seed) % 2;
-    ctx.fillStyle = INK; ctx.fillRect(x - 2, y + 3 - tailWag, 2, 3);
-    ctx.fillStyle = coat.k !== coat.f ? coat.k : coat.d; ctx.fillRect(x - 1, y + 3 - tailWag, 1, 2);
-    // outline + body + head
-    ctx.fillStyle = INK;
-    ctx.fillRect(x, y + 3, 9, 4);
-    ctx.fillRect(x + 4, y + 1, 6, 4);
-    ctx.fillRect(x + 4, y, 2, 1); ctx.fillRect(x + 8, y, 2, 1);
-    // fur
-    ctx.fillStyle = coat.f;
-    ctx.fillRect(x + 1, y + 4, 7, 2);
-    ctx.fillRect(x + 5, y + 2, 4, 3);
-    // coat markings (stripes or patches) matching drawLoaf/drawCat
-    ctx.fillStyle = coat.c !== coat.f ? coat.c : coat.d;
-    ctx.fillRect(x + 5, y + 1, 1, 1);
-    ctx.fillRect(x + 2, y + 4, 2, 1);
-    ctx.fillStyle = coat.k !== coat.f ? coat.k : coat.d;
-    ctx.fillRect(x + 8, y + 1, 1, 1);
-    if (coat.d !== coat.f) ctx.fillRect(x + 5, y + 4, 1, 1);
-    // chest/muzzle accent
-    ctx.fillStyle = coat.w;
-    ctx.fillRect(x + 8, y + 4, 1, 1);
-    // legs
-    ctx.fillStyle = INK;
-    ctx.fillRect(x + 1 + stepFrame, y + 7, 2, 1);
-    ctx.fillRect(x + 6 - stepFrame, y + 7, 2, 1);
-    // eye (blinks periodically)
-    if (!blink(300 + n.seed)) {
-      ctx.fillStyle = coat.e; ctx.fillRect(x + 8, y + 3, 1, 1);
+    const hop = hopOffset(v);
+    const bob = (v.moving ? Math.floor(t * 7 + v.seed) % 2 : 0) + hop;
+    const x = cx - 7, y = cy - CAT_H - bob;
+    const flip = !v.moving && v.act === "look" && v.lookFlip !== undefined ? v.lookFlip : v.flip;
+    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, cy - 1, 12, 2);
+    const state = v.moving ? "walk" : v.act === "sip" ? "sip" : (v.act === "happy" || v.act === "hop") ? "happy" : "idle";
+    if (!drawSpriteCat(cx, cy - hop, v.look, { state, body: vBody, flip, blink: blink(200 + v.seed), seed: v.seed })) {
+      drawCat(ctx, x, y, v.look, { flip, blink: blink(200 + v.seed), body: vBody });
     }
-    ctx.restore();
-    if (!n.moving && n.act === "happy") drawHeart(cx - 2, y - 6, t - (n.actAt ?? t));
+    if (!v.moving && v.act === "happy") drawHeart(cx - 2, cy - 22 - hop, t - (v.actAt ?? t));
+    if (!v.moving && v.act === "sip") drawSipSteam(cx, cy - 16, v.seed);
+  }
+
+  /** Patio / al fresco ambient camp cat using the unified pure pixel-art Fat Cat animations. */
+  function drawCampCat(n) {
+    const coatKey = n.look?.coat ?? "ginger";
+    const flip = !n.moving && n.act === "look" && n.lookFlip !== undefined ? n.lookFlip : n.flip;
+    const hop = hopOffset(n);
+    const cx = Math.round(n.x), cy = Math.round(n.y);
+    ctx.fillStyle = "rgba(26,35,64,.16)"; ctx.fillRect(cx - 7, cy - 1, 14, 2);
+    if (!n.moving && n.act === "nap") {
+      drawSpriteCat(cx, cy, coatKey, { state: "sleep_loaf", flip, seed: n.seed });
+      drawZzz(cx + 4, cy - 14);
+      return;
+    }
+    if (!n.moving && n.act === "loaf") {
+      drawSpriteCat(cx, cy, coatKey, { state: "awake_loaf", flip, blink: blink(300 + n.seed), seed: n.seed });
+      return;
+    }
+    const state = n.moving ? "walk" : (n.act === "happy" || n.act === "hop") ? "happy" : "idle";
+    drawSpriteCat(cx, cy - hop, coatKey, { state, flip, blink: blink(300 + n.seed), seed: n.seed });
+    if (!n.moving && n.act === "happy") drawHeart(cx - 2, cy - 22 - hop, t - (n.actAt ?? t));
   }
 
   function drawServer() {
     const busyChore = !server.moving && server.state === "chore" && server.choreStage === 1;
     const sweepDx = busyChore && server.chore === "sweep" ? Math.round(Math.sin(t * 9) * 2) : 0;
     const bob = server.moving ? Math.floor(t * 7) % 2 : busyChore ? Math.floor(t * 5) % 2 : 0;
-    const x = Math.round(server.x) - 7, y = Math.round(server.y) - CAT_H - bob;
-    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, Math.round(server.y) - 1, 12, 2);
+    const cx = Math.round(server.x), cy = Math.round(server.y);
+    const x = cx - 7, y = cy - CAT_H - bob;
+    ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, cy - 1, 12, 2);
     const srv = themedStaffLook("white");
-    drawCat(ctx, x, y, srv.look, { apron: srv.apron, flip: server.flip, blink: blink(77) });
+    const srvState = server.moving ? "walk" : busyChore ? "barista_pour" : "barista_idle";
+    if (!drawSpriteCat(cx, cy, srv.look, { state: srvState, apron: srv.apron, flip: server.flip, blink: blink(77), seed: 77 })) {
+      drawCat(ctx, x, y, srv.look, { apron: srv.apron, flip: server.flip, blink: blink(77) });
+    }
     if (server.carrying) {
       drawCup(ctx, server.flip ? x - 2 : x + CAT_W - 2, y + 8);
       return;
@@ -1163,6 +1112,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
   }
 
   function draw() {
+    const sx = canvas.width / W, sy = canvas.height / H;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const spriteCafe = useSpriteCafe();
     if (spriteCafe) {
@@ -1200,9 +1151,13 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const working = assignment[i] != null && !b.moving;
       const choreActive = !working && !b.moving && b.chore != null;
       const bob = (working || choreActive) ? Math.floor(t * 6 + i) % 2 : b.moving ? Math.floor(t * 7 + i) % 2 : 0;
-      const x = Math.round(b.x) - 7;
-      const bar = themedStaffLook(b.look ?? b.coat);
-      drawCat(ctx, x, BARISTA_TOP - bob, bar.look, { apron: bar.apron, flip: b.flip, blink: blink(100 + i) });
+      const cx = Math.round(b.x);
+      const x = cx - 7;
+      const bar = themedStaffLook(b.look ?? b.coat, BARISTA_BODIES[i % BARISTA_BODIES.length]);
+      const barState = b.moving ? "walk" : (working || choreActive) ? "barista_pour" : "barista_idle";
+      if (!drawSpriteCat(cx, BARISTA_TOP + CAT_H + 1, bar.look, { state: barState, apron: bar.apron, flip: b.flip, blink: blink(100 + i), seed: 100 + i })) {
+        drawCat(ctx, x, BARISTA_TOP - bob, bar.look, { apron: bar.apron, flip: b.flip, blink: blink(100 + i) });
+      }
       if (working) drawCup(ctx, x + CAT_W - 3, BARISTA_TOP + 6 + (Math.floor(t * 3 + i) % 2));
       else if (b.chore === "fridge" && b.choreStage === 1) {
         // carrying milk carton from fridge to pitcher
@@ -1210,7 +1165,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
         ctx.fillStyle = "#ffffff"; ctx.fillRect(x + CAT_W - 1, BARISTA_TOP + 8, 2, 3);
         ctx.fillStyle = BLUE; ctx.fillRect(x + CAT_W - 1, BARISTA_TOP + 9, 2, 1);
       } else if (choreActive && b.chore === "wipe_counter") {
-        const wx = Math.round(b.x) + Math.round(Math.sin(t * 9 + i) * 3) - 1;
+        const wx = cx + Math.round(Math.sin(t * 9 + i) * 3) - 1;
         ctx.fillStyle = "#ffffff"; ctx.fillRect(wx, BARISTA_TOP + 11, 3, 2);
       }
     });
@@ -1220,7 +1175,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
       paintCounter(ctx, theme);
     }
     if (baristaCount === 0) {
-      drawLoaf(ctx, 96, 67, "tuxedo", Math.floor(t / 1.8) % 2);
+      if (!drawSpriteCat(106, 76, "tuxedo", { state: "sleep_loaf", size: 20, seed: 88 })) {
+        drawLoaf(ctx, 96, 67, "tuxedo", Math.floor(t / 1.8) % 2);
+      }
       drawZzz(116, 60);
     }
 
@@ -1383,7 +1340,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const byId = new Map(orders.map((o) => [o.id, o]));
     if (!ambient) {
       for (const c of custs.values()) {
-        const topY = c.y - CAT_H + Math.min(0, catBounds(c.coat).y0) - 2;
+        const topY = c.y - CAT_H + Math.min(0, catBounds(themedCustLook(c)).y0) - 2;
         if (c.phase === "in" && !c.cup) {
           const orderTag = byId.get(c.id)?.label ?? String(c.id);
           const text = c.catName ? `${c.catName} · #${orderTag}` : orderTag;
@@ -1395,7 +1352,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
     }
     for (const v of visitors.values()) {
       if (v.phase !== "in") continue;
-      tag(`v${v.key}`, "tag visitor", v.name, v.x, v.y - CAT_H + Math.min(0, catBounds(v.look).y0) - 2);
+      const vLook = { ...(v.look ?? {}), body: v.look?.body ?? bodyFor(v.key) };
+      tag(`v${v.key}`, "tag visitor", v.name, v.x, v.y - CAT_H + Math.min(0, catBounds(vLook).y0) - 2);
     }
     baristas.forEach((b, i) => {
       const o = byId.get(assignment[i]);
@@ -1429,10 +1387,92 @@ export function createScene(canvas, tagLayer, opts = {}) {
     return theme.id;
   }
 
+  const lastCatActionAt = new Map();
+
+  /**
+   * Apply a remote user action command to their cat inside the live cafe.
+   * Matches by visitorKey / customerId first, then case-insensitive cat name.
+   */
+  function triggerCatAction(payload) {
+    if (!payload || typeof payload !== "object") return false;
+    const action = typeof payload.action === "string" ? payload.action : "";
+    if (!CAT_ACTIONS.includes(action)) return false;
+
+    const cid = typeof payload.customerId === "string" && payload.customerId ? payload.customerId : null;
+    const cname = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim().toLowerCase() : null;
+    if (!cid && !cname) return false;
+
+    const activeVisitors = [...visitors.values()].filter((v) => v.phase !== "leave");
+    const activeCusts = [...custs.values()].filter((c) => c.phase !== "leave");
+    const target =
+      (cid && activeVisitors.find((v) => v.key === cid)) ||
+      (cid && activeCusts.find((c) => c.visitorKey === cid)) ||
+      (cname && activeVisitors.find((v) => (v.name ?? "").toLowerCase() === cname)) ||
+      (cname && activeCusts.find((c) => (c.catName ?? "").toLowerCase() === cname)) ||
+      null;
+    if (!target) return false;
+
+    const rateKey = cid ?? cname;
+    const prevAt = lastCatActionAt.get(rateKey) ?? -Infinity;
+    if (t - prevAt < 0.22) return false;
+    lastCatActionAt.set(rateKey, t);
+
+    target.actAt = t;
+    target.lookFlip = undefined;
+    if (action === "move") {
+      const dir = payload.dir;
+      const stepX = dir === "left" ? -22 : dir === "right" ? 22 : 0;
+      const stepY = dir === "up" ? -14 : dir === "down" ? 14 : 0;
+      if (stepX === 0 && stepY === 0) return false;
+      const nx = Math.max(16, Math.min(272, Math.round(target.x + stepX)));
+      const ny = Math.max(84, Math.min(148, Math.round(target.y + stepY)));
+      target.tx = nx;
+      target.ty = ny;
+      if (stepX !== 0) target.flip = stepX < 0;
+      if (target.spot) target.spot = { ...target.spot, x: nx, y: ny, flip: target.flip };
+      target.act = "wander";
+      target.nextAct = t + 7;
+      return true;
+    }
+    if (action === "wander") {
+      const nx = Math.max(18, Math.min(270, Math.round(target.x + rand(-24, 24))));
+      const ny = Math.max(84, Math.min(148, Math.round(target.y + rand(-12, 12))));
+      target.tx = nx;
+      target.ty = ny;
+      target.act = "wander";
+      target.nextAct = t + 6;
+      return true;
+    }
+    // Stop walking in place for stationary expressive actions
+    target.tx = target.x;
+    target.ty = target.y;
+    target.moving = false;
+    target.act = action;
+    if (action === "look") {
+      target.lookFlip = !target.flip;
+      target.flip = target.lookFlip;
+      target.nextAct = t + 3.5;
+    } else if (action === "sip") {
+      target.nextAct = t + 7;
+    } else if (action === "loaf") {
+      target.nextAct = t + 10;
+    } else if (action === "nap") {
+      target.nextAct = t + 12;
+    } else if (action === "happy") {
+      target.nextAct = t + 4.5;
+    } else if (action === "hop") {
+      target.nextAct = t + 2.2;
+    } else {
+      target.nextAct = t + 6;
+    }
+    return true;
+  }
+
   return {
     sync,
     setTheme,
     setAmbient(on) { ambient = Boolean(on); },
+    triggerCatAction,
     /** Where every floor cat is right now. Read-only; for checks and debugging, never for drawing. */
     cats() {
       return {

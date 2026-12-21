@@ -231,3 +231,279 @@
   letter-spacing: 0.08em;
   color: #0055ff;
 }
+
+/* ============================================================================
+   Phone-Played Live 60fps Game Stage — Responsive Portrait + Landscape Console
+   ============================================================================ */
+.pg-shell {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pg-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid #0d1b3d;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pg-pill-blue { background: #0055ff; color: #ffffff; }
+.pg-pill-amber { background: #ffb830; color: #0d1b3d; }
+.pg-pill-ink { background: #ffffff; color: #0d1b3d; }
+
+/* Portrait default: crisp pixel canvas on top, two ergonomic thumb controls below */
+.pg-console {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas:
+    "screen screen"
+    "left right";
+  gap: 10px;
+  align-items: stretch;
+}
+
+.pg-screen-wrap {
+  grid-area: screen;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 288 / 152;
+  background: #f5ede0;
+  border: 3px solid #0d1b3d;
+  border-radius: 16px;
+  box-shadow: 0 5px 0 #0d1b3d;
+  overflow: hidden;
+}
+
+.pg-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pg-screen-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(13, 27, 61, 0.28);
+  pointer-events: none;
+}
+
+.pg-count {
+  font-size: 3.4rem;
+  font-weight: 900;
+  color: #ffb830;
+  text-shadow: 0 4px 0 #0d1b3d, -2px 0 #0d1b3d, 2px 0 #0d1b3d, 0 -2px #0d1b3d;
+}
+
+.pg-podium-pill {
+  background: #ffffff;
+  color: #0d1b3d;
+  border: 3px solid #0d1b3d;
+  border-radius: 999px;
+  box-shadow: 0 5px 0 #0d1b3d;
+  padding: 8px 18px;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+
+.pg-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pg-side-left { grid-area: left; }
+.pg-side-right { grid-area: right; }
+
+.pg-right-stack,
+.pg-choice-stack {
+  display: grid;
+  gap: 8px;
+  height: 100%;
+}
+
+.pg-btn {
+  width: 100%;
+  min-height: 112px;
+  flex: 1;
+  border-radius: 18px;
+  border: 3px solid #0d1b3d;
+  box-shadow: 0 6px 0 #0d1b3d;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  padding: 10px 8px;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 50ms ease, box-shadow 50ms ease;
+}
+
+.pg-btn-compact {
+  min-height: 52px;
+}
+
+.pg-btn-primary {
+  background: #0055ff;
+  color: #ffffff;
+}
+
+.pg-btn-amber {
+  background: #ffb830;
+  color: #0d1b3d;
+}
+
+.pg-btn:active:not(:disabled),
+.pg-btn.is-pressed:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #0d1b3d;
+}
+
+.pg-btn:disabled {
+  background: #e2e8f0;
+  color: #64748b;
+  box-shadow: 0 2px 0 #0d1b3d;
+  cursor: not-allowed;
+}
+
+.pg-btn-title {
+  font-size: 1.35rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.pg-btn-sub {
+  font-size: 0.78rem;
+  font-weight: 800;
+  opacity: 0.9;
+  margin-top: 3px;
+}
+
+.pg-info-card {
+  background: #ffffff;
+  border: 2.5px solid #0d1b3d;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  text-align: center;
+  height: 100%;
+  min-height: 112px;
+}
+
+.pg-info-card strong {
+  font-size: 0.92rem;
+  color: #0d1b3d;
+}
+
+.pg-info-card span {
+  font-size: 0.76rem;
+  color: #334155;
+  font-weight: 700;
+}
+
+.pg-info-card em {
+  font-style: normal;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #0055ff;
+}
+
+.pg-mirror-note {
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+/* Landscape Handheld Console Mode (iPhone / Android landscape & small tablets):
+   Switches to full-viewport 3-column Switch-style layout: Left Pad | Full-Height Canvas | Right Pad */
+@media (orientation: landscape) and (max-height: 580px) {
+  .pg-shell.is-live {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    height: 100dvh;
+    width: 100vw;
+    background: #eef4ff;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    grid-template-rows: auto 1fr;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  .pg-shell.is-live .pg-topbar {
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .pg-shell.is-live .pg-console {
+    grid-template-columns: minmax(112px, 19vw) minmax(0, 1fr) minmax(112px, 19vw);
+    grid-template-areas: "left screen right";
+    align-items: center;
+    height: 100%;
+    min-height: 0;
+    gap: 10px;
+  }
+
+  .pg-shell.is-live .pg-screen-wrap {
+    height: 100%;
+    max-height: calc(100dvh - 52px);
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    aspect-ratio: 288 / 152;
+  }
+
+  .pg-shell.is-live .pg-side {
+    height: 100%;
+    max-height: calc(100dvh - 52px);
+    justify-content: center;
+  }
+
+  .pg-shell.is-live .pg-btn {
+    min-height: 0;
+    height: 100%;
+    border-radius: 16px;
+    padding: 8px 6px;
+  }
+
+  .pg-shell.is-live .pg-btn-title {
+    font-size: 1.1rem;
+  }
+
+  .pg-shell.is-live .pg-mirror-note {
+    display: none;
+  }
+
+  /* Also keep wider play-wrap comfortable in landscape lobby/solo screens */
+  .play-wrap {
+    max-width: 760px;
+  }
+}

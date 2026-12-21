@@ -1,6 +1,7 @@
 // Pure 2-Player Kennko Wall Arcade engines: Tug-of-Brew (1v1), Cafe Air Hockey (1v1), and Twin Baristas (2P Co-op).
 // Zero DOM/network dependencies; auto-starts at 2/2 humans (no POS tap required).
 
+export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
 export const DUEL_COUNTDOWN_MS = 3_000;
 export const DUEL_PODIUM_MS = 8_000;
 export const DUEL_COOLDOWN_MS = 15_000;
@@ -55,6 +56,7 @@ export function createTugOfBrewEngine(opts = {}) {
   let players = [];
   let rope = 0; // -100..+100
   let lastWinner = null;
+  let hostSyncedUntil = 0;
 
   const enter = (next, dur, t) => {
     phase = next;
@@ -84,7 +86,7 @@ export function createTugOfBrewEngine(opts = {}) {
       raceId = idGen();
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
-      enter("lobby", 0, t);
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     }
     if (players.length >= 2) return { ok: false, reason: "FULL" };
 
@@ -170,6 +172,13 @@ export function createTugOfBrewEngine(opts = {}) {
   function tick() {
     const t = now();
     const events = [];
+    if (phase === "lobby") {
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
+      return events;
+    }
     if (phase === "countdown") {
       const num = Math.ceil(Math.max(0, phaseEndsAt - t) / 1000);
       if (num > 0 && num < lastCountdownNum) { lastCountdownNum = num; events.push({ type: "countdown", value: num }); }
@@ -177,6 +186,7 @@ export function createTugOfBrewEngine(opts = {}) {
       return events;
     }
     if (phase === "racing") {
+      if (t < hostSyncedUntil) return events;
       if (players.length === 2) {
         players[0].rank = rope <= 0 ? 1 : 2;
         players[1].rank = rope > 0 ? 1 : 2;
@@ -224,11 +234,48 @@ export function createTugOfBrewEngine(opts = {}) {
     };
   }
 
+  function applyHostFrame(frame) {
+    if (!frame || (phase !== "racing" && phase !== "countdown")) return { finished: false };
+    if (frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    const t = now();
+    hostSyncedUntil = t + 5000;
+    if (phase === "countdown" && frame.phase === "racing") {
+      startedAt = t;
+      enter("racing", TUG_DURATION_MS, t);
+    }
+    if (typeof frame.rope === "number" && Number.isFinite(frame.rope)) rope = Math.max(-100, Math.min(100, frame.rope));
+    if (typeof frame.remainingMs === "number" && frame.remainingMs >= 0) phaseEndsAt = t + frame.remainingMs;
+    if (Array.isArray(frame.racers)) {
+      for (const fr of frame.racers) {
+        const p = players.find((x) => x.id === fr.id);
+        if (!p) continue;
+        if (typeof fr.score === "number") p.score = fr.score;
+        if (typeof fr.rank === "number") p.rank = fr.rank;
+        if (fr.boosted) p.boostUntil = Math.max(p.boostUntil, t + 260);
+        if (fr.usedBoost) p.usedBoost = true;
+      }
+    }
+    if (frame.phase === "podium" && phase === "racing") {
+      const payload = finalize(t);
+      return { finished: true, payload, winner: lastWinner };
+    }
+    return { finished: false };
+  }
+
   return {
     join,
-    openLobby() { return { ok: true, raceId, roomCode, alreadyOpen: phase === "lobby" }; },
+    openLobby() {
+      const t = now();
+      if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
+      if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
+      raceId = idGen();
+      roomCode = makeRoomCode(rand);
+      players = [];
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
+      return { ok: true, raceId, roomCode, alreadyOpen: false };
+    },
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
-    input, tick, snapshot, reset,
+    input, applyHostFrame, tick, snapshot, reset,
   };
 }
 
@@ -249,6 +296,7 @@ export function createAirHockeyEngine(opts = {}) {
   let players = [];
   let puck = { x: 50, y: 50, vx: 42, vy: 22 };
   let lastWinner = null;
+  let hostSyncedUntil = 0;
 
   const enter = (next, dur, t) => { phase = next; phaseEndsAt = dur > 0 ? t + dur : 0; };
 
@@ -286,7 +334,7 @@ export function createAirHockeyEngine(opts = {}) {
       raceId = idGen();
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
-      enter("lobby", 0, t);
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     }
     if (players.length >= 2) return { ok: false, reason: "FULL" };
 
@@ -345,6 +393,13 @@ export function createAirHockeyEngine(opts = {}) {
   function tick(dtMs) {
     const t = now();
     const events = [];
+    if (phase === "lobby") {
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
+      return events;
+    }
     if (phase === "countdown") {
       const num = Math.ceil(Math.max(0, phaseEndsAt - t) / 1000);
       if (num > 0 && num < lastCountdownNum) { lastCountdownNum = num; events.push({ type: "countdown", value: num }); }
@@ -352,6 +407,7 @@ export function createAirHockeyEngine(opts = {}) {
       return events;
     }
     if (phase === "racing") {
+      if (t < hostSyncedUntil) return events;
       const dt = Math.max(0, Math.min(0.1, dtMs / 1000));
       for (const p of players) {
         p.y = Math.max(14, Math.min(86, p.y + p.dir * 72 * dt));
@@ -418,11 +474,50 @@ export function createAirHockeyEngine(opts = {}) {
     };
   }
 
+  function applyHostFrame(frame) {
+    if (!frame || (phase !== "racing" && phase !== "countdown")) return { finished: false };
+    if (frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    const t = now();
+    hostSyncedUntil = t + 5000;
+    if (phase === "countdown" && frame.phase === "racing") {
+      startedAt = t;
+      enter("racing", HOCKEY_DURATION_MS, t);
+    }
+    if (frame.puck && typeof frame.puck.x === "number" && typeof frame.puck.y === "number") {
+      puck.x = Math.max(0, Math.min(100, frame.puck.x));
+      puck.y = Math.max(0, Math.min(100, frame.puck.y));
+    }
+    if (typeof frame.remainingMs === "number" && frame.remainingMs >= 0) phaseEndsAt = t + frame.remainingMs;
+    if (Array.isArray(frame.racers)) {
+      for (const fr of frame.racers) {
+        const p = players.find((x) => x.id === fr.id);
+        if (!p) continue;
+        if (typeof fr.y === "number") p.y = Math.max(14, Math.min(86, fr.y));
+        if (typeof fr.score === "number") p.score = fr.score;
+        if (typeof fr.rank === "number") p.rank = fr.rank;
+      }
+    }
+    if (frame.phase === "podium" && phase === "racing") {
+      const payload = finalize(t);
+      return { finished: true, payload, winner: lastWinner };
+    }
+    return { finished: false };
+  }
+
   return {
     join,
-    openLobby() { return { ok: true, raceId, roomCode, alreadyOpen: phase === "lobby" }; },
+    openLobby() {
+      const t = now();
+      if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
+      if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
+      raceId = idGen();
+      roomCode = makeRoomCode(rand);
+      players = [];
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
+      return { ok: true, raceId, roomCode, alreadyOpen: false };
+    },
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
-    input, tick, snapshot, reset,
+    input, applyHostFrame, tick, snapshot, reset,
   };
 }
 
@@ -456,6 +551,7 @@ export function createTwinBaristasEngine(opts = {}) {
   let ticket = TWIN_RECIPES[0];
   let step = "brew"; // "brew" (P1) | "finish" (P2)
   let lastWinner = null;
+  let hostSyncedUntil = 0;
 
   const enter = (next, dur, t) => { phase = next; phaseEndsAt = dur > 0 ? t + dur : 0; };
   const nextTicket = () => {
@@ -487,7 +583,7 @@ export function createTwinBaristasEngine(opts = {}) {
       raceId = idGen();
       roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
-      enter("lobby", 0, t);
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     }
     if (players.length >= 2) return { ok: false, reason: "FULL" };
 
@@ -567,13 +663,20 @@ export function createTwinBaristasEngine(opts = {}) {
   function tick() {
     const t = now();
     const events = [];
+    if (phase === "lobby") {
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
+      return events;
+    }
     if (phase === "countdown") {
       const num = Math.ceil(Math.max(0, phaseEndsAt - t) / 1000);
       if (num > 0 && num < lastCountdownNum) { lastCountdownNum = num; events.push({ type: "countdown", value: num }); }
       if (t >= phaseEndsAt) { startedAt = t; enter("racing", TWIN_DURATION_MS, t); events.push({ type: "raceStarted", raceId }); }
       return events;
     }
-    if (phase === "racing" && t >= phaseEndsAt) {
+    if (phase === "racing" && t >= phaseEndsAt && t >= hostSyncedUntil) {
       const payload = finalize(t);
       events.push({ type: "raceFinished", payload, winner: lastWinner });
       return events;
@@ -601,10 +704,44 @@ export function createTwinBaristasEngine(opts = {}) {
     };
   }
 
+  function applyHostFrame(frame) {
+    if (!frame || (phase !== "racing" && phase !== "countdown")) return { finished: false };
+    if (frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    const t = now();
+    hostSyncedUntil = t + 5000;
+    if (phase === "countdown" && frame.phase === "racing") {
+      startedAt = t;
+      enter("racing", TWIN_DURATION_MS, t);
+    }
+    if (frame.ticket && typeof frame.ticket.name === "string") ticket = frame.ticket;
+    if (frame.step === "brew" || frame.step === "finish") step = frame.step;
+    if (typeof frame.teamScore === "number") {
+      teamScore = Math.max(0, Math.floor(frame.teamScore));
+      for (const p of players) p.score = teamScore;
+    }
+    if (typeof frame.combo === "number") combo = Math.max(0, Math.floor(frame.combo));
+    if (typeof frame.ordersDone === "number") ordersDone = Math.max(0, Math.floor(frame.ordersDone));
+    if (typeof frame.remainingMs === "number" && frame.remainingMs >= 0) phaseEndsAt = t + frame.remainingMs;
+    if (frame.phase === "podium" && phase === "racing") {
+      const payload = finalize(t);
+      return { finished: true, payload, winner: lastWinner };
+    }
+    return { finished: false };
+  }
+
   return {
     join,
-    openLobby() { return { ok: true, raceId, roomCode, alreadyOpen: phase === "lobby" }; },
+    openLobby() {
+      const t = now();
+      if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
+      if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
+      raceId = idGen();
+      roomCode = makeRoomCode(rand);
+      players = [];
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
+      return { ok: true, raceId, roomCode, alreadyOpen: false };
+    },
     startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
-    input, tick, snapshot, reset,
+    input, applyHostFrame, tick, snapshot, reset,
   };
 }

@@ -3,7 +3,9 @@
 export type CatSlot = 'coat' | 'hat' | 'face' | 'neck' | 'held'
 export type OverlaySlot = Exclude<CatSlot, 'coat'>
 
-export type CatLook = { coat: string; hat?: string; face?: string; neck?: string; held?: string }
+export type CatBody = 'smol' | 'classic' | 'tall' | 'chubby' | 'fat'
+
+export type CatLook = { coat: string; body?: CatBody; hat?: string; face?: string; neck?: string; held?: string }
 
 export type Cosmetic = {
   slot: OverlaySlot
@@ -21,6 +23,7 @@ export type CatDrawOptions = {
   blink?: boolean
   /** Draw only the top N rows of the cat (and of its overlays). */
   rows?: number
+  body?: CatBody
 }
 
 export type CatBounds = { x0: number; y0: number; x1: number; y1: number }
@@ -31,6 +34,8 @@ export const AMBER: string
 export const CAT_FRONT: string[]
 export const CAT_W: number
 export const CAT_H: number
+export const CAT_BODIES: Record<CatBody, { rows: string[]; w: number; h: number }>
+export const BODY_KEYS: CatBody[]
 export const COAT_COLOURS: Record<string, Record<string, string>>
 export const COAT_KEYS: string[]
 export const SLOTS: CatSlot[]
@@ -46,4 +51,36 @@ export function drawCat(
   o?: CatDrawOptions,
 ): void
 export function catBounds(look: string | CatLook): CatBounds
+export type FatCatState =
+  | 'idle'
+  | 'walk'
+  | 'awake_loaf'
+  | 'sleep_loaf'
+  | 'happy'
+  | 'sip'
+  | 'barista_idle'
+  | 'barista_pour'
+
+export type CatAction = 'idle' | 'sip' | 'happy' | 'hop' | 'loaf' | 'nap' | 'look' | 'wander' | 'move'
+
+export type FatCatDrawOptions = {
+  state?: FatCatState
+  t?: number
+  seed?: number
+  flip?: boolean
+  blink?: boolean
+  apron?: boolean
+}
+
+export const CAT_ACTIONS: CatAction[]
+export const FAT_COAT_PALETTES: Record<string, Record<string, string>>
+export const FAT_CAT_SPRITES: Record<string, string[] | string[][]>
+
 export function drawLoaf(ctx: CanvasRenderingContext2D, x: number, y: number, coatName: string, breathe?: number): void
+export function drawFatCat(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  look: string | CatLook,
+  o?: FatCatDrawOptions,
+): void

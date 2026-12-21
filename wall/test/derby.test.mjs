@@ -5,6 +5,7 @@ import {
   COOLDOWN_MS,
   COUNTDOWN_MS,
   createDerbyEngine,
+  LOBBY_IDLE_TIMEOUT_MS,
   LOBBY_MS,
   MAX_TAPS_PER_SEC,
   MIN_RACERS,
@@ -113,4 +114,61 @@ test("enforces 10 taps/sec cap and single-use Espresso Boost", () => {
   const third = eng.input({ customerId: "cust-1", taps: 5, boost: true });
   assert.equal(third.acceptedTaps, 5);
   assert.equal(third.boostActivated, false);
+});
+
+test("lobby auto-closes after 5 minutes of inactivity and resets timer when a new player joins", () => {
+  let clock = 5_000_000;
+  const eng = createDerbyEngine({ now: () => clock });
+  assert.equal(LOBBY_IDLE_TIMEOUT_MS, 5 * 60 * 1000);
+
+  eng.join({ customerId: "p1", name: "Mochi", look: { coat: "ginger" } });
+  assert.equal(eng.snapshot().phase, "lobby");
+  assert.equal(eng.snapshot().remainingMs, LOBBY_IDLE_TIMEOUT_MS);
+
+  // 4 minutes pass: still open; second player joins and resets the 5-min inactivity timer
+  clock += 4 * 60 * 1000;
+  assert.deepEqual(eng.tick(100), []);
+  assert.equal(eng.snapshot().phase, "lobby");
+  eng.join({ customerId: "p2", name: "Biko", look: { coat: "tuxedo" } });
+  assert.equal(eng.snapshot().remainingMs, LOBBY_IDLE_TIMEOUT_MS);
+
+  // Another 4 minutes pass: still open because timer reset on p2 join
+  clock += 4 * 60 * 1000;
+  assert.deepEqual(eng.tick(100), []);
+  assert.equal(eng.snapshot().phase, "lobby");
+
+  // 1 more minute (5 minutes since last join): auto-closes cleanly back to idle
+  clock += 60 * 1000;
+  const evs = eng.tick(100);
+  assert.ok(evs.some((e) => e.type === "lobbyTimeout"));
+  assert.ok(evs.some((e) => e.type === "idle"));
+  assert.equal(eng.snapshot().phase, "idle");
+  assert.equal(eng.snapshot().racers.length, 0);
+});
+
+test("phone-played Cat Derby accepts applyRemoteState progress & finish from player phone", () => {
+  let clock = 7_000_000;
+  const eng = createDerbyEngine({ now: () => clock });
+  eng.join({ customerId: "p1", name: "Mochi", look: { coat: "ginger" } });
+  eng.startRace();
+  clock += COUNTDOWN_MS;
+  eng.tick(100);
+  assert.equal(eng.snapshot().phase, "racing");
+
+  // Phone streams authoritative progress & boost
+  const ok = eng.applyRemoteState({ customerId: "p1", progress: 64.5, boosted: true, usedBoost: true, tapCount: 42 });
+  assert.equal(ok, true);
+  assert.equal(eng.snapshot().racers.find((r) => r.id === "p1").progress, 64.5);
+
+  // Wall tick does not overwrite phone-controlled human progress backwards
+  clock += 100;
+  eng.tick(100);
+  assert.equal(eng.snapshot().racers.find((r) => r.id === "p1").progress, 64.5);
+
+  // Phone crosses finish line
+  clock += 6000;
+  eng.applyRemoteState({ customerId: "p1", progress: 100, finishedMs: 6100, tapCount: 80 });
+  const r = eng.snapshot().racers.find((x) => x.id === "p1");
+  assert.equal(r.progress, 100);
+  assert.equal(r.finishedMs, 6100);
 });

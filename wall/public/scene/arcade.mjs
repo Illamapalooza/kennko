@@ -1,6 +1,7 @@
 // Pure Kennko Wall Arcade engines for Bean Catch and Perfect Pour (zero DOM/network dependencies).
 // Cat Derby stays in ./derby.mjs; this module shares the same lobby -> countdown -> playing -> podium -> cooldown lifecycle.
 
+export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
 export const COUNTDOWN_MS = 3_000;
 export const CATCH_DURATION_MS = 30_000;
 export const POUR_ROUND_MS = 5_500;
@@ -129,7 +130,7 @@ export function createBeanCatchEngine(opts = {}) {
       roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
         ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
       players = [];
-      enter("lobby", 0, t);
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
       return { ok: false, reason: "WRONG_ROOM" };
     }
@@ -159,6 +160,8 @@ export function createBeanCatchEngine(opts = {}) {
     if (players.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
+    } else {
+      phaseEndsAt = t + LOBBY_IDLE_TIMEOUT_MS;
     }
     return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
@@ -169,7 +172,7 @@ export function createBeanCatchEngine(opts = {}) {
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
     players = [];
-    enter("lobby", 0, t);
+    enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
   }
 
@@ -226,6 +229,14 @@ export function createBeanCatchEngine(opts = {}) {
     const t = now();
     const events = [];
 
+    if (phase === "lobby") {
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
+      return events;
+    }
+
     if (phase === "countdown") {
       const rem = Math.max(0, phaseEndsAt - t);
       const num = Math.ceil(rem / 1000);
@@ -251,6 +262,7 @@ export function createBeanCatchEngine(opts = {}) {
 
       // Move players
       for (const p of players) {
+        if (!p.isBot && p.phoneControlled) continue;
         const dizzy = t < p.dizzyUntil;
         const speed = dizzy ? 16 : t < p.dashUntil ? 72 : 42;
         if (p.isBot) {
@@ -285,13 +297,15 @@ export function createBeanCatchEngine(opts = {}) {
             if (d < bestD) { bestD = d; catcher = p; }
           }
           if (catcher) {
-            catcher.score = Math.max(0, catcher.score + it.points);
-            if (it.points < 0) catcher.dizzyUntil = t + 900;
-            popups.push({ x: catcher.x, y: 78, text: it.points > 0 ? `+${it.points}` : `${it.points}`, good: it.points > 0, ttl: 0.7 });
-            events.push({
-              type: "sfx",
-              kind: it.kind === "cup" ? "catchGolden" : it.points > 0 ? "catchGood" : "catchBad",
-            });
+            if (catcher.isBot || !catcher.phoneControlled) {
+              catcher.score = Math.max(0, catcher.score + it.points);
+              if (it.points < 0) catcher.dizzyUntil = t + 900;
+              popups.push({ x: catcher.x, y: 78, text: it.points > 0 ? `+${it.points}` : `${it.points}`, good: it.points > 0, ttl: 0.7 });
+              events.push({
+                type: "sfx",
+                kind: it.kind === "cup" ? "catchGolden" : it.points > 0 ? "catchGood" : "catchBad",
+              });
+            }
             continue;
           }
         }
@@ -390,7 +404,32 @@ export function createBeanCatchEngine(opts = {}) {
     };
   }
 
-  return { join, openLobby, startRace, input, tick, snapshot, reset };
+  function applyRemoteState(payload) {
+    if (phase !== "racing" || !payload || typeof payload.customerId !== "string") return false;
+    if (payload.raceId && raceId && payload.raceId !== raceId) return false;
+    const p = players.find((x) => !x.isBot && x.id === payload.customerId);
+    if (!p) return false;
+    const t = now();
+    p.phoneControlled = true;
+    if (typeof payload.x === "number" && Number.isFinite(payload.x)) p.x = Math.max(5, Math.min(95, payload.x));
+    if (typeof payload.dir === "number") p.dir = payload.dir < 0 ? -1 : payload.dir > 0 ? 1 : 0;
+    if (typeof payload.facing === "number") p.facing = payload.facing < 0 ? -1 : 1;
+    if (typeof payload.score === "number" && Number.isFinite(payload.score)) {
+      const nextScore = Math.max(0, Math.min(2500, Math.floor(payload.score)));
+      if (nextScore !== p.score) {
+        const delta = nextScore - p.score;
+        popups.push({ x: p.x, y: 78, text: delta > 0 ? `+${delta}` : `${delta}`, good: delta > 0, ttl: 0.7 });
+        p.score = nextScore;
+      }
+    }
+    if (payload.boosted) { p.dashUntil = Math.max(p.dashUntil, t + 260); p.usedDashAt = p.usedDashAt || t; }
+    if (payload.dizzy) p.dizzyUntil = Math.max(p.dizzyUntil, t + 300);
+    if (typeof payload.inputCount === "number") p.inputCount = Math.max(p.inputCount, Math.min(300, Math.floor(payload.inputCount)));
+    rankPlayers();
+    return true;
+  }
+
+  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }
 
 /**
@@ -493,7 +532,7 @@ export function createPerfectPourEngine(opts = {}) {
       roomCode = mode === "duel" && typeof player.roomCode === "string" && player.roomCode.trim()
         ? player.roomCode.trim().toUpperCase().slice(0, 4) : null;
       players = [];
-      enter("lobby", 0, t);
+      enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     } else if (mode === "duel" && roomCode && player.roomCode && String(player.roomCode).toUpperCase() !== roomCode) {
       return { ok: false, reason: "WRONG_ROOM" };
     }
@@ -522,6 +561,8 @@ export function createPerfectPourEngine(opts = {}) {
     if (players.length >= cap) {
       startCountdownNow(t);
       autoStarted = true;
+    } else {
+      phaseEndsAt = t + LOBBY_IDLE_TIMEOUT_MS;
     }
     return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
@@ -532,7 +573,7 @@ export function createPerfectPourEngine(opts = {}) {
     if (phase === "lobby") return { ok: true, raceId, alreadyOpen: true };
     raceId = idGen();
     players = [];
-    enter("lobby", 0, t);
+    enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     return { ok: true, raceId, alreadyOpen: false };
   }
 
@@ -571,6 +612,14 @@ export function createPerfectPourEngine(opts = {}) {
     const t = now();
     const events = [];
 
+    if (phase === "lobby") {
+      if (phaseEndsAt > 0 && t >= phaseEndsAt) {
+        reset();
+        events.push({ type: "lobbyTimeout" }, { type: "idle" });
+      }
+      return events;
+    }
+
     if (phase === "countdown") {
       const rem = Math.max(0, phaseEndsAt - t);
       const num = Math.ceil(rem / 1000);
@@ -594,6 +643,10 @@ export function createPerfectPourEngine(opts = {}) {
 
       for (const p of players) {
         if (p.locked) continue;
+        if (!p.isBot && p.phoneControlled) {
+          allLocked = false;
+          continue;
+        }
         if (p.isBot && t >= p.botStartAt) {
           p.pouring = true;
           if (p.fill >= p.botStopAt) {
@@ -724,5 +777,25 @@ export function createPerfectPourEngine(opts = {}) {
     };
   }
 
-  return { join, openLobby, startRace, input, tick, snapshot, reset };
+  function applyRemoteState(payload) {
+    if (phase !== "racing" || !payload || typeof payload.customerId !== "string") return false;
+    if (payload.raceId && raceId && payload.raceId !== raceId) return false;
+    if (typeof payload.round === "number" && payload.round !== round + 1) return false;
+    const p = players.find((x) => !x.isBot && x.id === payload.customerId);
+    if (!p) return false;
+    p.phoneControlled = true;
+    if (typeof payload.fill === "number" && Number.isFinite(payload.fill)) {
+      p.fill = Math.max(0, Math.min(105, payload.fill));
+    }
+    if (typeof payload.pouring === "boolean") p.pouring = payload.pouring;
+    if (typeof payload.locked === "boolean") p.locked = payload.locked;
+    if (typeof payload.roundResult === "string" || payload.roundResult === null) p.roundResult = payload.roundResult;
+    if (typeof payload.score === "number" && Number.isFinite(payload.score)) {
+      p.score = Math.max(p.score, Math.min(500, Math.floor(payload.score)));
+    }
+    rankPlayers();
+    return true;
+  }
+
+  return { join, openLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDerbyEngine } from "../public/scene/derby.mjs";
-import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine } from "../public/scene/duel-games.mjs";
+import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine, LOBBY_IDLE_TIMEOUT_MS } from "../public/scene/duel-games.mjs";
 
 test("Cat Derby 1v1 duel auto-starts at 2/2 humans with zero bots", () => {
   let t = 1000;
@@ -80,4 +80,57 @@ test("Twin Baristas 2P co-op chains Brewer -> Finisher orders for shared team sc
   assert.equal(r2.result, "PERFECT!");
   assert.equal(eng.snapshot().teamScore, 100);
   assert.equal(eng.snapshot().ordersDone, 1);
+});
+
+test("all 2P duel lobbies auto-close after 5 minutes with no second player joining", () => {
+  for (const make of [createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine]) {
+    let t = 10_000;
+    const eng = make({ now: () => t, rand: () => 0.3 });
+    eng.join({ customerId: "p1", name: "Mochi", look: { coat: "ginger" } });
+    assert.equal(eng.snapshot().phase, "lobby");
+    t += LOBBY_IDLE_TIMEOUT_MS - 1000;
+    assert.deepEqual(eng.tick(100), []);
+    assert.equal(eng.snapshot().phase, "lobby");
+    t += 1000;
+    const evs = eng.tick(100);
+    assert.ok(evs.some((e) => e.type === "lobbyTimeout"));
+    assert.equal(eng.snapshot().phase, "idle");
+    assert.equal(eng.snapshot().racers.length, 0);
+  }
+});
+
+test("phone-hosted 2P Air Hockey mirrors authoritative duel_frame and finishes on podium", () => {
+  let t = 50_000;
+  const eng = createAirHockeyEngine({ now: () => t, rand: () => 0.5 });
+  eng.join({ customerId: "p1", name: "Mochi", look: { coat: "ginger" } });
+  eng.join({ customerId: "p2", name: "Biko", look: { coat: "tuxedo" } });
+  t += 3100;
+  eng.tick(16);
+  assert.equal(eng.snapshot().phase, "racing");
+
+  const mid = eng.applyHostFrame({
+    phase: "racing",
+    remainingMs: 32000,
+    puck: { x: 78, y: 42 },
+    racers: [
+      { id: "p1", y: 36, score: 3, rank: 1 },
+      { id: "p2", y: 64, score: 2, rank: 2 },
+    ],
+  });
+  assert.equal(mid.finished, false);
+  assert.equal(eng.snapshot().puck.x, 78);
+  assert.equal(eng.snapshot().racers[0].score, 3);
+
+  const fin = eng.applyHostFrame({
+    phase: "podium",
+    remainingMs: 0,
+    puck: { x: 99, y: 50 },
+    racers: [
+      { id: "p1", y: 40, score: 5, rank: 1 },
+      { id: "p2", y: 60, score: 2, rank: 2 },
+    ],
+  });
+  assert.equal(fin.finished, true);
+  assert.equal(eng.snapshot().phase, "podium");
+  assert.equal(fin.payload.winnerCustomerId, "p1");
 });

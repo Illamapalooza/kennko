@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { CatLook } from '@kennko/core'
-import { BARISTA_COSMETICS, COAT_KEYS, COSMETICS, drawCat, CAT_W, CAT_H } from '@kennko/cats/pixel'
+import { BARISTA_COSMETICS, COAT_KEYS, COSMETICS, drawFatCat } from '@kennko/cats/pixel'
 
 const LABELS: Record<string, string> = {
   // Coats
@@ -67,15 +67,15 @@ function PixelPreview({ look }: { look: CatLook }) {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.save()
     ctx.scale(5, 5)
-    drawCat(ctx, 4, 4, look, { apron: true })
+    drawFatCat(ctx, 10, 20, look, { state: 'barista_idle', apron: true })
     ctx.restore()
   }, [look])
 
   return (
     <canvas
       ref={ref}
-      width={(CAT_W + 8) * 5}
-      height={(CAT_H + 8) * 5}
+      width={26 * 5}
+      height={24 * 5}
       style={{
         imageRendering: 'pixelated',
         background: '#eef4ff',

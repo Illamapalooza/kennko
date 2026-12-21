@@ -5,9 +5,11 @@ import {
   COUNTDOWN_MS,
   createBeanCatchEngine,
   createPerfectPourEngine,
+  LOBBY_IDLE_TIMEOUT_MS,
   POUR_ROUND_MS,
   POUR_ROUNDS,
 } from "../public/scene/arcade.mjs";
+import { seededRandom, createSnapshotSmoother } from "../public/scene/arcade-render.mjs";
 
 test("Bean Catch waits in lobby until started, moves players left/right, catches treats, and finishes on podium", () => {
   let clock = 1_000_000;
@@ -71,4 +73,35 @@ test("Perfect Pour awards PERFECT (+100) in target zone and progresses through a
   }
   assert.equal(eng.snapshot().phase, "podium");
   assert.ok(eng.snapshot().winner);
+});
+
+test("Bean Catch and Perfect Pour lobbies auto-close after 5 minutes of inactivity", () => {
+  for (const make of [createBeanCatchEngine, createPerfectPourEngine]) {
+    let clock = 3_000_000;
+    const eng = make({ now: () => clock, rand: () => 0.5 });
+    eng.openLobby();
+    assert.equal(eng.snapshot().phase, "lobby");
+    clock += LOBBY_IDLE_TIMEOUT_MS - 1000;
+    assert.deepEqual(eng.tick(100), []);
+    assert.equal(eng.snapshot().phase, "lobby");
+    clock += 1000;
+    const evs = eng.tick(100);
+    assert.ok(evs.some((e) => e.type === "lobbyTimeout"));
+    assert.equal(eng.snapshot().phase, "idle");
+  }
+});
+
+test("seededRandom is deterministic and createSnapshotSmoother interpolates smoothly while snapping goal resets", () => {
+  const a = seededRandom(123456);
+  const b = seededRandom(123456);
+  for (let i = 0; i < 10; i++) assert.equal(a(), b());
+
+  const sm = createSnapshotSmoother();
+  const s0 = sm.smooth({ raceId: "r1", phase: "racing", puck: { x: 20, y: 50 }, racers: [{ id: "p1", progress: 10 }] }, 0.016);
+  assert.equal(s0.racers[0].progress, 10);
+  const s1 = sm.smooth({ raceId: "r1", phase: "racing", puck: { x: 30, y: 50 }, racers: [{ id: "p1", progress: 30 }] }, 0.016);
+  assert.ok(s1.racers[0].progress > 10 && s1.racers[0].progress < 30, "lerps smoothly between snapshots");
+  // Large jump (goal reset) snaps immediately
+  const s2 = sm.smooth({ raceId: "r1", phase: "racing", puck: { x: 95, y: 50 }, racers: [{ id: "p1", progress: 30 }] }, 0.016);
+  assert.equal(s2.puck.x, 95);
 });

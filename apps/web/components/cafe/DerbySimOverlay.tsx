@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { drawCat, BLUE, AMBER, INK } from '@/lib/cafe/scene/cats.mjs'
+import { drawFatCat, BLUE, AMBER, INK } from '@/lib/cafe/scene/cats.mjs'
 import type { CafeThemeId } from '@kennko/core'
 
 type DemoRacer = {
@@ -104,34 +104,101 @@ export function DerbySimOverlay({
         return b.progress - a.progress
       })
 
-    const draw = (tSec: number, dtSec: number) => {
-      // Sky / grandstand backdrop
-      ctx.fillStyle = isDoom ? '#071710' : '#dbeafe'
-      ctx.fillRect(0, 0, W, TRACK_TOP)
-      ctx.fillStyle = isDoom ? '#0e2d1e' : '#bfdbfe'
-      ctx.fillRect(0, 16, W, TRACK_TOP - 16)
+    const spectatorLooks = isDoom
+      ? [
+          { coat: 'black', hat: 'doom-hood' },
+          { coat: 'ginger', hat: 'iron-helm' },
+          { coat: 'tabby', face: 'spidey-mask' },
+          { coat: 'tuxedo', hat: 'wolverine-mask' },
+          { coat: 'white', hat: 'thor-helm' },
+          { coat: 'cream', hat: 'cap-helm' },
+          { coat: 'siamese', face: 'cyclops-visor' },
+          { coat: 'calico', hat: 'magneto-helm' },
+        ]
+      : [
+          { coat: 'ginger', hat: 'beanie' },
+          { coat: 'tuxedo', face: 'sunnies' },
+          { coat: 'white', hat: 'flower-crown' },
+          { coat: 'calico', neck: 'bandana' },
+          { coat: 'cream', face: 'round-glasses' },
+          { coat: 'tabby', hat: 'visor' },
+          { coat: 'siamese', neck: 'bow-tie' },
+          { coat: 'black', hat: 'crown' },
+        ]
 
-      // Grandstand bunting flags
-      const flagColors = isDoom ? ['#16a34a', '#f5c451', '#4ade80'] : [BLUE, AMBER, '#ffffff']
-      for (let fx = 6; fx < W - 6; fx += 14) {
-        ctx.fillStyle = flagColors[Math.floor(fx / 14) % flagColors.length]
-        ctx.fillRect(fx, 10 + (Math.floor(tSec * 3 + fx) % 2), 8, 4)
+    const draw = (tSec: number, dtSec: number) => {
+      // Exposed brick Kennko Cafe grandstand wall
+      ctx.fillStyle = isDoom ? '#10281e' : '#8f4a32'
+      ctx.fillRect(0, 0, W, TRACK_TOP)
+      ctx.fillStyle = isDoom ? '#0a1c15' : '#6c3320'
+      for (let by = 0; by < TRACK_TOP; by += 5) {
+        ctx.fillRect(0, by, W, 1)
+        const off = (Math.floor(by / 5) % 2) * 6
+        for (let bx = off; bx < W; bx += 12) ctx.fillRect(bx, by, 1, 5)
       }
 
-      // Track rails
+      // Hanging pendant lamps casting soft pools
+      for (const lx of [56, 144, 232]) {
+        ctx.fillStyle = INK
+        ctx.fillRect(lx, 0, 1, 5)
+        ctx.fillRect(lx - 4, 5, 9, 4)
+        ctx.fillStyle = isDoom ? '#16a34a' : '#b37943'
+        ctx.fillRect(lx - 3, 6, 7, 2)
+        ctx.fillStyle = isDoom ? '#86efac' : '#fff1b8'
+        ctx.fillRect(lx - 1, 8, 3, 2)
+        ctx.fillStyle = isDoom ? 'rgba(74, 222, 128, 0.12)' : 'rgba(255, 226, 148, 0.16)'
+        ctx.fillRect(lx - 14, 10, 29, TRACK_TOP - 10)
+      }
+
+      // Grandstand bunting wire & flags
+      ctx.fillStyle = INK
+      ctx.fillRect(0, 12, W, 1)
+      const flagColors = isDoom ? ['#16a34a', '#f5c451', '#4ade80'] : [BLUE, AMBER, '#ffffff']
+      for (let fx = 6; fx < W - 6; fx += 14) {
+        const sway = Math.floor(tSec * 3 + fx) % 2
+        ctx.fillStyle = flagColors[Math.floor(fx / 14) % flagColors.length]
+        ctx.fillRect(fx, 13 + sway, 8, 4)
+        ctx.fillRect(fx + 2, 17 + sway, 4, 2)
+      }
+
+      // Cheering Fat Cat spectators behind oak railing
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, W, TRACK_TOP - 4)
+      ctx.clip()
+      for (let i = 0; i < 11; i++) {
+        const sx = 16 + i * 25
+        const bob = Math.round(Math.abs(Math.sin(tSec * (localPhase === 'racing' ? 7 : 4) + i * 1.1)) * -2)
+        drawFatCat(ctx, sx, TRACK_TOP + 3 + bob, spectatorLooks[i % spectatorLooks.length]!, {
+          state: localPhase === 'racing' && Math.floor(tSec * 3 + i) % 3 === 0 ? 'happy' : 'idle',
+          t: tSec,
+          seed: i * 11,
+        })
+      }
+      ctx.restore()
+
+      // Warm oak cafe track rail
+      ctx.fillStyle = INK
+      ctx.fillRect(0, TRACK_TOP - 5, W, 1)
+      ctx.fillStyle = isDoom ? '#1f4d36' : '#c78c52'
+      ctx.fillRect(0, TRACK_TOP - 4, W, 3)
+      ctx.fillStyle = isDoom ? '#4ade80' : '#e3b278'
+      ctx.fillRect(0, TRACK_TOP - 4, W, 1)
       ctx.fillStyle = isDoom ? '#22c55e' : INK
-      ctx.fillRect(0, TRACK_TOP - 2, W, 2)
+      ctx.fillRect(0, TRACK_TOP - 1, W, 1)
       ctx.fillRect(0, TRACK_TOP + LANE_H * 4, W, 2)
 
-      // Lanes
+      // Cozy cafe checkerboard/oak racetrack lanes
       for (let i = 0; i < 4; i++) {
         const y = TRACK_TOP + i * LANE_H
         ctx.fillStyle = isDoom
           ? (i % 2 === 0 ? '#0c2418' : '#091b12')
-          : (i % 2 === 0 ? '#fef3c7' : '#fde68a')
+          : (i % 2 === 0 ? '#f8f0e2' : '#efe3cf')
         ctx.fillRect(0, y, W, LANE_H)
+        ctx.fillStyle = isDoom ? 'rgba(74, 222, 128, 0.06)' : 'rgba(140, 90, 55, 0.08)'
+        for (let tx = (i % 2) * 12; tx < W; tx += 24) ctx.fillRect(tx, y, 12, LANE_H - 1)
         if (i > 0) {
-          ctx.fillStyle = isDoom ? 'rgba(74, 222, 128, 0.25)' : 'rgba(13, 27, 61, 0.16)'
+          ctx.fillStyle = isDoom ? 'rgba(74, 222, 128, 0.28)' : 'rgba(0, 85, 255, 0.25)'
           for (let dx = 4; dx < W; dx += 12) ctx.fillRect(dx, y, 6, 1)
         }
       }
@@ -147,30 +214,42 @@ export function DerbySimOverlay({
         }
       }
 
-      // Bottom apron
-      ctx.fillStyle = isDoom ? '#06120d' : '#1e3a8a'
-      ctx.fillRect(0, TRACK_TOP + LANE_H * 4 + 2, W, H - (TRACK_TOP + LANE_H * 4 + 2))
+      // Bottom Kennko electric-blue banner apron
+      const apronY = TRACK_TOP + LANE_H * 4 + 2
+      ctx.fillStyle = isDoom ? '#116638' : BLUE
+      ctx.fillRect(0, apronY, W, H - apronY)
+      ctx.fillStyle = isDoom ? '#4ade80' : AMBER
+      ctx.fillRect(0, apronY + 2, W, 2)
 
-      // Racers
+      // Racers — unified pure pixel-art Fat Cats!
+      const topRacerId = sortedRacers()[0]?.id
       racers.forEach((r, i) => {
         const laneY = TRACK_TOP + i * LANE_H
+        const footY = laneY + LANE_H - 2
         const x = Math.round(START_X + (FINISH_X - START_X) * Math.min(1, r.progress))
-        const bob = localPhase === 'racing' && r.finishedAt === null ? Math.floor(tSec * (r.boostMs > 0 ? 16 : 10) + i * 2) % 2 : 0
-        const y = laneY + 5 - bob
+        const running = localPhase === 'racing' && r.finishedAt === null
+        const winner = localPhase === 'podium' && r.id === topRacerId
 
         // Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.22)'
-        ctx.fillRect(x - 5, laneY + 19, 12, 2)
+        ctx.fillStyle = 'rgba(26, 35, 64, 0.22)'
+        ctx.fillRect(x - 7, footY - 1, 14, 2)
 
         // Boost flames / emerald aura
         if (r.boostMs > 0 && localPhase === 'racing') {
           ctx.fillStyle = isDoom ? '#4ade80' : AMBER
-          ctx.fillRect(x - 12, y + 6, 6, 3)
+          ctx.fillRect(x - 19, footY - 10, 10, 4)
+          ctx.fillStyle = isDoom ? '#16a34a' : BLUE
+          ctx.fillRect(x - 24, footY - 8, 6, 2)
           ctx.fillStyle = '#ffffff'
-          ctx.fillRect(x - 10, y + 7, 3, 1)
+          ctx.fillRect(x - 13, footY - 9, 4, 2)
         }
 
-        drawCat(ctx, x - 6, y, r.look, { flip: false, blink: false })
+        drawFatCat(ctx, x, footY, r.look, {
+          state: running ? 'walk' : winner ? 'happy' : 'idle',
+          t: running ? tSec * (r.boostMs > 0 ? 2.1 : 1.45) : tSec,
+          seed: i * 7,
+          flip: false,
+        })
       })
 
       // Confetti during podium

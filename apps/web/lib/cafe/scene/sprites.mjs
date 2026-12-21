@@ -3,7 +3,7 @@
 // The cat itself (the 14 x 16 sprite, coats, cosmetics and the loaf) is the shared module in ./cats.mjs, a copy of
 // packages/cats/src/pixel-cats.js. Never edit the copy: run `npm run export-wall -w @kennko/cats`.
 import { INK, BLUE, AMBER } from "./cats.mjs";
-export { INK, BLUE, AMBER, CAT_FRONT, CAT_W, CAT_H, COAT_COLOURS, COAT_KEYS, SLOTS, COSMETICS, isKnownKey, drawCat, catBounds, drawLoaf } from "./cats.mjs";
+export { INK, BLUE, AMBER, CAT_FRONT, CAT_W, CAT_H, CAT_BODIES, BODY_KEYS, COAT_COLOURS, COAT_KEYS, SLOTS, COSMETICS, BARISTA_COSMETICS, CAT_ACTIONS, FAT_COAT_PALETTES, FAT_CAT_SPRITES, isKnownKey, drawCat, catBounds, drawLoaf, drawFatCat } from "./cats.mjs";
 
 /** A takeaway cup, 4 x 6, top-left at (x, y). */
 export function drawCup(ctx, x, y) {

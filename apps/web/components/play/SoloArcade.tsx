@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { drawCat } from '@kennko/cats/pixel'
+import { drawFatCat } from '@kennko/cats/pixel'
 import type { CatLook } from '@kennko/core'
 
 export type SoloGameId = 'hop' | 'rush' | 'pour'
@@ -206,19 +206,72 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
       const canvas = hopCanvasRef.current
       const ctx = canvas?.getContext('2d')
       if (ctx) {
+        const tSec = now / 1000
+        const scrollWall = Math.floor(s.score * 0.9)
+        const scrollFloor = Math.floor(s.score * 2.4)
         ctx.imageSmoothingEnabled = false
-        ctx.fillStyle = doom ? '#091b14' : '#fff5f0'
-        ctx.fillRect(0, 0, W, H)
-        // Stars / grid
-        ctx.fillStyle = doom ? 'rgba(74, 222, 128, 0.16)' : 'rgba(0, 85, 255, 0.08)'
-        for (let gx = 0; gx < W; gx += 24) ctx.fillRect(gx, 0, 1, GROUND)
-        // Ground
-        ctx.fillStyle = doom ? '#116638' : '#0055ff'
-        ctx.fillRect(0, GROUND, W, H - GROUND)
-        ctx.fillStyle = '#0d1b3d'
-        ctx.fillRect(0, GROUND, W, 2)
 
-        // Obstacles (glowing green Doomsday rifts vs spilled cups)
+        // Cozy scrolling Kennko Cafe wall backdrop (brick upper + warm cream wainscot + windows & pendant lamps)
+        ctx.fillStyle = doom ? '#10281e' : '#8f4a32'
+        ctx.fillRect(0, 0, W, 56)
+        ctx.fillStyle = doom ? '#0a1c15' : '#6c3320'
+        for (let by = 0; by < 56; by += 6) {
+          ctx.fillRect(0, by, W, 1)
+          const off = (Math.floor(by / 6) % 2) * 7
+          for (let bx = -((scrollWall + off) % 14); bx < W; bx += 14) ctx.fillRect(bx, by, 1, 6)
+        }
+        // Cream tile lower wall + oak wainscoting rail
+        ctx.fillStyle = doom ? '#0d2219' : '#f7f0e4'
+        ctx.fillRect(0, 56, W, GROUND - 56)
+        ctx.fillStyle = doom ? '#1f4d36' : '#c78c52'
+        ctx.fillRect(0, 54, W, 4)
+        ctx.fillStyle = '#1a2340'
+        ctx.fillRect(0, 53, W, 1)
+        ctx.fillRect(0, 58, W, 1)
+
+        // Scrolling cafe windows & hanging pendant lamps
+        for (let wx = -(scrollWall % 96) + 20; wx < W + 40; wx += 96) {
+          // Window looking out to bright sky (or emerald rift night in Doomsday)
+          ctx.fillStyle = '#1a2340'
+          ctx.fillRect(wx, 14, 30, 32)
+          ctx.fillStyle = doom ? '#061a12' : '#bfe3ff'
+          ctx.fillRect(wx + 2, 16, 26, 28)
+          ctx.fillStyle = doom ? '#22c55e' : '#ffffff'
+          ctx.fillRect(wx + 5, 22, 9, 3)
+          ctx.fillRect(wx + 16, 28, 8, 2)
+          ctx.fillStyle = '#1a2340'
+          ctx.fillRect(wx + 14, 16, 2, 28)
+          ctx.fillRect(wx + 2, 29, 26, 2)
+          // Pendant lamp between windows
+          const lx = wx + 58
+          ctx.fillStyle = '#1a2340'
+          ctx.fillRect(lx, 0, 1, 10)
+          ctx.fillRect(lx - 4, 10, 9, 4)
+          ctx.fillStyle = doom ? '#16a34a' : '#b37943'
+          ctx.fillRect(lx - 3, 11, 7, 2)
+          ctx.fillStyle = doom ? '#86efac' : '#fff1b8'
+          ctx.fillRect(lx - 1, 13, 3, 2)
+        }
+
+        // Scrolling checkered Kennko cafe floor + electric-blue baseboard strip
+        ctx.fillStyle = '#1a2340'
+        ctx.fillRect(0, GROUND, W, 2)
+        for (let fy = GROUND + 2; fy < H - 8; fy += 8) {
+          const rowIdx = Math.floor((fy - GROUND - 2) / 8)
+          for (let fx = -(scrollFloor % 24); fx < W + 24; fx += 12) {
+            const tileIdx = Math.floor((fx + scrollFloor) / 12)
+            ctx.fillStyle = doom
+              ? ((tileIdx + rowIdx) % 2 === 0 ? '#183326' : '#11241b')
+              : ((tileIdx + rowIdx) % 2 === 0 ? '#e7d8c3' : '#f5ecdf')
+            ctx.fillRect(fx, fy, 12, 8)
+          }
+        }
+        ctx.fillStyle = doom ? '#116638' : '#0055ff'
+        ctx.fillRect(0, H - 8, W, 8)
+        ctx.fillStyle = doom ? '#4ade80' : '#ffb830'
+        ctx.fillRect(0, H - 8, W, 2)
+
+        // Obstacles (glowing green Doomsday rifts vs pixel-art Kennko cups & pastry boxes)
         for (const ob of s.obstacles) {
           const ox = Math.round(ob.x)
           const oy = GROUND - ob.h
@@ -229,16 +282,40 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
             ctx.fillRect(ox, oy, ob.w, ob.h)
             ctx.fillStyle = '#dcfce7'
             ctx.fillRect(ox + 2, oy + 2, Math.max(2, ob.w - 4), Math.max(2, ob.h - 4))
-          } else {
-            ctx.fillStyle = '#0d1b3d'
+          } else if (ob.kind === 0) {
+            // Oak pastry crate
+            ctx.fillStyle = '#1a2340'
             ctx.fillRect(ox, oy, ob.w, ob.h)
-            ctx.fillStyle = ob.kind === 0 ? '#ffb830' : '#ffffff'
+            ctx.fillStyle = '#c78c52'
             ctx.fillRect(ox + 1, oy + 1, ob.w - 2, ob.h - 2)
+            ctx.fillStyle = '#e3b278'
+            ctx.fillRect(ox + 2, oy + 2, ob.w - 4, 2)
+            ctx.fillStyle = '#ffb830'
+            ctx.fillRect(ox + 2, oy + Math.floor(ob.h / 2), ob.w - 4, 2)
+          } else {
+            // Oversized Kennko iced coffee cup with lid & blue sleeve
+            ctx.fillStyle = '#1a2340'
+            ctx.fillRect(ox - 1, oy, ob.w + 2, 3)
+            ctx.fillRect(ox, oy + 2, ob.w, ob.h - 2)
+            ctx.fillStyle = '#ffffff'
+            ctx.fillRect(ox, oy + 1, ob.w, 1)
+            ctx.fillRect(ox + 1, oy + 3, ob.w - 2, ob.h - 4)
             ctx.fillStyle = '#0055ff'
-            ctx.fillRect(ox + 1, oy + 4, ob.w - 2, 3)
+            ctx.fillRect(ox + 1, oy + 5, ob.w - 2, Math.max(3, Math.floor(ob.h / 3)))
           }
         }
-        drawCat(ctx, 30, Math.round(GROUND - 16 - s.y), cat.look)
+
+        // Ground shadow shrinking smoothly as the Fat Cat hops!
+        const shW = Math.max(6, Math.round(14 - s.y * 0.14))
+        ctx.fillStyle = 'rgba(26, 35, 64, 0.22)'
+        ctx.fillRect(Math.round(38 - shW / 2), GROUND - 1, shW, 2)
+
+        drawFatCat(ctx, 38, Math.round(GROUND - s.y), cat.look, {
+          state: s.y > 2 ? 'happy' : 'walk',
+          t: tSec * 1.6,
+          seed: 3,
+          flip: false,
+        })
       }
 
       const rounded = Math.floor(s.score)

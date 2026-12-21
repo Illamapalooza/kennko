@@ -166,6 +166,7 @@ function initDerby(force = false) {
     uiEl: $("derby-ui"),
     boardEl: $("derby-board"),
     getCafeCats: () => scene.cats(),
+    onCatAction: (payload) => scene.triggerCatAction(payload),
     sfx: { play: (k) => sfx.play(k), playArcade: (k) => sfx.playArcade(k) },
     config: boot.derby ?? null,
     theme: activeTheme,
