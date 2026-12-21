@@ -6,9 +6,9 @@
     "notes": "chore(release): bump pos 0.1.20 (day/date chat timestamps)"
   },
   "wall": {
-    "versionCode": 10,
-    "versionName": "0.0.10",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-045621/kennko-wall.apk",
-    "notes": "chore(release): bump wall 0.0.10"
+    "versionCode": 11,
+    "versionName": "0.0.11",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-050716/kennko-wall.apk",
+    "notes": "Lobby opener close button + private online order history"
   }
 }
