@@ -367,7 +367,9 @@ export function createScene(canvas, tagLayer, opts = {}) {
         if (o.status !== "serving") c.cup = false;
         const seat = seatOf.get(o.id);
         const slot = waitSlots.get(o.id);
-        go(c, seat !== undefined ? SEATS[seat] : slot >= 0 ? WAIT[slot] : { x: 20 + (o.id % 6) * 17, y: 150 });
+        if (!c.customSpot) {
+          go(c, seat !== undefined ? SEATS[seat] : slot >= 0 ? WAIT[slot] : { x: 20 + (o.id % 6) * 17, y: 150 });
+        }
       } else if (o.status === "done") {
         const dineIn = o.fulfilment === "dine_in";
         if (dineIn && o.table >= 1 && o.table <= TABLES.length && seatOf.has(o.id) && Math.floor(seatOf.get(o.id) / 2) + 1 !== o.table) {
@@ -422,14 +424,21 @@ export function createScene(canvas, tagLayer, opts = {}) {
       if (slot < 0) continue;
       seen.add(info.key);
       let v = visitors.get(info.key);
+      const isNew = !v;
       if (!v) {
-        v = { key: info.key, x: DOOR.x, y: DOOR.y, tx: DOOR.x, ty: DOOR.y, flip: false, phase: "in", moving: false, seed: visitors.size + 1 };
+        v = { key: info.key, x: DOOR.x, y: DOOR.y, tx: DOOR.x, ty: DOOR.y, flip: false, phase: "in", moving: false, seed: visitors.size + 1, slot };
         visitors.set(info.key, v);
         if (initial) { v.x = VISIT_SPOTS[slot].x; v.y = VISIT_SPOTS[slot].y; v.flip = VISIT_SPOTS[slot].flip; }
       }
+      const slotChanged = v.slot !== slot;
+      v.slot = slot;
       v.name = info.name; v.look = info.look; v.endsAt = info.endsAt; v.phase = "in";
-      go(v, VISIT_SPOTS[slot]);
-      v.spot = VISIT_SPOTS[slot];
+      if (v.customSpot) {
+        v.spot = v.customSpot;
+      } else {
+        v.spot = VISIT_SPOTS[slot];
+        if (isNew || slotChanged) go(v, VISIT_SPOTS[slot]);
+      }
     }
     for (const v of visitors.values()) if (!seen.has(v.key) && v.phase !== "leave") { v.phase = "leave"; go(v, DOOR); }
   }
@@ -671,7 +680,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     for (const c of custs.values()) {
       if (!walk(c, dt)) { c.act = "idle"; continue; }
       const seat = SEATS[seatOf.get(c.id)];
-      if (seat && c.phase !== "leave") c.flip = seat.flip;
+      if (seat && !c.customSpot && c.phase !== "leave") c.flip = seat.flip;
       if (c.phase === "finish" && !c.dineIn && t > c.leaveAt) leave(c);
       else if (c.phase === "leave") custs.delete(c.id);
       else if ((c.phase === "in" || (c.phase === "finish" && c.dineIn)) && t > (c.nextAct ?? 0)) {
@@ -1424,14 +1433,17 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const stepX = dir === "left" ? -22 : dir === "right" ? 22 : 0;
       const stepY = dir === "up" ? -14 : dir === "down" ? 14 : 0;
       if (stepX === 0 && stepY === 0) return false;
-      const nx = Math.max(16, Math.min(272, Math.round(target.x + stepX)));
-      const ny = Math.max(84, Math.min(148, Math.round(target.y + stepY)));
+      const baseX = target.moving ? target.tx : target.x;
+      const baseY = target.moving ? target.ty : target.y;
+      const nx = Math.max(16, Math.min(272, Math.round(baseX + stepX)));
+      const ny = Math.max(84, Math.min(148, Math.round(baseY + stepY)));
       target.tx = nx;
       target.ty = ny;
       if (stepX !== 0) target.flip = stepX < 0;
-      if (target.spot) target.spot = { ...target.spot, x: nx, y: ny, flip: target.flip };
+      target.customSpot = { x: nx, y: ny, flip: target.flip };
+      target.spot = target.customSpot;
       target.act = "wander";
-      target.nextAct = t + 7;
+      target.nextAct = t + 14;
       return true;
     }
     if (action === "wander") {
@@ -1439,18 +1451,26 @@ export function createScene(canvas, tagLayer, opts = {}) {
       const ny = Math.max(84, Math.min(148, Math.round(target.y + rand(-12, 12))));
       target.tx = nx;
       target.ty = ny;
+      target.flip = nx < target.x;
+      target.customSpot = { x: nx, y: ny, flip: target.flip };
+      target.spot = target.customSpot;
       target.act = "wander";
-      target.nextAct = t + 6;
+      target.nextAct = t + 10;
       return true;
     }
     // Stop walking in place for stationary expressive actions
     target.tx = target.x;
     target.ty = target.y;
     target.moving = false;
+    if (target.customSpot) {
+      target.customSpot = { x: Math.round(target.x), y: Math.round(target.y), flip: target.flip };
+      target.spot = target.customSpot;
+    }
     target.act = action;
     if (action === "look") {
       target.lookFlip = !target.flip;
       target.flip = target.lookFlip;
+      if (target.customSpot) target.customSpot.flip = target.flip;
       target.nextAct = t + 3.5;
     } else if (action === "sip") {
       target.nextAct = t + 7;
