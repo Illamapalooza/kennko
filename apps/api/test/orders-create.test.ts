@@ -527,5 +527,106 @@ describe('POST /v1/orders', () => {
     it('the default generator makes KNK- plus six unambiguous characters', () => {
       for (let i = 0; i < 50; i++) expect(generateOrderCode()).toMatch(CODE)
     })
+
+    it('online order voucher: applies once, marks used, blocks second order, blocks validate, and handles concurrent race', async () => {
+      await db.sql`
+        insert into customers (id, public_code, display_name, age_confirmed_at, privacy_accepted_at, privacy_version, created_at)
+        values (${CUSTOMER}, '23456789A', 'Ana', ${NOW}, ${NOW}, '2026-11', ${NOW})
+        on conflict (id) do nothing`
+      const [voucherDef] = await db.sql<{ id: string }[]>`
+        insert into vouchers (name, description, discount_kind, discount_value, points_cost, min_order_centavos, is_active, sort_order, created_at, updated_at)
+        values ('₱50 Off Online', 'Once only', 'amount', 5000, 10, 10000, true, 1, ${NOW}, ${NOW})
+        returning id`
+      const [cv] = await db.sql<{ id: string; code: string }[]>`
+        insert into customer_vouchers (code, customer_id, voucher_id, name, discount_kind, discount_value, min_order_centavos, points_spent, status, redeemed_at)
+        values ('KV-ONLN11', ${CUSTOMER}, ${voucherDef!.id}, '₱50 Off Online', 'amount', 5000, 10000, 10, 'active', ${NOW})
+        returning id, code`
+
+      const jwt = await sign(CUSTOMER)
+
+      // 1) First online order (pickup + cash) with voucher succeeds and deducts ₱50 (30000 -> 25000)
+      const first = await post(
+        pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: cv!.code, claimedTotalCentavos: 25000 }),
+        null,
+        { Authorization: `Bearer ${jwt}` },
+      )
+      expect(first.status).toBe(201)
+      expect(first.body.totalCentavos).toBe(25000)
+
+      // Voucher row is now strictly 'used' and linked to the order
+      const [rowAfter] = await db.sql<{ status: string; used_order_id: string | null; used_at: Date | null }[]>`
+        select status, used_order_id, used_at from customer_vouchers where id = ${cv!.id}`
+      expect(rowAfter).toMatchObject({ status: 'used', used_order_id: first.body.orderId })
+      expect(rowAfter!.used_at).not.toBeNull()
+
+      // /v1/vouchers/validate immediately refuses the used code
+      const val = await app.request(`/v1/vouchers/validate/${cv!.code}`)
+      expect(val.status).toBe(409)
+      expect(((await val.json()) as Body).code).toBe('ALREADY_USED')
+
+      // 2) Second online order with the exact same voucher MUST be refused with 409 VOUCHER_USED
+      const ordersBefore = await count('orders')
+      const second = await post(
+        pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: cv!.code, claimedTotalCentavos: 25000 }),
+        null,
+        { Authorization: `Bearer ${jwt}` },
+      )
+      expectError(second, 409, 'VOUCHER_USED')
+      expect(await count('orders')).toBe(ordersBefore)
+
+      // 3) Re-claiming the same catalogue voucher is also refused (409 ALREADY_CLAIMED)
+      await db.sql`insert into points_ledger (customer_id, delta, reason, note, created_at)
+        values (${CUSTOMER}, 100, 'checkin', 'test', ${NOW})`
+      const reclaim = await app.request(`/v1/me/vouchers/${voucherDef!.id}/redeem`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}` },
+      })
+      expect(reclaim.status).toBe(409)
+      expect(((await reclaim.json()) as Body).code).toBe('ALREADY_CLAIMED')
+
+      // 4) Concurrent online orders submitting a fresh voucher at the exact same moment: only ONE wins
+      const [cvRace] = await db.sql<{ id: string; code: string }[]>`
+        insert into customer_vouchers (code, customer_id, voucher_id, name, discount_kind, discount_value, min_order_centavos, points_spent, status, redeemed_at)
+        values ('KV-RACE22', ${CUSTOMER}, null, 'Race Voucher', 'amount', 5000, 10000, 0, 'active', ${NOW})
+        returning id, code`
+      const [r1, r2] = await Promise.all([
+        post(pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: cvRace!.code, claimedTotalCentavos: 25000 }), null),
+        post(pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: cvRace!.code, claimedTotalCentavos: 25000 }), null),
+      ])
+      const statuses = [r1.status, r2.status].sort((a, b) => a - b)
+      expect(statuses).toEqual([201, 409])
+    })
+
+    it('10th-stamp Free Drink voucher used online also claims the stamp card and cannot be reused', async () => {
+      const [card] = await db.sql<{ id: string }[]>`
+        insert into stamp_cards (customer_id, started_at, filled_at)
+        values (${CUSTOMER}, ${NOW}, ${NOW}) returning id`
+      await db.sql`
+        insert into customer_vouchers (
+          code, customer_id, voucher_id, name, discount_kind, discount_value,
+          min_order_centavos, points_spent, status, redeemed_at, stamp_card_id, stamp_milestone
+        ) values (
+          'KV-FREE99', ${CUSTOMER}, null, '10th Stamp — Free Drink', 'free_drink', 1,
+          0, 0, 'active', ${NOW}, ${card!.id}, 10
+        )`
+
+      // 2x Iced Latte (12000 + 3000 shot each = 30000 subtotal); free_drink discounts 1 base drink (12000) -> 18000
+      const res = await post(
+        pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: 'KV-FREE99', claimedTotalCentavos: 18000 }),
+        null,
+      )
+      expect(res.status).toBe(201)
+      const [cardAfter] = await db.sql<{ claimed_at: Date | null; claimed_order_id: string | null }[]>`
+        select claimed_at, claimed_order_id from stamp_cards where id = ${card!.id}`
+      expect(cardAfter!.claimed_at).not.toBeNull()
+      expect(cardAfter!.claimed_order_id).toBe(res.body.orderId)
+
+      // Second attempt online fails with 409 VOUCHER_USED
+      const retry = await post(
+        pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: 'KV-FREE99', claimedTotalCentavos: 18000 }),
+        null,
+      )
+      expectError(retry, 409, 'VOUCHER_USED')
+    })
   })
 })
