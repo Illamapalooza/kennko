@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 121,
-    "versionName": "0.1.21",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-120634/kennko-pos.apk",
-    "notes": "chore(release): bump pos 0.1.21"
+    "versionCode": 122,
+    "versionName": "0.1.22",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-125230/kennko-pos.apk",
+    "notes": "10-stamp card reset after free drink, 5-completed-cards Free XL Drink voucher, and Wall cat-move fix"
   },
   "wall": {
-    "versionCode": 11,
-    "versionName": "0.0.11",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-050716/kennko-wall.apk",
-    "notes": "Lobby opener close button + private online order history"
+    "versionCode": 12,
+    "versionName": "0.0.12",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-125230/kennko-wall.apk",
+    "notes": "10-stamp card reset after free drink, 5-completed-cards Free XL Drink voucher, and Wall cat-move fix"
   }
 }
