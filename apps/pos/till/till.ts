@@ -550,7 +550,9 @@ export function createTill(host: TillHost) {
     if (useVoucherRoute) {
       const id = decodeURIComponent(useVoucherRoute[1]!)
       const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : 'Applied on POS'
-      return { status: 200, body: await useVoucher(files, config.apiUrl, id, by, note, fetchFn) }
+      const out = await useVoucher(files, config.apiUrl, id, by, note, fetchFn)
+      store.removeCachedVoucher(id)
+      return { status: 200, body: out }
     }
 
     if (route === '/api/till/clear-local') {

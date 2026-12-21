@@ -112,6 +112,11 @@ describe('points separation (arcade vs order) and vouchers system', () => {
     const cvId = redeemed.body.redeemed.id as string
     expect(code).toMatch(/^KV-[A-Z0-9]{6}$/)
 
+    // Customer CANNOT claim the same voucher a second time while active
+    const dupActive = await call('POST', `/v1/me/vouchers/${voucherId}/redeem`, m.jwt)
+    expect(dupActive.status).toBe(409)
+    expect(dupActive.body.code).toBe('ALREADY_CLAIMED')
+
     // Staff looks up by code and applies it once
     const lookup = await call('GET', `/v1/vouchers/code/${code}`, ownerJwt)
     expect(lookup.status).toBe(200)
@@ -122,6 +127,44 @@ describe('points separation (arcade vs order) and vouchers system', () => {
     expect(applied.body.voucher.status).toBe('used')
 
     // Double-apply is refused
+    const again = await call('POST', `/v1/vouchers/redeemed/${cvId}/use`, ownerJwt, {})
+    expect(again.status).toBe(409)
+    expect(again.body.code).toBe('ALREADY_USED')
+
+    // Public checkout validate endpoint also refuses the used code
+    const valUsed = await call('GET', `/v1/vouchers/validate/${code}`)
+    expect(valUsed.status).toBe(409)
+    expect(valUsed.body.code).toBe('ALREADY_USED')
+
+    // Customer CANNOT claim the same voucher again even after using it (points stay 65)
+    const dupUsed = await call('POST', `/v1/me/vouchers/${voucherId}/redeem`, m.jwt)
+    expect(dupUsed.status).toBe(409)
+    expect(dupUsed.body.code).toBe('ALREADY_CLAIMED')
+  })
+
+  it('prevents double-claiming a 10th-stamp Free Drink reward across both voucher code and stamp card', async () => {
+    const m = await member()
+    const cardId = randomUUID()
+    await db.sql`
+      insert into stamp_cards (id, customer_id, started_at, filled_at)
+      values (${cardId}, ${m.id}, ${NOW}, ${NOW})`
+    const cvId = randomUUID()
+    await db.sql`
+      insert into customer_vouchers (
+        id, code, customer_id, voucher_id, name, discount_kind, discount_value,
+        min_order_centavos, points_spent, status, redeemed_at, stamp_card_id, stamp_milestone
+      ) values (
+        ${cvId}, 'KV-FREE10', ${m.id}, null, '10th Stamp — Free Drink', 'free_drink', 1,
+        0, 0, 'active', ${NOW}, ${cardId}, 10
+      )`
+
+    // Using the 10th-stamp voucher also marks the underlying stamp card claimed so it cannot be claimed twice
+    const used = await call('POST', `/v1/vouchers/redeemed/${cvId}/use`, ownerJwt, { note: 'Counter' })
+    expect(used.status).toBe(200)
+    const [cardRow] = await db.sql<{ claimed_at: Date | null }[]>`select claimed_at from stamp_cards where id = ${cardId}`
+    expect(cardRow?.claimed_at).not.toBeNull()
+
+    // Second use is refused
     const again = await call('POST', `/v1/vouchers/redeemed/${cvId}/use`, ownerJwt, {})
     expect(again.status).toBe(409)
     expect(again.body.code).toBe('ALREADY_USED')

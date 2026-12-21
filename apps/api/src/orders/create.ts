@@ -362,12 +362,14 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
 
     try {
       const saved = (await deps.sql.begin(async (tx) => {
+        let lockedVoucher: { id: string; status: string; stamp_card_id: string | null; stamp_milestone: number | null } | undefined
         if (appliedVoucher) {
-          const [locked] = await tx<{ id: string; status: string }[]>`
-            select id, status from customer_vouchers where id = ${appliedVoucher.id} for update`
+          const [locked] = await tx<{ id: string; status: string; stamp_card_id: string | null; stamp_milestone: number | null }[]>`
+            select id, status, stamp_card_id, stamp_milestone from customer_vouchers where id = ${appliedVoucher.id} for update`
           if (!locked || locked.status !== 'active') {
             throw Object.assign(new Error('This voucher has already been used.'), { code: 'VOUCHER_USED' })
           }
+          lockedVoucher = locked
         }
         const ticketNumber = await nextTicket(tx, businessDay, 'W')
         const [row] = await tx<{ id: string }[]>`
@@ -393,10 +395,24 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
         const orderId = row!.id
 
         if (appliedVoucher) {
-          await tx`
+          if (lockedVoucher?.stamp_milestone === 10 && lockedVoucher.stamp_card_id) {
+            const [claimedCard] = await tx<{ id: string }[]>`
+              update stamp_cards
+              set claimed_at = ${now}, claim_id = ${appliedVoucher.id}, claimed_order_id = ${orderId}
+              where id = ${lockedVoucher.stamp_card_id} and claimed_at is null
+              returning id`
+            if (!claimedCard) {
+              throw Object.assign(new Error('This voucher has already been used.'), { code: 'VOUCHER_USED' })
+            }
+          }
+          const updatedVoucher = await tx<{ id: string }[]>`
             update customer_vouchers
             set status = 'used', used_at = ${now}, used_order_id = ${orderId}, used_note = ${`Online order ${orderCode}`}
-            where id = ${appliedVoucher.id}`
+            where id = ${appliedVoucher.id} and status = 'active'
+            returning id`
+          if (updatedVoucher.length === 0) {
+            throw Object.assign(new Error('This voucher has already been used.'), { code: 'VOUCHER_USED' })
+          }
         }
 
         for (const line of priced.lines) {

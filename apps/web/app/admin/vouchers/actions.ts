@@ -70,6 +70,7 @@ export async function createVoucherAction(form: VoucherForm): Promise<Result> {
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
   revalidatePath('/account')
+  revalidatePath('/order')
   return { ok: true }
 }
 
@@ -86,6 +87,7 @@ export async function saveVoucherAction(id: string, form: VoucherForm): Promise<
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
   revalidatePath('/account')
+  revalidatePath('/order')
   return { ok: true }
 }
 
@@ -118,6 +120,7 @@ export async function applyVoucherAction(id: string, note?: string): Promise<Res
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
   revalidatePath('/account')
+  revalidatePath('/order')
   return { ok: true }
 }
 
@@ -132,5 +135,6 @@ export async function deleteVoucherAction(id: string): Promise<Result> {
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
   revalidatePath('/account')
+  revalidatePath('/order')
   return { ok: true }
 }

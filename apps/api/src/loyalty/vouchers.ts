@@ -185,6 +185,20 @@ export async function redeemVoucher(
     from vouchers where id = ${voucherId}`
   if (!v || !v.is_active) return fail(404, 'UNKNOWN_VOUCHER', 'That voucher is no longer available.')
 
+  const [existing] = await tx<{ id: string; status: string }[]>`
+    select id, status from customer_vouchers
+    where customer_id = ${customerId} and voucher_id = ${voucherId} and status <> 'voided'
+    limit 1`
+  if (existing) {
+    return fail(
+      409,
+      'ALREADY_CLAIMED',
+      existing.status === 'active'
+        ? 'You have already claimed this voucher.'
+        : 'You have already claimed and used this voucher.',
+    )
+  }
+
   const orderPts = await balance(tx, customerId)
   if (orderPts < v.points_cost) {
     return fail(409, 'NOT_ENOUGH_POINTS', `You need ${v.points_cost - orderPts} more order points to redeem this voucher.`)
@@ -353,9 +367,9 @@ export async function applyCustomerVoucher(
   orderId: string | null = null,
 ): Promise<CustomerVoucherView | Failure> {
   return (await sql.begin(async (tx) => {
-    const [existing] = await tx<CustomerVoucherRow[]>`
+    const [existing] = await tx<(CustomerVoucherRow & { stamp_card_id: string | null })[]>`
       select cv.id, cv.code, cv.voucher_id, cv.name, cv.discount_kind, cv.discount_value, cv.min_order_centavos,
-             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone,
+             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone, cv.stamp_card_id,
              c.display_name as customer_name, c.public_code
       from customer_vouchers cv
       join customers c on c.id = cv.customer_id
@@ -363,10 +377,26 @@ export async function applyCustomerVoucher(
     if (!existing) return fail(404, 'NOT_FOUND', 'Voucher not found.')
     if (existing.status === 'used') return fail(409, 'ALREADY_USED', 'This voucher has already been applied.')
     if (existing.status === 'voided') return fail(409, 'VOIDED', 'This voucher was voided.')
-    await tx`
+    if (existing.stamp_milestone === 10 && existing.stamp_card_id) {
+      const [claimedCard] = await tx<{ id: string }[]>`
+        update stamp_cards
+        set claimed_at = ${now}, claim_id = ${existing.id}, claimed_by_staff = ${staffId}, claimed_order_id = ${orderId}
+        where id = ${existing.stamp_card_id} and claimed_at is null
+        returning id`
+      if (!claimedCard) {
+        await tx`
+          update customer_vouchers
+          set status = 'used', used_at = coalesce(used_at, ${now}), used_note = coalesce(used_note, 'Stamp card already claimed')
+          where id = ${id} and status = 'active'`
+        return fail(409, 'ALREADY_USED', 'This free drink reward has already been claimed.')
+      }
+    }
+    const updated = await tx<{ id: string }[]>`
       update customer_vouchers
       set status = 'used', used_at = ${now}, used_by_staff = ${staffId}, used_note = ${note}, used_order_id = ${orderId}
-      where id = ${id}`
+      where id = ${id} and status = 'active'
+      returning id`
+    if (updated.length === 0) return fail(409, 'ALREADY_USED', 'This voucher has already been applied.')
     return toCustomerVoucherView({ ...existing, status: 'used', used_at: now })
   })) as CustomerVoucherView | Failure
 }

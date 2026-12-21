@@ -159,7 +159,7 @@ export async function claimFreeDrink(tx: Tx, c: ClaimInput): Promise<'claimed' |
   await mustLock(tx, c.customerId)
   const [same] = await tx`select id from stamp_cards where claim_id = ${c.claimId}`
   if (same) return 'already_claimed'
-  const [claimed] = await tx`
+  const [claimed] = await tx<{ id: string }[]>`
     update stamp_cards set claimed_at = ${c.now}, claim_id = ${c.claimId}, claimed_by_staff = ${c.staffId},
       claimed_device_id = ${c.deviceId}
     where id = (
@@ -169,6 +169,13 @@ export async function claimFreeDrink(tx: Tx, c: ClaimInput): Promise<'claimed' |
       limit 1
     ) and claimed_at is null
     returning id`
+  if (claimed) {
+    // Also mark the card's 10th-stamp Free Drink voucher used so it cannot be redeemed a second time by code.
+    await tx`
+      update customer_vouchers
+      set status = 'used', used_at = ${c.now}, used_by_staff = ${c.staffId}, used_note = 'Claimed via stamp card'
+      where stamp_card_id = ${claimed.id} and stamp_milestone = 10 and status = 'active'`
+  }
   return claimed ? 'claimed' : 'none_full'
 }
 
@@ -200,6 +207,10 @@ export async function unclaim(tx: Tx, target: UnclaimTarget, now: Date): Promise
     update stamp_cards set claimed_at = null, claim_id = null, claimed_order_id = null, claimed_by_staff = null,
       claimed_device_id = null
     where id = ${card.id}`
+  await tx`
+    update customer_vouchers
+    set status = 'active', used_at = null, used_by_staff = null, used_note = null
+    where stamp_card_id = ${card.id} and stamp_milestone = 10 and status = 'used' and used_note = 'Claimed via stamp card'`
   await tx`delete from stamps where card_id = ${card.id} and 'forgiven' = any(flags)`
   await repackCards(tx, card.customer_id, now)
   return 'unclaimed'
@@ -218,8 +229,12 @@ export const CLAIM_STRANDED_MS = 30 * 60_000
 export async function sweepStrandedClaims(tx: Tx, customerId: string, now: Date): Promise<number> {
   const before = new Date(now.getTime() - CLAIM_STRANDED_MS)
   const stranded = () => tx<{ id: string }[]>`
-    select id from stamp_cards
-    where customer_id = ${customerId} and claimed_at is not null and claimed_at < ${before} and claimed_order_id is null`
+    select id from stamp_cards sc
+    where sc.customer_id = ${customerId} and sc.claimed_at is not null and sc.claimed_at < ${before} and sc.claimed_order_id is null
+      and not exists (
+        select 1 from customer_vouchers cv
+        where cv.stamp_card_id = sc.id and cv.stamp_milestone = 10 and cv.status = 'used' and cv.id = sc.claim_id
+      )`
   if ((await stranded()).length === 0) return 0
   if (!(await lockCustomer(tx, customerId))) return 0
   // Read again under the customer lock: a reward.used may have recorded the sale meanwhile.
@@ -237,9 +252,13 @@ export async function sweepStrandedClaimsFor(sql: postgres.Sql, now: Date, custo
   if (customerIds?.length === 0) return 0
   const before = new Date(now.getTime() - CLAIM_STRANDED_MS)
   const rows = await sql<{ customer_id: string }[]>`
-    select distinct customer_id from stamp_cards
-    where claimed_at is not null and claimed_at < ${before} and claimed_order_id is null
-      ${customerIds ? sql`and customer_id in ${sql(customerIds)}` : sql``}`
+    select distinct sc.customer_id from stamp_cards sc
+    where sc.claimed_at is not null and sc.claimed_at < ${before} and sc.claimed_order_id is null
+      and not exists (
+        select 1 from customer_vouchers cv
+        where cv.stamp_card_id = sc.id and cv.stamp_milestone = 10 and cv.status = 'used' and cv.id = sc.claim_id
+      )
+      ${customerIds ? sql`and sc.customer_id in ${sql(customerIds)}` : sql``}`
   let swept = 0
   for (const r of rows) swept += (await sql.begin((tx) => sweepStrandedClaims(tx, r.customer_id, now))) as number
   return swept

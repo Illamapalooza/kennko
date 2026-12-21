@@ -14,6 +14,7 @@ export function VouchersPanel({
   redeemed: CustomerVoucherView[]
 }) {
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [claimedLocal, setClaimedLocal] = useState<Record<string, 'active'>>({})
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, start] = useTransition()
 
@@ -22,6 +23,9 @@ export function VouchersPanel({
     start(async () => {
       const r = await redeemVoucher(id)
       setConfirming(null)
+      if (r.ok) {
+        setClaimedLocal((prev) => ({ ...prev, [id]: 'active' }))
+      }
       setMessage({
         ok: r.ok,
         text: r.ok
@@ -35,6 +39,15 @@ export function VouchersPanel({
 
   const activeMine = redeemed.filter((v) => v.status === 'active')
   const usedMine = redeemed.filter((v) => v.status !== 'active').slice(0, 5)
+  const claimedStatusByVoucher = new Map<string, 'active' | 'used'>()
+  for (const r of redeemed) {
+    if (r.voucherId && r.status !== 'voided') {
+      claimedStatusByVoucher.set(r.voucherId, r.status === 'active' ? 'active' : 'used')
+    }
+  }
+  for (const [id, st] of Object.entries(claimedLocal)) {
+    if (!claimedStatusByVoucher.has(id)) claimedStatusByVoucher.set(id, st)
+  }
 
   return (
     <section className="panel account-card" aria-labelledby="vouchers-h">
@@ -90,8 +103,9 @@ export function VouchersPanel({
         ) : (
           <div style={{ display: 'grid', gap: 8 }}>
             {catalogue.map((v) => {
+              const claimedStatus = claimedStatusByVoucher.get(v.id) ?? null
               const canAfford = orderPoints >= v.pointsCost
-              const isConfirming = confirming === v.id
+              const isConfirming = confirming === v.id && !claimedStatus
               return (
                 <div
                   key={v.id}
@@ -112,7 +126,21 @@ export function VouchersPanel({
                       <div className="account-guest" style={{ margin: 0 }}>{v.description}</div>
                     ) : null}
                   </div>
-                  {isConfirming ? (
+                  {claimedStatus ? (
+                    <span
+                      className="account-guest"
+                      style={{
+                        margin: 0,
+                        padding: '6px 12px',
+                        borderRadius: 999,
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {claimedStatus === 'active' ? 'Claimed' : 'Already used'}
+                    </span>
+                  ) : isConfirming ? (
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="quiet-btn" disabled={pending} onClick={() => setConfirming(null)}>
                         Cancel

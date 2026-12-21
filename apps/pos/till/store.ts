@@ -1354,6 +1354,28 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       if (c) db.prepare('insert or replace into customer_cache (code, data, updated_at) values (?, ?, ?)').run(c.bare, JSON.stringify(c.customer), now)
     },
 
+    /** Drops a used voucher from every cached customer record immediately so it can never be offered twice on POS. */
+    removeCachedVoucher(voucherId: string): void {
+      tx(() => {
+        const rows = db.prepare('select code, data from customer_cache').all() as { code: string; data: string }[]
+        const update = db.prepare('update customer_cache set data = ? where code = ?')
+        for (const r of rows) {
+          try {
+            const parsed = JSON.parse(r.data) as TillCustomer
+            if (!Array.isArray(parsed.vouchers)) continue
+            const next = parsed.vouchers.filter((v) => v.id !== voucherId)
+            if (next.length === parsed.vouchers.length) continue
+            const updated: TillCustomer = { ...parsed }
+            if (next.length > 0) updated.vouchers = next
+            else delete updated.vouchers
+            update.run(JSON.stringify(updated), r.code)
+          } catch {
+            /* ignore corrupt cache row */
+          }
+        }
+      })
+    },
+
     /**
      * Remembers a free-drink claim to let go (Ruling P7-3): one not confirmed in time, or confirmed but its sale not
      * saved. The sync loop retries the release until it is definitive. A claim a sale was written under is never queued.

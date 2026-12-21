@@ -102,10 +102,12 @@ export function OrderClient({
   const [orderCode, setOrderCode] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [availableVouchers, setAvailableVouchers] = useState<TillVoucher[]>(customerVouchers)
   const [appliedVoucher, setAppliedVoucher] = useState<TillVoucher | null>(null)
   const [voucherCodeInput, setVoucherCodeInput] = useState('')
   const [voucherError, setVoucherError] = useState<string | null>(null)
   const [checkingVoucher, setCheckingVoucher] = useState(false)
+  useEffect(() => { setAvailableVouchers(customerVouchers) }, [customerVouchers])
   // Read by the popstate handler, which is registered once.
   const cartCountRef = useRef(0)
   // Strict mode runs mount effects twice; the first run rewrites the URL, so a
@@ -405,12 +407,22 @@ export function OrderClient({
       const response = await fetch('/api/orders', { method: 'POST', body })
       const result = await response.json()
       if (!response.ok) {
+        if (
+          appliedVoucher &&
+          (result.code === 'VOUCHER_USED' || result.code === 'ALREADY_USED' || result.code === 'VOUCHER_VOIDED')
+        ) {
+          setAvailableVouchers((prev) => prev.filter((v) => v.id !== appliedVoucher.id))
+          setAppliedVoucher(null)
+        }
         setErrors(result.errors ?? ['Something went wrong. Please try again.'])
         return
       }
       setOrderCode(result.orderCode)
       justOrdered.current = true
       setLines([])
+      if (appliedVoucher) {
+        setAvailableVouchers((prev) => prev.filter((v) => v.id !== appliedVoucher.id))
+      }
       setAppliedVoucher(null)
       // The order is placed; the saved checkout details are no longer wanted.
       try { localStorage.removeItem(CHECKOUT_KEY) } catch { /* ignore */ }
@@ -555,7 +567,7 @@ export function OrderClient({
         <div className="order-main">
         <CheckoutStep
           lines={lines} subtotal={subtotal} voucherDiscountCentavos={voucherDiscountCentavos} fee={fee} total={total}
-          customerVouchers={customerVouchers}
+          customerVouchers={availableVouchers}
           appliedVoucher={appliedVoucher}
           voucherCodeInput={voucherCodeInput}
           setVoucherCodeInput={(v) => { setVoucherCodeInput(v); setVoucherError(null) }}

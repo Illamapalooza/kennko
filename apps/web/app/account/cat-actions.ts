@@ -69,5 +69,6 @@ export async function redeemVoucher(id: string): Promise<ActionResult & { code?:
   if (!res.ok) return failure(res, 'We could not redeem that voucher. Try again.')
   const data = (await res.json().catch(() => null)) as { redeemed?: { code?: string } } | null
   revalidatePath('/account')
+  revalidatePath('/order')
   return { ok: true, code: data?.redeemed?.code }
 }
