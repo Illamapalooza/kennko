@@ -159,13 +159,84 @@ describe('points separation (arcade vs order) and vouchers system', () => {
       )`
 
     // Using the 10th-stamp voucher also marks the underlying stamp card claimed so it cannot be claimed twice
+    const meBefore = await call('GET', '/v1/me', m.jwt)
+    expect(meBefore.body.customer.card).toMatchObject({ fullCards: 1, stamps: [] })
+
     const used = await call('POST', `/v1/vouchers/redeemed/${cvId}/use`, ownerJwt, { note: 'Counter' })
     expect(used.status).toBe(200)
     const [cardRow] = await db.sql<{ claimed_at: Date | null }[]>`select claimed_at from stamp_cards where id = ${cardId}`
     expect(cardRow?.claimed_at).not.toBeNull()
 
+    // Stamp card resets immediately to 0 of 10 (fullCards: 0, stamps: []) after the free drink is used
+    const meAfter = await call('GET', '/v1/me', m.jwt)
+    expect(meAfter.body.customer.card).toMatchObject({ fullCards: 0, stamps: [] })
+
     // Second use is refused
     const again = await call('POST', `/v1/vouchers/redeemed/${cvId}/use`, ownerJwt, {})
+    expect(again.status).toBe(409)
+    expect(again.body.code).toBe('ALREADY_USED')
+
+    // Legacy card whose 10th-stamp voucher was already marked used before claimed_at existed also auto-resets on read
+    const legacyCardId = randomUUID()
+    await db.sql`
+      insert into stamp_cards (id, customer_id, started_at, filled_at)
+      values (${legacyCardId}, ${m.id}, ${NOW}, ${NOW})`
+    await db.sql`
+      insert into customer_vouchers (
+        code, customer_id, voucher_id, name, discount_kind, discount_value,
+        min_order_centavos, points_spent, status, redeemed_at, used_at, stamp_card_id, stamp_milestone
+      ) values (
+        'KV-LEGC10', ${m.id}, null, '10th Stamp — Free Drink', 'free_drink', 1,
+        0, 0, 'used', ${NOW}, ${NOW}, ${legacyCardId}, 10
+      )`
+    const meLegacy = await call('GET', '/v1/me', m.jwt)
+    expect(meLegacy.body.customer.card).toMatchObject({ fullCards: 0, stamps: [] })
+    const [healed] = await db.sql<{ claimed_at: Date | null }[]>`select claimed_at from stamp_cards where id = ${legacyCardId}`
+    expect(healed?.claimed_at).not.toBeNull()
+  })
+
+  it('grants a single-use Free XL Drink voucher when 5 loyalty cards are completed', async () => {
+    const m = await member()
+    const { repackCards } = await import('../src/loyalty/cards.js')
+
+    // Seed 4 completed + claimed stamp cards -> no Free XL Drink voucher yet
+    for (let i = 0; i < 4; i++) {
+      await db.sql`
+        insert into stamp_cards (customer_id, started_at, filled_at, claimed_at, claim_id)
+        values (${m.id}, ${NOW}, ${new Date(NOW.getTime() + i * 1000)}, ${NOW}, ${randomUUID()})`
+    }
+    await db.sql.begin((tx) => repackCards(tx, m.id, NOW))
+    const before5 = await db.sql<{ id: string }[]>`
+      select id from customer_vouchers where customer_id = ${m.id} and discount_kind = 'free_drink' and discount_value = 2`
+    expect(before5).toHaveLength(0)
+
+    // Complete the 5th loyalty card -> triggers 1 Free XL Drink voucher (idempotent across repacks)
+    const fifthCardId = randomUUID()
+    await db.sql`
+      insert into stamp_cards (id, customer_id, started_at, filled_at, claimed_at, claim_id)
+      values (${fifthCardId}, ${m.id}, ${NOW}, ${new Date(NOW.getTime() + 5000)}, ${NOW}, ${randomUUID()})`
+    await db.sql.begin((tx) => repackCards(tx, m.id, NOW))
+    await db.sql.begin((tx) => repackCards(tx, m.id, NOW))
+
+    const xlVouchers = await db.sql<{ id: string; name: string; status: string; discount_value: number }[]>`
+      select id, name, status, discount_value from customer_vouchers
+      where customer_id = ${m.id} and discount_kind = 'free_drink' and discount_value = 2`
+    expect(xlVouchers).toHaveLength(1)
+    expect(xlVouchers[0]).toMatchObject({
+      name: '5 Completed Cards — Free XL Drink',
+      status: 'active',
+      discount_value: 2,
+    })
+
+    // /v1/me reports completedCards: 5 and includes the active Free XL Drink voucher
+    const me = await call('GET', '/v1/me', m.jwt)
+    expect(me.body.customer.card).toMatchObject({ fullCards: 0, completedCards: 5 })
+    expect(me.body.customer.vouchers.some((v: { id: string }) => v.id === xlVouchers[0]!.id)).toBe(true)
+
+    // Single-use: applying once succeeds, second time returns 409 ALREADY_USED
+    const used = await call('POST', `/v1/vouchers/redeemed/${xlVouchers[0]!.id}/use`, ownerJwt, { note: 'XL Latte' })
+    expect(used.status).toBe(200)
+    const again = await call('POST', `/v1/vouchers/redeemed/${xlVouchers[0]!.id}/use`, ownerJwt, {})
     expect(again.status).toBe(409)
     expect(again.body.code).toBe('ALREADY_USED')
   })

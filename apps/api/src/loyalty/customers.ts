@@ -21,16 +21,52 @@ export async function customerByCode(tx: Tx, bare: string): Promise<LockedCustom
   return c ?? null
 }
 
-/** The stamps on the open card, oldest first, and how many full cards wait for a claim. */
-export async function cardSummary(tx: Tx, id: string): Promise<{ stamps: { stampedAt: string }[]; fullCards: number }> {
+/**
+ * Heals any full stamp card whose 10th-stamp Free Drink voucher was already used (e.g. before
+ * voucher redemption started setting `claimed_at`), so the stamp card resets to 0/10 immediately.
+ */
+export async function syncUsedFreeDrinkCards(tx: Tx, customerId: string): Promise<void> {
+  await tx`
+    update stamp_cards sc
+    set claimed_at = coalesce(cv.used_at, now()),
+        claim_id = cv.id,
+        claimed_order_id = cv.used_order_id,
+        claimed_by_staff = cv.used_by_staff
+    from customer_vouchers cv
+    where sc.customer_id = ${customerId}
+      and sc.filled_at is not null
+      and sc.claimed_at is null
+      and cv.stamp_card_id = sc.id
+      and cv.stamp_milestone = 10
+      and cv.status = 'used'`
+}
+
+/** The stamps on the open card, oldest first, how many full cards wait for a claim, and total completed cards. Read-only safe. */
+export async function cardSummary(
+  tx: Tx,
+  id: string,
+): Promise<{ stamps: { stampedAt: string }[]; fullCards: number; completedCards: number }> {
   const stamps = await tx<{ stamped_at: Date }[]>`
     select s.stamped_at from stamps s join stamp_cards c on c.id = s.card_id
     where c.customer_id = ${id} and c.filled_at is null and not ('forgiven' = any(s.flags))
     order by s.stamped_at, s.received_at, s.id`
-  const [full] = await tx<{ n: number }[]>`
-    select count(*)::int as n from stamp_cards
-    where customer_id = ${id} and filled_at is not null and claimed_at is null`
-  return { stamps: stamps.map((s) => ({ stampedAt: s.stamped_at.toISOString() })), fullCards: full!.n }
+  const [counts] = await tx<{ full_cards: number; completed_cards: number }[]>`
+    select
+      count(*) filter (
+        where sc.claimed_at is null
+          and not exists (
+            select 1 from customer_vouchers cv
+            where cv.stamp_card_id = sc.id and cv.stamp_milestone = 10 and cv.status = 'used'
+          )
+      )::int as full_cards,
+      count(*)::int as completed_cards
+    from stamp_cards sc
+    where sc.customer_id = ${id} and sc.filled_at is not null`
+  return {
+    stamps: stamps.map((s) => ({ stampedAt: s.stamped_at.toISOString() })),
+    fullCards: counts!.full_cards,
+    completedCards: counts!.completed_cards,
+  }
 }
 
 /**

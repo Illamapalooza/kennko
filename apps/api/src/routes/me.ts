@@ -7,9 +7,9 @@ import type { AuthUser } from '../auth-admin.js'
 import { requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError, invalid } from '../http.js'
-import { sweepStrandedClaimsQuietly } from '../loyalty/cards.js'
+import { sweepStrandedClaimsQuietly, syncCompletedCardsXlVouchers } from '../loyalty/cards.js'
 import { buyCosmetic, ensureCat, ownedKeys, readCat, saveCat, type Failure } from '../loyalty/cats.js'
-import { cardSummary, lockCustomer } from '../loyalty/customers.js'
+import { cardSummary, lockCustomer, syncUsedFreeDrinkCards } from '../loyalty/customers.js'
 import { arcadeBalance, balance } from '../loyalty/points.js'
 import { listCustomerVouchers, redeemVoucher } from '../loyalty/vouchers.js'
 import { readHistory } from '../orders/read.js'
@@ -50,6 +50,8 @@ async function readMe(sql: postgres.Sql, id: string, now: Date): Promise<MeView>
       select public_code, display_name, created_at, stamp_mode from customers where id = ${id}`
     if (!c) return { customer: null }
     await ensureCat(tx, id, now)
+    await syncUsedFreeDrinkCards(tx, id)
+    await syncCompletedCardsXlVouchers(tx, id, now)
     return {
       customer: {
         publicCode: formatPublicCode(c.public_code),

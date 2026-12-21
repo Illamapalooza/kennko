@@ -34,6 +34,28 @@ describe('voucher discount calculation', () => {
     expect(formatVoucherBenefit('percent', 15)).toBe('15% off')
     expect(formatVoucherBenefit('free_upsize', 1)).toBe('Free upsize')
     expect(formatVoucherBenefit('free_drink', 1)).toBe('Free drink')
+    expect(formatVoucherBenefit('free_drink', 2)).toBe('Free XL drink')
+  })
+
+  it('computes Free XL drink (discountValue = 2) on XL drinks only', () => {
+    const latteXL: VoucherCartLine = {
+      size: 'XL',
+      basePriceCentavos: 16500,
+      quantity: 1,
+      isFood: false,
+      mediumPriceCentavos: 12000,
+      largePriceCentavos: 14000,
+    }
+    expect(
+      computeVoucherDiscount({ discountKind: 'free_drink', discountValue: 2, minOrderCentavos: 0 }, 28500, [latteM, latteXL]),
+    ).toEqual({ ok: true, discountCentavos: 16500 })
+
+    const noXl = computeVoucherDiscount(
+      { discountKind: 'free_drink', discountValue: 2, minOrderCentavos: 0 },
+      14000,
+      [latteL],
+    )
+    expect(noXl.ok).toBe(false)
   })
 
   it('computes free upsize as L - M delta on a Large drink', () => {

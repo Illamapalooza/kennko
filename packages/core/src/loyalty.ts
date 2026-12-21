@@ -3,6 +3,8 @@ export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const STAMPS_PER_CARD = 10
 export const STAMP_VOUCHER_5TH = 5
 export const STAMP_VOUCHER_10TH = 10
+/** Every N completed (10-stamp) loyalty cards unlocks a bonus Free XL Drink voucher. */
+export const COMPLETED_CARDS_XL_MILESTONE = 5
 /** One point per ₱50 spent. */
 export const CENTAVOS_PER_POINT = 5000
 /** Daily bonus points: walking your cat in (arcade pts) and F2F-verified tagged story/post (order pts). */

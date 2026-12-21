@@ -2,6 +2,9 @@ import { formatPesos } from './money.ts'
 
 export type VoucherDiscountKind = 'amount' | 'percent' | 'free_upsize' | 'free_drink'
 
+/** `discountValue` sentinel on `free_drink` vouchers that denotes a Free XL Drink (22oz). */
+export const FREE_XL_DRINK_VALUE = 2
+
 export type VoucherRule = {
   discountKind: VoucherDiscountKind
   discountValue: number
@@ -32,7 +35,7 @@ export function formatVoucherBenefit(kind: VoucherDiscountKind, value: number): 
     case 'free_upsize':
       return 'Free upsize'
     case 'free_drink':
-      return 'Free drink'
+      return value >= FREE_XL_DRINK_VALUE ? 'Free XL drink' : 'Free drink'
   }
 }
 
@@ -82,11 +85,15 @@ export function computeVoucherDiscount(
       return { ok: true, discountCentavos: Math.min(subtotalCentavos, best) }
     }
     case 'free_drink': {
+      const xlOnly = voucher.discountValue >= FREE_XL_DRINK_VALUE
       const drinkPrices = lines
-        .filter((l) => !l.isFood && l.quantity >= 1 && l.basePriceCentavos > 0)
+        .filter((l) => !l.isFood && l.quantity >= 1 && l.basePriceCentavos > 0 && (!xlOnly || l.size === 'XL'))
         .map((l) => l.basePriceCentavos)
       if (drinkPrices.length === 0) {
-        return { ok: false, message: 'Add a drink to apply Free Drink.' }
+        return {
+          ok: false,
+          message: xlOnly ? 'Add an XL drink to apply Free XL Drink.' : 'Add a drink to apply Free Drink.',
+        }
       }
       const chosen = Math.min(...drinkPrices)
       return { ok: true, discountCentavos: Math.min(subtotalCentavos, chosen) }

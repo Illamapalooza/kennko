@@ -44,7 +44,11 @@ const listColumns = (sql: Sql) => sql`
   (select count(*)::int from stamps s join stamp_cards k on k.id = s.card_id
     where k.customer_id = c.id and k.filled_at is null and not ('forgiven' = any(s.flags))) as stamps,
   (select count(*)::int from stamp_cards k
-    where k.customer_id = c.id and k.filled_at is not null and k.claimed_at is null) as full_cards,
+    where k.customer_id = c.id and k.filled_at is not null and k.claimed_at is null
+      and not exists (
+        select 1 from customer_vouchers cv
+        where cv.stamp_card_id = k.id and cv.stamp_milestone = 10 and cv.status = 'used'
+      )) as full_cards,
   (select coalesce(sum(p.delta), 0)::int from points_ledger p where p.customer_id = c.id) as points`
 
 const toListItem = (r: ListRow): CustomerListItem => ({

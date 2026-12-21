@@ -1,6 +1,6 @@
 import { CARD_SIZE, stampCircles } from '@/app/account/me'
 import { PerksCard } from '@/components/site/PerksCard'
-import type { MeView } from '@kennko/core'
+import { COMPLETED_CARDS_XL_MILESTONE, type MeView } from '@kennko/core'
 
 type Customer = NonNullable<MeView['customer']>
 
@@ -16,6 +16,8 @@ export function StampCard({ customer }: { customer: Customer }) {
   }
   const { circles, freeDrinkReady } = stampCircles(customer.card)
   const stamped = freeDrinkReady ? CARD_SIZE : circles.filter((c) => c.date).length
+  const completedCards = customer.card.completedCards ?? 0
+  const towardXl = completedCards % COMPLETED_CARDS_XL_MILESTONE
   return (
     <section className="panel stamp-panel" aria-labelledby="stamps-h">
       <h2 className="panel-title" id="stamps-h">Stamp card</h2>
@@ -30,7 +32,12 @@ export function StampCard({ customer }: { customer: Customer }) {
           ? 'Free drink voucher unlocked on your 10th! Use it in Vouchers at the counter or when ordering online.'
           : stamped >= 5
             ? `Free upsize voucher unlocked on your 5th! Collect ${CARD_SIZE - stamped} more stamp${CARD_SIZE - stamped === 1 ? '' : 's'} for a free drink voucher on your 10th.`
-            : 'Free upsize voucher on your 5th · Free drink voucher on your 10th. Show your code when you order.'}
+            : 'Free upsize voucher on your 5th · Free drink voucher on your 10th · Free XL drink voucher every 5 completed cards.'}
+      </p>
+      <p className="stamp-help" style={{ marginTop: 4, opacity: 0.85 }}>
+        {completedCards > 0 && towardXl === 0
+          ? `${completedCards} loyalty cards completed — Free XL Drink voucher unlocked in Vouchers!`
+          : `Loyalty cards completed: ${towardXl} of ${COMPLETED_CARDS_XL_MILESTONE} toward a Free XL Drink voucher${completedCards >= COMPLETED_CARDS_XL_MILESTONE ? ` (${completedCards} total)` : ''}.`}
       </p>
     </section>
   )

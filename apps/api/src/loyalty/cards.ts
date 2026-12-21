@@ -1,7 +1,12 @@
-import { STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, STAMPS_PER_CARD } from '@kennko/core'
+import { COMPLETED_CARDS_XL_MILESTONE, STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, STAMPS_PER_CARD } from '@kennko/core'
 import type postgres from 'postgres'
-import { lockCustomer } from './customers.js'
-import { issueStampMilestoneVoucher, voidUnusedStampMilestoneVoucher } from './vouchers.js'
+import { lockCustomer, syncUsedFreeDrinkCards } from './customers.js'
+import {
+  issueCompletedCardsXlVoucher,
+  issueStampMilestoneVoucher,
+  voidUnusedCompletedCardsXlVoucher,
+  voidUnusedStampMilestoneVoucher,
+} from './vouchers.js'
 
 type Tx = postgres.TransactionSql
 
@@ -23,6 +28,7 @@ async function mustLock(tx: Tx, customerId: string) {
  * The caller holds the customer lock.
  */
 export async function repackCards(tx: Tx, customerId: string, now: Date): Promise<void> {
+  await syncUsedFreeDrinkCards(tx, customerId)
   const cards = await tx<{ id: string; filled_at: Date | null }[]>`
     select id, filled_at from stamp_cards
     where customer_id = ${customerId} and claimed_at is null
@@ -67,6 +73,7 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
       await issueStampMilestoneVoucher(tx, customerId, cardId, 10, now)
     } else {
       await voidUnusedStampMilestoneVoucher(tx, cardId, 10)
+      await voidUnusedCompletedCardsXlVoucher(tx, cardId)
     }
   }
 
@@ -75,9 +82,27 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
   for (const id of extra) {
     await voidUnusedStampMilestoneVoucher(tx, id, 5)
     await voidUnusedStampMilestoneVoucher(tx, id, 10)
+    await voidUnusedCompletedCardsXlVoucher(tx, id)
   }
   if (extra.length > 0) await tx`delete from stamp_cards where id in ${tx(extra)}`
   if (partialCard) await tx`update stamp_cards set filled_at = null where id = ${partialCard} and filled_at is not null`
+
+  // Every 5th completed (10-stamp) loyalty card unlocks a bonus single-use Free XL Drink voucher.
+  await syncCompletedCardsXlVouchers(tx, customerId, now)
+}
+
+/**
+ * Ensures every 5th completed (10-stamp) loyalty card (5, 10, 15, ...) has a single-use Free XL Drink voucher.
+ * Safe and idempotent to call from `repackCards` or `readMe`.
+ */
+export async function syncCompletedCardsXlVouchers(tx: Tx, customerId: string, now: Date): Promise<void> {
+  const completed = await tx<{ id: string }[]>`
+    select id from stamp_cards
+    where customer_id = ${customerId} and filled_at is not null
+    order by filled_at, started_at, id`
+  for (let i = COMPLETED_CARDS_XL_MILESTONE - 1; i < completed.length; i += COMPLETED_CARDS_XL_MILESTONE) {
+    await issueCompletedCardsXlVoucher(tx, customerId, completed[i]!.id, now)
+  }
 }
 
 export type AddStampInput = {
@@ -159,13 +184,18 @@ export async function claimFreeDrink(tx: Tx, c: ClaimInput): Promise<'claimed' |
   await mustLock(tx, c.customerId)
   const [same] = await tx`select id from stamp_cards where claim_id = ${c.claimId}`
   if (same) return 'already_claimed'
+  await syncUsedFreeDrinkCards(tx, c.customerId)
   const [claimed] = await tx<{ id: string }[]>`
     update stamp_cards set claimed_at = ${c.now}, claim_id = ${c.claimId}, claimed_by_staff = ${c.staffId},
       claimed_device_id = ${c.deviceId}
     where id = (
-      select id from stamp_cards
-      where customer_id = ${c.customerId} and filled_at is not null and claimed_at is null
-      order by filled_at, started_at, id
+      select sc.id from stamp_cards sc
+      where sc.customer_id = ${c.customerId} and sc.filled_at is not null and sc.claimed_at is null
+        and not exists (
+          select 1 from customer_vouchers cv
+          where cv.stamp_card_id = sc.id and cv.stamp_milestone = 10 and cv.status = 'used'
+        )
+      order by sc.filled_at, sc.started_at, sc.id
       limit 1
     ) and claimed_at is null
     returning id`

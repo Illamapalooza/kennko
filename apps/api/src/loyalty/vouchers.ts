@@ -1,4 +1,5 @@
 import {
+  FREE_XL_DRINK_VALUE,
   formatPublicCode,
   type CustomerVoucherView,
   type TillVoucher,
@@ -321,6 +322,58 @@ export async function voidUnusedStampMilestoneVoucher(tx: Tx, stampCardId: strin
     update customer_vouchers
     set status = 'voided'
     where stamp_card_id = ${stampCardId} and stamp_milestone = ${milestone} and status = 'active'`
+}
+
+/**
+ * Auto-grants a bonus Free XL Drink voucher when a customer completes every 5th loyalty card (5, 10, 15, ...).
+ * Idempotent per `stampCardId`: if a non-voided Free XL Drink voucher already exists for that card, does nothing.
+ */
+export async function issueCompletedCardsXlVoucher(
+  tx: Tx,
+  customerId: string,
+  stampCardId: string,
+  now: Date,
+): Promise<CustomerVoucherView | null> {
+  const [existing] = await tx<{ id: string }[]>`
+    select id from customer_vouchers
+    where stamp_card_id = ${stampCardId}
+      and discount_kind = 'free_drink'
+      and discount_value = ${FREE_XL_DRINK_VALUE}
+      and status <> 'voided'
+    limit 1`
+  if (existing) return null
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateVoucherCode()
+    try {
+      const [inserted] = await tx.savepoint((sp) => sp<CustomerVoucherRow[]>`
+        insert into customer_vouchers (
+          code, customer_id, voucher_id, name, discount_kind, discount_value,
+          min_order_centavos, points_spent, status, redeemed_at, stamp_card_id, stamp_milestone
+        ) values (
+          ${code}, ${customerId}, null, '5 Completed Cards — Free XL Drink', 'free_drink', ${FREE_XL_DRINK_VALUE},
+          0, 0, 'active', ${now}, ${stampCardId}, null
+        )
+        returning id, code, voucher_id, name, discount_kind, discount_value, min_order_centavos,
+                  points_spent, status, redeemed_at, used_at, stamp_milestone`)
+      return inserted ? toCustomerVoucherView(inserted) : null
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505' && attempt < 4) continue
+      throw err
+    }
+  }
+  throw new Error('Could not generate a unique Free XL Drink voucher code')
+}
+
+/** Voids an unused 5-completed-cards Free XL Drink voucher if a voided order un-filled that card. */
+export async function voidUnusedCompletedCardsXlVoucher(tx: Tx, stampCardId: string): Promise<void> {
+  await tx`
+    update customer_vouchers
+    set status = 'voided'
+    where stamp_card_id = ${stampCardId}
+      and discount_kind = 'free_drink'
+      and discount_value = ${FREE_XL_DRINK_VALUE}
+      and status = 'active'`
 }
 
 /** Restores a voucher used on an online order when that order is cancelled or payment rejected. */

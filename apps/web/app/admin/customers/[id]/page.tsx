@@ -71,7 +71,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             ) : null}
           </p>
           <p className="report-note">
-            {customer.stamps} of 8 stamps on the open card · {customer.fullCards} full {customer.fullCards === 1 ? 'card' : 'cards'} waiting
+            {customer.stamps} of 10 stamps on the open card · {customer.fullCards} full {customer.fullCards === 1 ? 'card' : 'cards'} waiting
             {customer.stampModeSetBy && customer.stampModeSetAt
               ? ` · switched by ${customer.stampModeSetBy}, ${manilaStamp(customer.stampModeSetAt)}`
               : ''}
