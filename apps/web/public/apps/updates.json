@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 120,
-    "versionName": "0.1.20",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261218-073433/kennko-pos.apk",
-    "notes": "chore(release): bump pos 0.1.20 (day/date chat timestamps)"
+    "versionCode": 121,
+    "versionName": "0.1.21",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-120634/kennko-pos.apk",
+    "notes": "chore(release): bump pos 0.1.21"
   },
   "wall": {
     "versionCode": 11,
