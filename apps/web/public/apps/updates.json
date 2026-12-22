@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 123,
-    "versionName": "0.1.23",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261222-105029/kennko-pos.apk",
-    "notes": "chore(release): pos 0.1.23, Stock tab, price-change check and safer payment retries"
+    "versionCode": 124,
+    "versionName": "0.1.24",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261222-123458/kennko-pos.apk",
+    "notes": "feat(wall-tv): add manual YouTube Wall TV toggle in POS and HTTPS wall-player (pos 0.1.24, wall 0.0.13)"
   },
   "wall": {
-    "versionCode": 12,
-    "versionName": "0.0.12",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-125230/kennko-wall.apk",
-    "notes": "10-stamp card reset after free drink, 5-completed-cards Free XL Drink voucher, and Wall cat-move fix"
+    "versionCode": 13,
+    "versionName": "0.0.13",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261222-123458/kennko-wall.apk",
+    "notes": "feat(wall-tv): add manual YouTube Wall TV toggle in POS and HTTPS wall-player (pos 0.1.24, wall 0.0.13)"
   }
 }
