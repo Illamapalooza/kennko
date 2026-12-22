@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, StockEventKind, StockItem, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, NewStockItem, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, StockEventKind, StockItem, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -162,6 +162,7 @@ export const api = {
   /** Send the same `eventId` again after an error: it counts once. */
   stockTap: (id: string, eventId: string, kind: StockEventKind, packs: number | null) =>
     call<StockItem>('POST', `/api/stock/${id}/taps`, { eventId, kind, packs }),
+  stockAdd: (item: NewStockItem) => call<StockItem>('POST', '/api/stock', item),
   stockUndo: (id: string, eventId: string) => call<StockItem>('POST', `/api/stock/${id}/undo`, { eventId }),
   till: () => call<TillState>('GET', '/api/till'),
   checkinQr: () => call<{ checkin: { url: string; modules: string[] } | null }>('GET', '/api/checkin-qr'),

@@ -63,6 +63,7 @@ Needed from Julius: the 10 to 15 things worth tracking, how each is bought, and 
 As built:
 - The till calls the API directly for stock, never through the outbox, so stock cannot hold up sales sync.
 - An add-on can use an ingredient or replace it (oat instead of milk). Every tap can be undone while it is the latest.
+- Staff add items to the list on the till; only the owner changes or removes them, on the website.
 - Staff can also correct the count. A count well above the estimate is read as a forgotten delivery and teaches nothing.
 - Run migration 0038 outside opening hours: it adds an index on `orders`.
 

@@ -118,6 +118,10 @@ async function views(sql: Db, rows: Row[], now: Date): Promise<StockItem[]> {
         select e.id, e.kind, e.packs, e.at, s.full_name as by_name
         from ingredient_events e left join staff s on s.id = e.staff_id where e.id = any(${tapIds}::uuid[])`
     : []
+  const links = await sql<{ id: string }[]>`
+    select ingredient_id as id from ingredient_items
+    union select ingredient_id from ingredient_options where effect = 'uses'`
+  const linked = new Set(links.map((l) => l.id))
   const tapById = new Map(taps.map((t) => [t.id, t]))
   return rows.map((r) => {
     const u = used.get(r.id)!
@@ -135,6 +139,7 @@ async function views(sql: Db, rows: Row[], now: Date): Promise<StockItem[]> {
       daysLeft: daysLeft === null ? null : round(daysLeft, 1),
       status: stockStatus(packs, r.low_packs, daysLeft),
       saidOut: r.anchor_packs === 0,
+      linked: linked.has(r.id),
       lastTap: tap ? { eventId: tap.id, kind: tap.kind, packs: tap.packs, at: tap.at.toISOString(), byName: tap.by_name } : null,
     }
   })

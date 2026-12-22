@@ -536,6 +536,9 @@ body { background: var(--pattern-grid), var(--cream); }
 .stock-stepper { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; text-align: center; }
 .stock-stepper output { font-size: 1.6rem; font-weight: 900; }
 .stock-stepper .btn { font-size: 1.6rem; padding: 0; min-height: 64px; }
+.stock-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-chips .chip[aria-pressed='true'] { background: var(--blue); color: var(--white); }
+.stock-drinks { display: grid; gap: 4px; }
 /* A phone cannot fit every rail button: let the bar scroll instead of pushing Bar and Lock off the edge. */
 @media (max-width: 520px) {
   .rail { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }

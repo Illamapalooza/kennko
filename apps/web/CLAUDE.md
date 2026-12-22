@@ -59,7 +59,8 @@ public signup).
 |---|:--:|:--:|:--:|
 | See the menu, mark items sold out / available | yes | yes | yes |
 | See stock and the buying list, tap Bought, Low or Out (Stock screen, `/v1/stock`) | yes | yes | yes |
-| Choose which ingredients are tracked and what uses them (`/v1/stock/setup`) | no | no | yes |
+| Add something to the stock list, on the till only (`/v1/sync/stock`) | yes | yes | yes |
+| Change or remove what is tracked, and what uses it (`/v1/stock/setup`) | no | no | yes |
 | Add, edit, re-price, archive drinks | no | no | yes |
 | Upload and remove product photos | no | no | yes |
 | Add staff, change roles, deactivate accounts | no | no | yes |

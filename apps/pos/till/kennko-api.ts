@@ -1,5 +1,5 @@
 import { randomUuid } from '@kennko/core/portable-crypto'
-import { OrderError, formatPublicCode, isStockKind, normalisePublicCode, type Menu, type Order, type StockItem, type TillCustomer, type TillVoucher } from '@kennko/core'
+import { OrderError, formatPublicCode, isStockKind, normalisePublicCode, type Menu, type Order, type NewStockItem, type StockItem, type TillCustomer, type TillVoucher } from '@kennko/core'
 import { REVOKED_CODES, loadDevice } from './device.ts'
 import type { TillFiles } from './files.ts'
 import { TYPO_MESSAGE, tillCustomer, type By, type NewOrder, type Store } from './store.ts'
@@ -289,6 +289,14 @@ export async function readStock(files: TillFiles, apiUrl: string, fetchFn: typeo
   return { ingredients: null, note: a.kind === 'revoked' ? STOCK_UNPAIRED : STOCK_OFFLINE }
 }
 
+/** Puts something new on the stock list. The website checks it and refuses a name that is already there. */
+export async function addStock(files: TillFiles, apiUrl: string, body: Partial<NewStockItem>, fetchFn: typeof fetch = fetch): Promise<StockItem> {
+  const { name, unit, packs, itemIds, drinksPerPack } = body
+  return stockAnswer(await deviceCall(files, apiUrl, '/v1/sync/stock', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, unit, packs, itemIds, drinksPerPack }),
+  }, LOOKUP_WAIT_MS, fetchFn))
+}
+
 /**
  * Bought, low, out, a count, or an undo. Straight to the website, never through the outbox: a stock tap must not be
  * able to hold up sales. The screen makes `eventId`, so sending the same tap again after a lost answer counts once.
@@ -307,9 +315,12 @@ export async function sendStock(
   const payload = action === 'undo'
     ? { eventId: body.eventId }
     : { eventId: body.eventId, kind: body.kind, packs: typeof body.packs === 'number' ? body.packs : null, staffId }
-  const a = await deviceCall(files, apiUrl, `/v1/sync/stock/${encodeURIComponent(id)}/${action}`, {
+  return stockAnswer(await deviceCall(files, apiUrl, `/v1/sync/stock/${encodeURIComponent(id)}/${action}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
-  }, LOOKUP_WAIT_MS, fetchFn)
+  }, LOOKUP_WAIT_MS, fetchFn))
+}
+
+function stockAnswer(a: Awaited<ReturnType<typeof deviceCall>>): StockItem {
   if (a.kind === 'ok' && a.body?.ingredient) return a.body.ingredient as StockItem
   if (a.kind === 'refused') throw new OrderError(a.message ?? 'That did not save. Try again.')
   if (a.kind === 'revoked') throw new OrderError(STOCK_UNPAIRED)

@@ -271,10 +271,11 @@ export function App() {
       case 'stock':
         return (
           <Stock
+            menu={menu}
             stock={stock}
             note={stockNote}
             reload={loadStock}
-            onChange={(item) => setStock((list) => (list ?? []).map((i) => (i.id === item.id ? item : i)))}
+            onChange={(item) => setStock((list) => [...(list ?? []).filter((i) => i.id !== item.id), item].sort((a, b) => a.name.localeCompare(b.name)))}
           />
         )
       case 'menu': return <MenuScreen boot={boot} live={live} menu={menu} setMenu={setMenu} notify={notify} onDeviceChange={refreshBoot} />

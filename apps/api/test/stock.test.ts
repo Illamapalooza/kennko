@@ -238,6 +238,21 @@ describe('setup', () => {
     expect((await call('POST', `/v1/stock/${milk.id}/taps`, token, { eventId: randomUUID(), kind: 'low' })).status).not.toBe(200)
   })
 
+  it('staff add something at the till, with or without the drinks that use it', async () => {
+    const post = (over: object = {}) => call('POST', '/v1/sync/stock', token, { name: 'Milk', unit: 'Carton', packs: 12, itemIds: [], drinksPerPack: 10, ...over })
+    const plain = await post({ name: 'Cups', unit: 'pack', packs: 0 })
+    expect(plain.status, JSON.stringify(plain.body)).toBe(201)
+    expect(plain.body.ingredient).toMatchObject({ packs: 0, usualPacks: 1, linked: false, status: 'out' })
+    const milk = (await post({ itemIds: [menu.latteId], drinksPerPack: 6 })).body.ingredient
+    expect(milk).toMatchObject({ unit: 'carton', packs: 12, usualPacks: 12, linked: true })
+    await sell(6, '2026-11-21T01:00:00Z')
+    expect((await read(milk.id)).packs).toBe(11)
+    expect((await post()).body.code).toBe('NAME_TAKEN')
+    expect((await post({ name: ' ' })).status).toBe(400)
+    expect((await post({ name: 'Ice', packs: 1.3 })).status).toBe(400)
+    expect((await call('POST', '/v1/sync/stock', 'barista', {})).status).toBe(401)
+  })
+
   it('lists the menu and the links', async () => {
     const milk = await add({ skipOptionIds: [menu.oatId] })
     const setup = (await call('GET', '/v1/stock/setup', 'owner')).body as StockSetup

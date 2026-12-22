@@ -553,6 +553,7 @@ export const TOPICS: GuideTopic[] = [
         heading: 'Every day (anyone)',
         steps: [
           'Open Stock on the till, or in Admin on your phone. To buy is at the top, most urgent first.',
+          'Not on the list yet? On the till, tap Add item: the name, what it is bought in and how many are there.',
           'Something came in? Tap Bought, check the number, then tap Add.',
           'Noticed something is nearly gone? Tap Low. All gone? Tap Out.',
           'Wrong tap? Tap Undo.',
@@ -564,9 +565,9 @@ export const TOPICS: GuideTopic[] = [
         ],
       },
       {
-        heading: 'Choose what to track (Owner only)',
+        heading: 'Set it up fully (Owner only)',
         steps: [
-          'In Admin, open Stock and tap Add ingredient.',
+          'In Admin, open Stock and tap Add ingredient, or Edit on something staff added.',
           'Fill in the name, what it is bought in, how many you usually buy and how many are there now.',
           'Guess how many drinks one carton, bag or bottle makes. Count a medium as one drink.',
           'Choose the drinks and add-ons that use it. For milk, choose oat and soy under Add-ons that replace it.',

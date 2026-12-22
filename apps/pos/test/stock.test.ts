@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nodeFiles } from '../server/node-files.ts'
 import { saveDevice } from '../till/device.ts'
-import { STOCK_OFFLINE, readStock, sendStock } from '../till/kennko-api.ts'
+import { STOCK_OFFLINE, addStock, readStock, sendStock } from '../till/kennko-api.ts'
 
 const API = 'https://api.kennko.test'
 const TOKEN = 'kd_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
@@ -51,6 +51,17 @@ describe('stock on the till', () => {
     await sendStock(filesFor(true), API, ID, 'taps', { eventId: EVENT, kind: 'bought', packs: 12, staffId: 'someone else' } as object, STAFF, fetchFn)
     expect(calls[0]!.url).toBe(`${API}/v1/sync/stock/${ID}/taps`)
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ eventId: EVENT, kind: 'bought', packs: 12, staffId: STAFF })
+  })
+
+  it('adds a new item, and shows why when the website refuses it', async () => {
+    const item = { name: 'Milk', unit: 'carton', packs: 12, itemIds: [], drinksPerPack: 10 }
+    const { calls, fetchFn } = answering(201, { ingredient: { id: ID } })
+    expect(await addStock(filesFor(true), API, item, fetchFn)).toEqual({ id: ID })
+    expect(calls[0]!.url).toBe(`${API}/v1/sync/stock`)
+    expect(JSON.parse(calls[0]!.init.body as string)).toEqual(item)
+    const taken = answering(409, { code: 'NAME_TAKEN', message: 'That is already on the stock list.' })
+    await expect(addStock(filesFor(true), API, item, taken.fetchFn)).rejects.toThrow(/already on/)
+    await expect(addStock(filesFor(true), API, item, down)).rejects.toThrow(STOCK_OFFLINE)
   })
 
   it('fails out loud: offline, refused, or a tap that makes no sense', async () => {

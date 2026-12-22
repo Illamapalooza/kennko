@@ -28,9 +28,14 @@ export type StockItem = {
   status: StockStatus
   /** Staff said it is out, rather than the sales suggesting it. */
   saidOut: boolean
+  /** Some drink or add-on uses it, so sales lower the estimate. */
+  linked: boolean
   /** The last tap, when it can still be undone. */
   lastTap: { eventId: string; kind: StockEventKind; packs: number | null; at: string; byName: string | null } | null
 }
+
+/** A new one added at the till: the least that makes it useful. The owner can fill in the rest on the website. */
+export type NewStockItem = { name: string; unit: string; packs: number; itemIds: string[]; drinksPerPack: number }
 
 /** The owner's setup of one ingredient, on top of what everyone sees. */
 export type StockSetupItem = StockItem & { itemIds: string[]; useOptionIds: string[]; skipOptionIds: string[] }

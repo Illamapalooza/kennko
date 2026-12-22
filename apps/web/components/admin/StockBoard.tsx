@@ -122,6 +122,7 @@ function Row({ item }: { item: StockItem }) {
         <div className="stock-est">
           {stockText(item)}
           {days ? `, lasts ${days}` : ''}. Usually buy {packsText(item.usualPacks, item.unit)}.
+          {item.linked ? null : ' Sales do not lower this until the owner chooses its drinks.'}
         </div>
       </div>
       {bought === null ? (

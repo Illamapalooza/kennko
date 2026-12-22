@@ -34,6 +34,14 @@ const formSchema = z
   })
   .refine((f) => !f.useOptionIds.some((id) => f.skipOptionIds.includes(id)), 'An add-on cannot both use it and replace it.')
 
+const newItemSchema = z.object({
+  name: z.string().trim().min(1, 'Give it a name.').max(40),
+  unit: z.string().trim().toLowerCase().min(1, 'Say what it is bought in, like "carton".').max(20),
+  packs,
+  itemIds: ids,
+  drinksPerPack: z.number().min(0.1).max(10_000),
+})
+
 const jsonBody = (c: Context<AppEnv>) => c.req.json().catch(() => null)
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? 'Check the details.'
 
@@ -102,10 +110,25 @@ export function stockRoutes(deps: AppDeps): Hono<AppEnv> {
   return app
 }
 
-/** Till routes at `/v1/sync/stock`. The till says who is signed in on it. */
+/**
+ * Till routes at `/v1/sync/stock`. The till says who is signed in on it. Anyone at the till can add something to the
+ * list; changing or removing it stays with the owner on the website.
+ */
 export function syncStockRoutes(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>()
   app.use('*', requireDevice(deps))
   mountTaps(app, deps, (c, staffId) => ({ staffId, deviceId: c.get('device').id }))
+
+  app.post('/', async (c) => {
+    const parsed = newItemSchema.safeParse(await jsonBody(c))
+    if (!parsed.success) return invalid(firstIssue(parsed.error))
+    const { packs: there, ...item } = parsed.data
+    const ingredient = await createIngredient(
+      deps.sql,
+      { ...item, usualPacks: there || 1, lowPacks: 1, onHandPacks: there, useOptionIds: [], skipOptionIds: [] },
+      deps.now(),
+    )
+    return c.json({ ingredient }, 201)
+  })
   return app
 }

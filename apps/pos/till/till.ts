@@ -2,7 +2,7 @@ import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, ty
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
-import { NoAnswerError, awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, readStock, sendStock, useVoucher } from './kennko-api.ts'
+import { NoAnswerError, addStock, awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, readStock, sendStock, useVoucher } from './kennko-api.ts'
 import { fetchApiMenu, loadSnapshot, saveSnapshot, splitSoldOut, tillDiscounts, tillMenu } from './menu.ts'
 import { createPinDirectory } from './pins.ts'
 import { reportCsv } from './report.ts'
@@ -490,6 +490,7 @@ export function createTill(host: TillHost) {
       return done(await oneAtATime(body.checkoutKey, () => charge(body, t, by, manager?.staffId ?? null)))
     }
 
+    if (route === '/api/stock') return { status: 200, body: await addStock(files, config.apiUrl, body, fetchFn) }
     const stockAction = /^\/api\/stock\/([0-9a-f-]{36})\/(taps|undo)$/i.exec(route)
     if (stockAction) {
       const action = stockAction[2] as 'taps' | 'undo'
