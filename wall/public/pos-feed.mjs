@@ -68,6 +68,25 @@ export function fromPosFeed(feed, baristas) {
           },
         }
       : {}),
+    ...(cleanWallTv(feed.wallTv) ? { wallTv: cleanWallTv(feed.wallTv) } : {}),
+  };
+}
+
+const YT_VIDEO_RE = /^[A-Za-z0-9_-]{11}$/;
+const YT_LIST_RE = /^[A-Za-z0-9_-]{10,64}$/;
+
+function cleanWallTv(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const videoId = typeof raw.videoId === "string" && YT_VIDEO_RE.test(raw.videoId) ? raw.videoId : null;
+  const playlistId = typeof raw.playlistId === "string" && YT_LIST_RE.test(raw.playlistId) ? raw.playlistId : null;
+  const hasMedia = Boolean(videoId || playlistId);
+  return {
+    enabled: Boolean(raw.enabled) && hasMedia,
+    videoId,
+    playlistId,
+    muted: Boolean(raw.muted),
+    layout: raw.layout === "stage" ? "stage" : "full",
+    updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? Math.floor(raw.updatedAt) : 0,
   };
 }
 

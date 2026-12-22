@@ -175,3 +175,39 @@ test("an order's visit key passes through, and anything that is not a short stri
   assert.equal("visitor" in state.orders[1], false);
   assert.equal("visitor" in state.orders[2], false);
 });
+
+test("passes validated wallTv state from the till feed to the wall", () => {
+  const on = fromPosFeed(
+    {
+      day: "2026-12-22",
+      orders: [],
+      wallTv: { enabled: true, videoId: "jfKfPfyJRdk", playlistId: null, muted: true, layout: "stage", updatedAt: 42 },
+    },
+    2,
+  );
+  assert.deepEqual(on.wallTv, {
+    enabled: true,
+    videoId: "jfKfPfyJRdk",
+    playlistId: null,
+    muted: true,
+    layout: "stage",
+    updatedAt: 42,
+  });
+
+  const invalid = fromPosFeed(
+    {
+      day: "2026-12-22",
+      orders: [],
+      wallTv: { enabled: true, videoId: "javascript:alert(1)", playlistId: "bad", muted: false, layout: "weird", updatedAt: 9 },
+    },
+    2,
+  );
+  assert.deepEqual(invalid.wallTv, {
+    enabled: false,
+    videoId: null,
+    playlistId: null,
+    muted: false,
+    layout: "full",
+    updatedAt: 9,
+  });
+});

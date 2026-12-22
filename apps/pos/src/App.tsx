@@ -20,6 +20,7 @@ import { UpdateBanner } from './app/UpdateBanner.tsx'
 import { BaristasModal } from './components/BaristasModal.tsx'
 import { DerbyModal } from './components/DerbyModal.tsx'
 import { WalkCatModal } from './components/WalkCatModal.tsx'
+import { WallTvModal } from './components/WallTvModal.tsx'
 import { openProjectorWall } from './app/wall-control.ts'
 
 export type CartLine = LineInput & { key: string }
@@ -72,6 +73,7 @@ export function App() {
   const [showBaristas, setShowBaristas] = useState(false)
   const [showCatQr, setShowCatQr] = useState(false)
   const [showDerby, setShowDerby] = useState(false)
+  const [showWallTv, setShowWallTv] = useState(false)
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted())
 
   const toggleSfx = useCallback(() => {
@@ -376,6 +378,20 @@ export function App() {
           </svg>
           <span>Derby</span>
         </button>
+        <button
+          type="button"
+          className={`rail-btn${live?.wallTv?.enabled ? ' on' : ''}`}
+          aria-pressed={Boolean(live?.wallTv?.enabled)}
+          onClick={() => setShowWallTv(true)}
+          title={live?.wallTv?.enabled ? 'Kennko Wall TV is ON — tap to manage or turn off' : 'Play a YouTube video on the Kennko Wall'}
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="14" rx="2" />
+            <polygon points="10 8 15 11 10 14 10 8" fill="currentColor" stroke="none" />
+            <path d="M8 20h8" />
+          </svg>
+          <span>{live?.wallTv?.enabled ? 'TV On' : 'Wall TV'}</span>
+        </button>
         {boot.host === 'android' ? (
           <button
             type="button"
@@ -426,6 +442,7 @@ export function App() {
       ) : null}
       {showCatQr ? <WalkCatModal onClose={() => setShowCatQr(false)} /> : null}
       {showDerby ? <DerbyModal notify={notify} onClose={() => setShowDerby(false)} /> : null}
+      {showWallTv ? <WallTvModal current={live?.wallTv} notify={notify} onClose={() => setShowWallTv(false)} /> : null}
       {toast ? <div className="toast" role="alert" onClick={() => setToast('')}>{toast}</div> : null}
     </div>
   )

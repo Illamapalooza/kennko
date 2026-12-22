@@ -40,9 +40,18 @@
       <canvas id="derby-canvas" class="derby-canvas" width="288" height="152" aria-label="Kennko Wall Arcade" hidden></canvas>
       <div id="derby-ui" class="derby-ui" aria-live="polite" hidden></div>
       <div id="tags" class="tags" aria-hidden="true"></div>
-      <div id="banner" class="banner" hidden><span>Order</span> <strong id="banner-number"></strong> <em id="banner-name"></em> <span>is ready!</span></div>
     </div>
   </section>
+
+  <div id="wall-tv" class="wall-tv" hidden>
+    <iframe
+      id="wall-tv-frame"
+      title="Kennko Wall TV"
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+  </div>
+  <div id="banner" class="banner" hidden><span>Order</span> <strong id="banner-number"></strong> <em id="banner-name"></em> <span>is ready!</span></div>
 
   <aside id="board" class="board" aria-live="polite">
     <section class="col">

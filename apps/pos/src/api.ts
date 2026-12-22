@@ -55,7 +55,18 @@ export type StandbyOrder = {
   createdAt: number
   updatedAt: number
 }
-export type Live = { version: number; now: number; day: string; active: Order[]; seated?: Order[]; standby?: StandbyOrder[]; onDuty?: OnDutyBarista[]; online: OnlineQueueOrder[]; pendingPayments?: PendingPaymentOrder[]; shift: Shift | null; menuKey: string; sync: SyncStatus }
+export type WallTvLayout = 'full' | 'stage'
+export type WallTvState = {
+  enabled: boolean
+  url: string
+  videoId: string | null
+  playlistId: string | null
+  muted: boolean
+  layout: WallTvLayout
+  updatedAt: number
+}
+
+export type Live = { version: number; now: number; day: string; active: Order[]; seated?: Order[]; standby?: StandbyOrder[]; onDuty?: OnDutyBarista[]; online: OnlineQueueOrder[]; pendingPayments?: PendingPaymentOrder[]; shift: Shift | null; wallTv?: WallTvState; menuKey: string; sync: SyncStatus }
 
 export type TillState = {
   shift: Shift | null
@@ -172,6 +183,9 @@ export const api = {
       '/api/wall/derby',
       { action, game },
     ),
+  wallTv: () => call<{ wallTv: WallTvState }>('GET', '/api/wall/tv'),
+  setWallTv: (patch: Partial<Pick<WallTvState, 'enabled' | 'url' | 'muted' | 'layout'>>) =>
+    call<{ ok: true; wallTv: WallTvState }>('POST', '/api/wall/tv', patch),
   shopStatus: () => call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('GET', '/api/shop'),
   setShopStatus: (patch: { isOpen?: boolean; closingTime?: string | null; kennkoDeliveryEnabled?: boolean }) =>
     call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('POST', '/api/shop', patch),

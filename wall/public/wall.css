@@ -126,7 +126,12 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 }
 .tag.barista::before { content: "★"; color: var(--amber); font-size: .95em; line-height: 1; }
 
-.banner { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); background: var(--amber); color: var(--ink); border: var(--px) solid var(--ink); padding: calc(var(--px) * 3) calc(var(--px) * 7); font-size: calc(var(--px) * 9); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; display: flex; align-items: baseline; gap: .35em; box-shadow: 0 calc(var(--px) * 2) 0 rgba(26, 35, 64, .25); }
+.banner { position: fixed; z-index: 8; left: 50%; top: 38%; transform: translate(-50%, -50%); background: var(--amber); color: var(--ink); border: var(--px) solid var(--ink); padding: calc(var(--px) * 3) calc(var(--px) * 7); font-size: calc(var(--px) * 9); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; display: flex; align-items: baseline; gap: .35em; box-shadow: 0 calc(var(--px) * 2) 0 rgba(26, 35, 64, .25); }
+.wall-tv { position: fixed; inset: 0; z-index: 2; background: #000; }
+.wall-tv iframe { width: 100%; height: 100%; border: 0; display: block; }
+body.tv-active.tv-full .board,
+body.tv-active.tv-full .checkin-card,
+body.tv-active.tv-full .deliveries { display: none !important; }
 .banner strong { font-size: 2.1em; color: var(--blue); line-height: 1; }
 .banner em { font-style: normal; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .banner em:empty { display: none; }

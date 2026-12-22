@@ -9,6 +9,7 @@ import {
   type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook,
 } from '@kennko/core'
 import type { CachedStaff } from './pins.ts'
+import { DEFAULT_WALL_TV, normalizeWallTv, type WallTvState } from './wall-tv.ts'
 
 export type NewOrder = {
   lines: LineInput[]
@@ -851,6 +852,20 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       }))
       db.prepare('insert into kv (key, value) values (?, ?) on conflict(key) do update set value = excluded.value')
         .run('on_duty_baristas', JSON.stringify(clean))
+    },
+
+    wallTv(): WallTvState {
+      const raw = kvGet('wall_tv')
+      if (!raw) return { ...DEFAULT_WALL_TV }
+      try {
+        return normalizeWallTv(JSON.parse(raw))
+      } catch {
+        return { ...DEFAULT_WALL_TV }
+      }
+    },
+
+    setWallTv(next: WallTvState): void {
+      kvSet('wall_tv', JSON.stringify(normalizeWallTv(next)))
     },
 
     soldOut(): string[] {

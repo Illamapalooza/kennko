@@ -12,6 +12,7 @@ import { createSync, syncReady } from './sync.ts'
 import { tabletSnapshot } from './tablet-feed.ts'
 import { bounded } from './wait.ts'
 import { wallMenu, wallSnapshot as wallFeed } from './wall-feed.ts'
+import { parseYouTubeInput, type WallTvLayout, type WallTvState } from './wall-tv.ts'
 
 class PinError extends Error {
   readonly code: number
@@ -103,7 +104,7 @@ export function createTill(host: TillHost) {
     const t = now()
     let checkin = null
     try { checkin = await currentCheckin(store, t) } catch { log('  The wall check-in QR could not be made; the wall runs without it.') }
-    return JSON.stringify(wallFeed(store, menu(), t, checkin, derbyCommand))
+    return JSON.stringify(wallFeed(store, menu(), t, checkin, derbyCommand, store.wallTv()))
   }
 
   const wallFailed = (err: any) => log(`  The wall feed failed: ${err?.message ?? err}`)
@@ -447,6 +448,9 @@ export function createTill(host: TillHost) {
           body: null,
           csv: { filename: `kennko-sales-${d}.csv`, text: reportCsv(store.dayOrdersWithOnline(d)) },
         }
+      }
+      if (route === '/api/wall/tv') {
+        return { status: 200, body: { wallTv: store.wallTv() } }
       }
       return { status: 404, body: { error: 'Not found.' } }
     }
@@ -826,6 +830,30 @@ export function createTill(host: TillHost) {
       derbyCommand = { id: nextId, action, game }
       sendWall()
       return { status: 200, body: { ok: true, derbyCommand } }
+    }
+
+    if (route === '/api/wall/tv') {
+      const current = store.wallTv()
+      const nextUrl = typeof body?.url === 'string' ? body.url.trim().slice(0, 500) : current.url
+      const parsed = nextUrl ? parseYouTubeInput(nextUrl) : null
+      const enabled = typeof body?.enabled === 'boolean' ? body.enabled : current.enabled
+      if (enabled && !parsed) {
+        return { status: 400, body: { error: 'Paste a valid YouTube video or playlist link first.' } }
+      }
+      const muted = typeof body?.muted === 'boolean' ? body.muted : current.muted
+      const layout: WallTvLayout = body?.layout === 'stage' || body?.layout === 'full' ? body.layout : current.layout
+      const next: WallTvState = {
+        enabled: enabled && Boolean(parsed),
+        url: nextUrl,
+        videoId: parsed?.videoId ?? (nextUrl ? null : current.videoId),
+        playlistId: parsed?.playlistId ?? (nextUrl ? null : current.playlistId),
+        muted,
+        layout,
+        updatedAt: Math.max(t, current.updatedAt + 1),
+      }
+      store.setWallTv(next)
+      broadcast()
+      return { status: 200, body: { ok: true, wallTv: next } }
     }
 
     return { status: 404, body: { error: 'Not found.' } }

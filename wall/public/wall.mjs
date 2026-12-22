@@ -15,10 +15,15 @@ let opened = false;
 const urlParams = new URLSearchParams(location.search);
 const urlThemeParam = urlParams.get("theme");
 const urlSimParam = urlParams.get("sim");
+const urlPlayerParam = urlParams.get("playerUrl");
 let themeOverride = urlThemeParam && THEME_IDS.includes(urlThemeParam) ? urlThemeParam : null;
 let activeTheme = resolveTheme(themeOverride ?? boot.theme).id;
 let sim = null;
 let lastLiveFrame = null;
+let currentWallTv = null;
+let loadedTvKey = null;
+let lastTvMuted = null;
+let lastTvPaused = false;
 // Visitors' end times are on the till's clock; the projector may be another PC with its own idea of the time.
 // Offset = the till's time when the feed was sent - this browser's time when it arrived.
 let tillOffset = 0;
@@ -95,6 +100,7 @@ function startSimulation(preferredTheme) {
     theme: activeTheme,
     onUpdate: (snap) => applySimSnapshot(snap),
   });
+  syncWallTv();
   sim.start();
   syncSimControls();
   fit();
@@ -180,6 +186,83 @@ function bell() {
 // What the customer was told: "W3" for an online order, else the counter number.
 const shownNumber = (order) => order.label ?? String(order.id);
 
+function isDerbyVisible() {
+  const dc = $("derby-canvas");
+  const du = $("derby-ui");
+  return Boolean((dc && !dc.hidden) || (du && !du.hidden));
+}
+
+function tvPlayerOrigin() {
+  const raw = (urlPlayerParam || boot.derby?.webUrl || "https://kennkokape.com").trim();
+  return raw.replace(/\/+$/, "");
+}
+
+function postTvMessage(msg) {
+  const frame = $("wall-tv-frame");
+  try {
+    frame?.contentWindow?.postMessage(msg, "*");
+  } catch {
+    /* ignore cross-origin transient */
+  }
+}
+
+function syncWallTv(nextTv = currentWallTv) {
+  currentWallTv = nextTv ?? null;
+  const wrap = $("wall-tv");
+  const frame = $("wall-tv-frame");
+  if (!wrap || !frame) return;
+
+  const hasMedia = Boolean(currentWallTv?.enabled && (currentWallTv.videoId || currentWallTv.playlistId));
+  const derbyActive = isDerbyVisible();
+  const show = hasMedia && !sim && !derbyActive;
+
+  if (!hasMedia || sim) {
+    wrap.hidden = true;
+    if (loadedTvKey !== null) {
+      frame.src = "about:blank";
+      loadedTvKey = null;
+      lastTvMuted = null;
+      lastTvPaused = false;
+    }
+    document.body.classList.remove("tv-active", "tv-full");
+    scene.setPaused?.(false);
+    return;
+  }
+
+  const key = `${currentWallTv.videoId ?? ""}:${currentWallTv.playlistId ?? ""}`;
+  if (key !== loadedTvKey) {
+    const qs = new URLSearchParams();
+    if (currentWallTv.videoId) qs.set("v", currentWallTv.videoId);
+    if (currentWallTv.playlistId) qs.set("list", currentWallTv.playlistId);
+    qs.set("muted", currentWallTv.muted ? "1" : "0");
+    frame.src = `${tvPlayerOrigin()}/wall-player?${qs.toString()}`;
+    loadedTvKey = key;
+    lastTvMuted = Boolean(currentWallTv.muted);
+    lastTvPaused = false;
+  } else if (lastTvMuted !== Boolean(currentWallTv.muted)) {
+    lastTvMuted = Boolean(currentWallTv.muted);
+    postTvMessage({ type: "wall-tv-mute", muted: lastTvMuted });
+  }
+
+  wrap.hidden = !show;
+  document.body.classList.toggle("tv-active", show);
+  document.body.classList.toggle("tv-full", show && currentWallTv.layout !== "stage");
+  scene.setPaused?.(show);
+
+  const shouldPause = !show;
+  if (shouldPause !== lastTvPaused) {
+    lastTvPaused = shouldPause;
+    postTvMessage({ type: "wall-tv-pause", paused: shouldPause });
+  }
+}
+
+// Auto-hide/pause Wall TV whenever a multiplayer Wall arcade game opens, and restore once it finishes.
+const derbyObserver = new MutationObserver(() => syncWallTv());
+for (const elId of ["derby-canvas", "derby-ui"]) {
+  const node = $(elId);
+  if (node) derbyObserver.observe(node, { attributes: true, attributeFilter: ["hidden"] });
+}
+
 // ---------- ready banner ----------
 const banners = [];
 let bannerBusy = false;
@@ -191,8 +274,14 @@ function showBanner() {
   $("banner-number").textContent = shownNumber(order);
   $("banner-name").textContent = order.name ? `for ${order.name}` : "";
   $("banner").hidden = false;
+  if (loadedTvKey) postTvMessage({ type: "wall-tv-duck", ducked: true });
   bell();
-  setTimeout(() => { $("banner").hidden = true; bannerBusy = false; showBanner(); }, 5000);
+  setTimeout(() => {
+    $("banner").hidden = true;
+    bannerBusy = false;
+    if (loadedTvKey && banners.length === 0) postTvMessage({ type: "wall-tv-duck", ducked: false });
+    showBanner();
+  }, 5000);
 }
 
 // ---------- board ----------
@@ -313,6 +402,9 @@ function applyFrame(state, visit, isSim) {
   }
   prevScene = { orders: state.orders, visitors };
   if (state.theme) applyTheme(state.theme);
+  if (!isSim && state && Object.prototype.hasOwnProperty.call(state, "wallTv")) {
+    syncWallTv(state.wallTv);
+  }
   scene.sync(state.orders, state.baristas, known === null, visitors, state.baristaCats ?? []);
   derby?.setAudience(visitors, state.baristaCats ?? []);
   setCheckin(!showBoard || isSim ? null : visit?.checkin ?? null);

@@ -1377,7 +1377,12 @@ export function createScene(canvas, tagLayer, opts = {}) {
     for (const [key, el] of tags) if (!el.dataset.live) { el.remove(); tags.delete(key); }
   }
 
+  let paused = false;
   function frame(now) {
+    if (paused) {
+      raf = 0;
+      return;
+    }
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     t += dt;
@@ -1387,6 +1392,18 @@ export function createScene(canvas, tagLayer, opts = {}) {
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
+
+  function setPaused(on) {
+    const next = Boolean(on);
+    if (next === paused) return;
+    paused = next;
+    if (paused) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    } else if (!raf) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  }
 
   function setTheme(nextId) {
     const next = resolveTheme(nextId);
@@ -1491,6 +1508,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
   return {
     sync,
     setTheme,
+    setPaused,
     setAmbient(on) { ambient = Boolean(on); },
     triggerCatAction,
     /** Where every floor cat is right now. Read-only; for checks and debugging, never for drawing. */

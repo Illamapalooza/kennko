@@ -1,6 +1,7 @@
 import { manilaDay } from '@kennko/core'
 import type { Store } from './store.ts'
 import type { SyncStatus } from './sync.ts'
+import { DEFAULT_WALL_TV } from './wall-tv.ts'
 import { WALL_LINGER_MS } from './wall-feed.ts'
 
 /**
@@ -19,6 +20,7 @@ export function tabletSnapshot(store: Store, o: { version: number; now: number; 
     online: store.activeOnlineOrders(),
     pendingPayments: store.pendingPayments(),
     standby: store.standbyOrders(),
+    wallTv: store.wallTv?.() ?? DEFAULT_WALL_TV,
     menuKey: o.menuKey,
     sync: o.sync,
   }

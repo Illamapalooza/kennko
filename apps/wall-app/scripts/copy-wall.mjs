@@ -43,15 +43,20 @@ const supabaseUrl = process.env.KENNKO_SUPABASE_URL || process.env.NEXT_PUBLIC_S
 const supabaseAnonKey =
   process.env.KENNKO_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || webEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY || null
 const apiUrl = process.env.KENNKO_API_URL || webEnv.KENNKO_API_URL || 'https://kennko-api.vercel.app'
+const webUrl = (process.env.KENNKO_WEB_URL || process.env.NEXT_PUBLIC_SITE_URL || webEnv.NEXT_PUBLIC_SITE_URL || 'https://kennkokape.com').replace(/\/+$/, '')
 
 if (supabaseUrl && supabaseAnonKey) {
   fs.writeFileSync(
     path.join(outDir, 'derby-config.json'),
-    JSON.stringify({ supabaseUrl, supabaseAnonKey, apiUrl }, null, 2),
+    JSON.stringify({ supabaseUrl, supabaseAnonKey, apiUrl, webUrl }, null, 2),
   )
-  console.log('Wrote apps/wall-app/www/derby-config.json (Realtime enabled)')
+  console.log('Wrote apps/wall-app/www/derby-config.json (Realtime + Wall TV enabled)')
 } else {
-  console.log('Skipped derby-config.json (missing NEXT_PUBLIC_SUPABASE_URL / ANON_KEY)')
+  fs.writeFileSync(
+    path.join(outDir, 'derby-config.json'),
+    JSON.stringify({ apiUrl, webUrl }, null, 2),
+  )
+  console.log('Wrote apps/wall-app/www/derby-config.json (Wall TV enabled; no Supabase Realtime keys)')
 }
 
 console.log('Copied wall/public to apps/wall-app/www')

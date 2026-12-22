@@ -1,6 +1,7 @@
 import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, parseCafeTheme, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus } from '@kennko/core'
 import { storedSkew, type WallCheckin } from './checkin.ts'
 import type { Store } from './store.ts'
+import type { WallTvState } from './wall-tv.ts'
 
 /**
  * What the projector wall may know about an order: no prices, no payment, nothing but what is being made. `series`
@@ -121,6 +122,7 @@ export function wallSnapshot(
   now: number,
   checkin: WallCheckin | null,
   derbyCommand: WallDerbyCommand | null = null,
+  wallTv: WallTvState | null = null,
 ) {
   const since = now - WALL_LINGER_MS
   const activeSince = now - WALL_ACTIVE_MAX_MS
@@ -168,6 +170,7 @@ export function wallSnapshot(
     checkin: checkin ? { url: checkin.url, modules: checkin.modules } : null,
     visitors,
     ...(derbyCommand ? { derbyCommand } : {}),
+    ...(wallTv ? { wallTv } : {}),
   }
 }
 
