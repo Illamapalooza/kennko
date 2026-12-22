@@ -63,12 +63,15 @@ function readStepFromUrl(): { raw: string | null; code: string | null } {
   return { raw: params.get('step'), code: params.get('code') }
 }
 
+// One shared list: a new [] on every render would restart the effect that copies it, forever.
+const NO_VOUCHERS: TillVoucher[] = []
+
 export function OrderClient({
   categories,
   modifierGroups,
   zones,
   customer,
-  customerVouchers = [],
+  customerVouchers = NO_VOUCHERS,
   kennkoDeliveryEnabled = false,
 }: {
   categories: MenuCategoryWithItems[]
