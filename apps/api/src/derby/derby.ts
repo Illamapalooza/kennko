@@ -11,13 +11,20 @@ export const DERBY_MIN_TAPS_FOR_REWARD = 10
 export const DERBY_SCARF_WINS_REQUIRED = 3
 export const DERBY_SCARF_KEY = 'checkered-scarf'
 
+export const SOLO_WIN_ARCADE_POINTS = 15
+export const SOLO_PLAY_ARCADE_POINTS = 5
+export const SOLO_DAILY_ARCADE_POINT_CAP = 60
+
 export const ARCADE_GAMES = ['derby', 'catch', 'pour', 'hop', 'rush', 'tug', 'hockey', 'twin'] as const
 export type ArcadeGame = (typeof ARCADE_GAMES)[number]
 export type ArcadeMode = 'solo' | 'duel' | 'party'
 
 /** Separate Arcade Leaderboard Points awarded per game finish (distinct from cosmetic points). */
-export function arcadePointsForRank(rank: number, tapCount: number): number {
+export function arcadePointsForRank(rank: number, tapCount: number, mode: ArcadeMode = 'party'): number {
   if (tapCount < 5) return 0
+  if (mode === 'solo') {
+    return rank === 1 ? SOLO_WIN_ARCADE_POINTS : SOLO_PLAY_ARCADE_POINTS
+  }
   if (rank === 1) return 100
   if (rank === 2) return 60
   if (rank === 3) return 40
@@ -67,6 +74,8 @@ export type DerbyRewardResult = {
   arcadePointsEarned: number
   pointsAwarded: number
   todayPointsEarned: number
+  soloArcadePointsToday?: number
+  soloDailyArcadeCap?: number
   derbyWins: number
   unlockedScarfNow: boolean
 }
@@ -104,6 +113,17 @@ async function todayDerbyPoints(sql: Sql, customerId: string, day: string): Prom
     join derby_races r on r.id = e.race_id
     where e.customer_id = ${customerId}
       and r.shop_day = ${day}::date`
+  return row?.total ?? 0
+}
+
+async function todaySoloArcadePoints(sql: Sql, customerId: string, day: string): Promise<number> {
+  const [row] = await sql<{ total: number }[]>`
+    select coalesce(sum(e.arcade_points), 0)::int as total
+    from derby_entries e
+    join derby_races r on r.id = e.race_id
+    where e.customer_id = ${customerId}
+      and r.shop_day = ${day}::date
+      and r.mode = 'solo'`
   return row?.total ?? 0
 }
 
@@ -198,7 +218,13 @@ export async function recordDerbyRace(
       input.winnerCustomerId && validIds.has(input.winnerCustomerId) ? input.winnerCustomerId : null
 
     const game: ArcadeGame = input.game && ARCADE_GAMES.includes(input.game) ? input.game : 'derby'
-    const mode: ArcadeMode = input.mode === 'solo' || input.mode === 'duel' ? input.mode : 'party'
+    const isSoloOnlyGame = game === 'hop' || game === 'rush'
+    const mode: ArcadeMode =
+      isSoloOnlyGame || (validEntries.length === 1 && input.totalRacers <= 1)
+        ? 'solo'
+        : input.mode === 'solo' || input.mode === 'duel'
+          ? input.mode
+          : 'party'
 
     await tx`
       insert into derby_races (
@@ -221,7 +247,14 @@ export async function recordDerbyRace(
         ? DERBY_PLAY_POINTS + (entry.rank === 1 ? DERBY_WIN_BONUS_POINTS : 0)
         : 0
       const pointsAwarded = Math.max(0, Math.min(rawPoints, DERBY_DAILY_POINT_CAP - earnedBefore))
-      const arcadePointsEarned = arcadePointsForRank(entry.rank, entry.tapCount)
+      const rawArcadePoints = arcadePointsForRank(entry.rank, entry.tapCount, mode)
+      let arcadePointsEarned = rawArcadePoints
+      let soloArcadePointsToday: number | undefined
+      if (mode === 'solo') {
+        const soloBefore = await todaySoloArcadePoints(tx, entry.customerId, day)
+        arcadePointsEarned = Math.max(0, Math.min(rawArcadePoints, SOLO_DAILY_ARCADE_POINT_CAP - soloBefore))
+        soloArcadePointsToday = soloBefore + arcadePointsEarned
+      }
 
       await tx`
         insert into derby_entries (
@@ -233,7 +266,14 @@ export async function recordDerbyRace(
         )`
 
       if (arcadePointsEarned > 0) {
-        const note = entry.rank === 1 ? 'Kennko Arcade 1st place' : 'Kennko Arcade game'
+        const note =
+          mode === 'solo'
+            ? entry.rank === 1
+              ? 'Kennko Solo Arcade win'
+              : 'Kennko Solo Arcade game'
+            : entry.rank === 1
+              ? 'Kennko Arcade 1st place'
+              : 'Kennko Arcade game'
         await tx`
           insert into arcade_points_ledger (customer_id, delta, reason, race_id, note, created_at)
           values (${entry.customerId}, ${arcadePointsEarned}, 'arcade_game', ${input.raceId}, ${note}, ${now})
@@ -257,6 +297,9 @@ export async function recordDerbyRace(
         arcadePointsEarned,
         pointsAwarded,
         todayPointsEarned: earnedBefore + pointsAwarded,
+        ...(mode === 'solo'
+          ? { soloArcadePointsToday, soloDailyArcadeCap: SOLO_DAILY_ARCADE_POINT_CAP }
+          : {}),
         derbyWins: wins,
         unlockedScarfNow,
       })

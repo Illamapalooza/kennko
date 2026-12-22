@@ -7,11 +7,18 @@ import type { CatLook } from '@kennko/core'
 export type SoloGameId = 'hop' | 'rush' | 'pour'
 
 type SoloReward = {
+  arcadePointsEarned: number
   pointsAwarded: number
   todayPointsEarned: number
+  soloArcadePointsToday?: number
+  soloDailyArcadeCap?: number
   derbyWins: number
   unlockedScarfNow: boolean
 }
+
+const HOP_MAX_SECONDS = 45
+const RUSH_SECONDS = 30
+const POUR_ROUND_SECONDS = 12
 
 type SoloArcadeProps = {
   cat: { customerId: string; name: string; look: CatLook }
@@ -52,8 +59,22 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
   const doom = theme === 'doomsday'
   const [game, setGame] = useState<SoloGameId>('hop')
   const [running, setRunning] = useState(false)
-  const [finished, setFinished] = useState<{ score: number; label: string; won: boolean } | null>(null)
+  const [finished, setFinished] = useState<{
+    score: number
+    label: string
+    won: boolean
+    arcadePointsEarned?: number
+    soloArcadePointsToday?: number
+    soloDailyArcadeCap?: number
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  // Stable refs so parent re-renders (e.g. Wall realtime broadcasts) never restart active game loops/timers.
+  const onRewardRef = useRef(onReward)
+  onRewardRef.current = onReward
+  const catLookRef = useRef(cat.look)
+  catLookRef.current = cat.look
+  const runTokenRef = useRef(0)
 
   // Espresso Hop state
   const hopCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -64,33 +85,46 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
     speed: 95,
     score: 0,
     startedAt: 0,
+    endsAt: 0,
+    finished: false,
     obstacles: [] as { x: number; w: number; h: number; kind: number }[],
     spawnIn: 0.9,
   })
   const [hopScore, setHopScore] = useState(0)
+  const [hopSec, setHopSec] = useState(HOP_MAX_SECONDS)
 
   // Barista Rush state
-  const [rushSec, setRushSec] = useState(30)
+  const [rushSec, setRushSec] = useState(RUSH_SECONDS)
   const [rushScore, setRushScore] = useState(0)
   const [rushCombo, setRushCombo] = useState(0)
   const [rushTicket, setRushTicket] = useState<(typeof RUSH_TICKETS)[number]>(RUSH_TICKETS[0])
   const [rushStep, setRushStep] = useState<'base' | 'finish'>('base')
   const [rushFeedback, setRushFeedback] = useState<string | null>(null)
-  const rushMetaRef = useRef({ startedAt: 0, taps: 0, score: 0 })
+  const rushMetaRef = useRef({ startedAt: 0, endsAt: 0, taps: 0, score: 0, finished: false })
 
   // Solo Pour state
   const [pourRound, setPourRound] = useState(0)
+  const [pourSec, setPourSec] = useState(POUR_ROUND_SECONDS)
   const [pourFill, setPourFill] = useState(0)
   const [pouring, setPouring] = useState(false)
   const [pourScore, setPourScore] = useState(0)
   const [pourMsg, setPourMsg] = useState<string | null>(null)
-  const pourMetaRef = useRef({ startedAt: 0, taps: 0, score: 0, fill: 0, pouring: false })
+  const pourMetaRef = useRef({
+    startedAt: 0,
+    roundEndsAt: 0,
+    round: 0,
+    taps: 0,
+    score: 0,
+    fill: 0,
+    pouring: false,
+    finished: false,
+  })
 
   const submitSoloResult = useCallback(
-    async (gameId: SoloGameId, score: number, won: boolean, startedAt: number, taps: number) => {
+    async (gameId: SoloGameId, score: number, won: boolean, startedAt: number, taps: number, token: number) => {
       setSubmitting(true)
       const endedAt = Date.now()
-      const elapsed = Math.max(5000, Math.min(115_000, endedAt - startedAt))
+      const elapsed = Math.max(5000, Math.min(60_000, endedAt - startedAt))
       try {
         const res = await fetch('/api/derby/races', {
           method: 'POST',
@@ -110,7 +144,7 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
                 customerId: cat.customerId,
                 rank: won ? 1 : 2,
                 finishTimeMs: elapsed,
-                tapCount: Math.max(10, Math.min(300, taps)),
+                tapCount: Math.max(0, Math.min(300, Math.round(taps))),
                 usedBoost: false,
               },
             ],
@@ -119,37 +153,56 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
         if (res.ok) {
           const data = (await res.json()) as { rewards?: (SoloReward & { customerId: string })[] }
           const mine = data.rewards?.find((r) => r.customerId === cat.customerId)
-          if (mine) onReward?.(mine)
+          if (mine) {
+            onRewardRef.current?.(mine)
+            if (runTokenRef.current === token) {
+              setFinished((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      arcadePointsEarned: mine.arcadePointsEarned,
+                      soloArcadePointsToday: mine.soloArcadePointsToday,
+                      soloDailyArcadeCap: mine.soloDailyArcadeCap,
+                    }
+                  : prev,
+              )
+            }
+          }
         }
       } catch {
         /* best effort */
       } finally {
-        setSubmitting(false)
+        if (runTokenRef.current === token) setSubmitting(false)
       }
       void score
     },
-    [cat.customerId, cat.name, onReward],
+    [cat.customerId, cat.name],
   )
 
   // ---------- 1) Espresso Hop Loop ----------
   function startHop() {
+    runTokenRef.current += 1
+    const startedAt = Date.now()
     hopStateRef.current = {
       y: 0,
       vy: 0,
       jumps: 0,
       speed: 98,
       score: 0,
-      startedAt: Date.now(),
+      startedAt,
+      endsAt: startedAt + HOP_MAX_SECONDS * 1000,
+      finished: false,
       obstacles: [],
       spawnIn: 0.7,
     }
     setHopScore(0)
+    setHopSec(HOP_MAX_SECONDS)
     setFinished(null)
     setRunning(true)
   }
 
   function jumpHop() {
-    if (!running || game !== 'hop') return
+    if (!running || game !== 'hop' || hopStateRef.current.finished) return
     const s = hopStateRef.current
     if (s.y <= 1) {
       s.vy = 215
@@ -160,16 +213,28 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
   useEffect(() => {
     if (!running || game !== 'hop') return
+    const token = runTokenRef.current
     let raf = 0
     let last = performance.now()
+    let lastShownSec = HOP_MAX_SECONDS
     const W = 288
     const H = 132
     const GROUND = 106
 
     const loop = (now: number) => {
+      const s = hopStateRef.current
+      if (s.finished || runTokenRef.current !== token) return
+
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
       last = now
-      const s = hopStateRef.current
+      const wallNow = Date.now()
+      const remainingMs = Math.max(0, s.endsAt - wallNow)
+      const secLeft = Math.ceil(remainingMs / 1000)
+      if (secLeft !== lastShownSec) {
+        lastShownSec = secLeft
+        setHopSec(secLeft)
+      }
+
       s.speed = Math.min(185, s.speed + dt * 4.5)
       s.score += dt * 25
       s.vy -= 560 * dt
@@ -310,7 +375,7 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
         ctx.fillStyle = 'rgba(26, 35, 64, 0.22)'
         ctx.fillRect(Math.round(38 - shW / 2), GROUND - 1, shW, 2)
 
-        drawFatCat(ctx, 38, Math.round(GROUND - s.y), cat.look, {
+        drawFatCat(ctx, 38, Math.round(GROUND - s.y), catLookRef.current, {
           state: s.y > 2 ? 'happy' : 'walk',
           t: tSec * 1.6,
           seed: 3,
@@ -321,15 +386,22 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
       const rounded = Math.floor(s.score)
       setHopScore(rounded)
 
-      if (hit) {
+      const timeUp = remainingMs <= 0
+      if (hit || timeUp) {
+        s.finished = true
         setRunning(false)
-        const won = rounded >= 250
+        setHopSec(timeUp ? 0 : secLeft)
+        const won = timeUp || rounded >= 250
         setFinished({
           score: rounded,
-          label: won ? 'Great run! Target 250+ cleared!' : 'Crash! Reach 250 pts to win.',
+          label: timeUp
+            ? `Course cleared! Survived all ${HOP_MAX_SECONDS}s!`
+            : won
+              ? 'Great run! Target 250+ cleared!'
+              : 'Crash! Reach 250 pts to win.',
           won,
         })
-        void submitSoloResult('hop', rounded, won, s.startedAt, Math.max(10, s.jumps * 2))
+        void submitSoloResult('hop', rounded, won, s.startedAt, s.jumps * 2, token)
         return
       }
       raf = requestAnimationFrame(loop)
@@ -337,12 +409,20 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [running, game, doom, cat.look, submitSoloResult])
+  }, [running, game, doom, submitSoloResult])
 
   // ---------- 2) Barista Rush Loop ----------
   function startRush() {
-    rushMetaRef.current = { startedAt: Date.now(), taps: 0, score: 0 }
-    setRushSec(30)
+    runTokenRef.current += 1
+    const startedAt = Date.now()
+    rushMetaRef.current = {
+      startedAt,
+      endsAt: startedAt + RUSH_SECONDS * 1000,
+      taps: 0,
+      score: 0,
+      finished: false,
+    }
+    setRushSec(RUSH_SECONDS)
     setRushScore(0)
     setRushCombo(0)
     setRushTicket(RUSH_TICKETS[Math.floor(Math.random() * RUSH_TICKETS.length)]!)
@@ -354,29 +434,41 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
   useEffect(() => {
     if (!running || game !== 'rush') return
-    const timer = setInterval(() => {
-      setRushSec((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          setRunning(false)
-          const finalScore = rushMetaRef.current.score
-          const won = finalScore >= 400
-          setFinished({
-            score: finalScore,
-            label: won ? 'Shift crushed! (400+ pts)' : 'Shift over! Reach 400 pts to win.',
-            won,
-          })
-          void submitSoloResult('rush', finalScore, won, rushMetaRef.current.startedAt, rushMetaRef.current.taps)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
+    const token = runTokenRef.current
+    let lastShownSec = RUSH_SECONDS
+
+    const tick = () => {
+      const m = rushMetaRef.current
+      if (m.finished || runTokenRef.current !== token) return
+      const remainingMs = Math.max(0, m.endsAt - Date.now())
+      const secLeft = Math.ceil(remainingMs / 1000)
+      if (secLeft !== lastShownSec) {
+        lastShownSec = secLeft
+        setRushSec(secLeft)
+      }
+      if (remainingMs <= 0) {
+        m.finished = true
+        clearInterval(timer)
+        setRushSec(0)
+        setRunning(false)
+        const finalScore = m.score
+        const won = finalScore >= 400
+        setFinished({
+          score: finalScore,
+          label: won ? 'Shift crushed! (400+ pts)' : 'Shift over! Reach 400 pts to win.',
+          won,
+        })
+        void submitSoloResult('rush', finalScore, won, m.startedAt, m.taps, token)
+      }
+    }
+
+    const timer = setInterval(tick, 100)
+    tick()
     return () => clearInterval(timer)
   }, [running, game, submitSoloResult])
 
   function tapRush(choice: string) {
-    if (!running || game !== 'rush') return
+    if (!running || game !== 'rush' || rushMetaRef.current.finished) return
     rushMetaRef.current.taps += 1
     if (rushStep === 'base') {
       if (choice === rushTicket.base) {
@@ -405,8 +497,20 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
   // ---------- 3) Solo Pour Loop ----------
   function startPour() {
-    pourMetaRef.current = { startedAt: Date.now(), taps: 0, score: 0, fill: 0, pouring: false }
+    runTokenRef.current += 1
+    const startedAt = Date.now()
+    pourMetaRef.current = {
+      startedAt,
+      roundEndsAt: startedAt + POUR_ROUND_SECONDS * 1000,
+      round: 0,
+      taps: 0,
+      score: 0,
+      fill: 0,
+      pouring: false,
+      finished: false,
+    }
     setPourRound(0)
+    setPourSec(POUR_ROUND_SECONDS)
     setPourFill(0)
     setPouring(false)
     setPourScore(0)
@@ -415,51 +519,122 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
     setRunning(true)
   }
 
+  const finishPourRound = useCallback(
+    (reason: 'release' | 'overflow' | 'timeout') => {
+      const m = pourMetaRef.current
+      if (m.finished) return
+      if (reason === 'release' && !m.pouring) return
+
+      const token = runTokenRef.current
+      m.pouring = false
+      setPouring(false)
+
+      const drink = POUR_ROUNDS[m.round] ?? POUR_ROUNDS[0]
+      const f = m.fill
+      if (f >= 5) m.taps += 3
+
+      let pts = 0
+      let msg = 'TIME UP! +0'
+      if (reason === 'overflow' || f > 96) {
+        pts = 0
+        msg = 'OVERFLOW! +0'
+      } else if (reason === 'timeout' && f < 5) {
+        pts = 0
+        msg = 'TIME UP! +0'
+      } else if (f >= drink.min && f <= drink.max) {
+        pts = 100
+        msg = 'PERFECT! +100'
+      } else if (Math.abs(f - (drink.min + drink.max) / 2) <= 14) {
+        pts = 60
+        msg = 'GREAT! +60'
+      } else {
+        pts = 20
+        msg = 'SHORT +20'
+      }
+
+      m.score += pts
+      setPourScore(m.score)
+      setPourMsg(msg)
+
+      if (m.round + 1 >= POUR_ROUNDS.length) {
+        m.finished = true
+        setRunning(false)
+        const total = m.score
+        const won = total >= 200
+        setFinished({
+          score: total,
+          label: won ? 'Master barista! (200+ pts)' : 'Good try! Score 200+ to win.',
+          won,
+        })
+        void submitSoloResult('pour', total, won, m.startedAt, m.taps, token)
+      } else {
+        m.round += 1
+        m.fill = 0
+        m.roundEndsAt = Date.now() + POUR_ROUND_SECONDS * 1000
+        setPourFill(0)
+        setPourRound(m.round)
+        setPourSec(POUR_ROUND_SECONDS)
+      }
+    },
+    [submitSoloResult],
+  )
+
   useEffect(() => {
     if (!running || game !== 'pour') return
+    const token = runTokenRef.current
     let raf = 0
     let last = performance.now()
+    let lastShownSec = POUR_ROUND_SECONDS
+
     const step = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
+      const m = pourMetaRef.current
+      if (m.finished || runTokenRef.current !== token) return
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
       last = now
-      if (pourMetaRef.current.pouring) {
-        pourMetaRef.current.fill = Math.min(100, pourMetaRef.current.fill + dt * 52)
-        setPourFill(Math.round(pourMetaRef.current.fill))
+
+      const remainingMs = Math.max(0, m.roundEndsAt - Date.now())
+      const secLeft = Math.ceil(remainingMs / 1000)
+      if (secLeft !== lastShownSec) {
+        lastShownSec = secLeft
+        setPourSec(secLeft)
       }
+
+      if (m.pouring) {
+        m.fill = Math.min(100, m.fill + dt * 52)
+        setPourFill(Math.round(m.fill))
+        if (m.fill >= 100) {
+          finishPourRound('overflow')
+          if (m.finished) return
+          lastShownSec = POUR_ROUND_SECONDS
+        }
+      }
+
+      if (remainingMs <= 0 && !m.finished) {
+        finishPourRound('timeout')
+        if (m.finished) return
+        lastShownSec = POUR_ROUND_SECONDS
+      }
+
       raf = requestAnimationFrame(step)
     }
+
+    const onGlobalRelease = () => finishPourRound('release')
+    window.addEventListener('pointerup', onGlobalRelease)
+    window.addEventListener('pointercancel', onGlobalRelease)
+    window.addEventListener('blur', onGlobalRelease)
+
     raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [running, game])
-
-  function handlePourRelease() {
-    if (!running || game !== 'pour' || !pourMetaRef.current.pouring) return
-    pourMetaRef.current.pouring = false
-    setPouring(false)
-    pourMetaRef.current.taps += 5
-    const drink = POUR_ROUNDS[pourRound]!
-    const f = pourMetaRef.current.fill
-    const pts =
-      f > 96 ? 0 : f >= drink.min && f <= drink.max ? 100 : Math.abs(f - (drink.min + drink.max) / 2) <= 14 ? 60 : 20
-    pourMetaRef.current.score += pts
-    setPourScore(pourMetaRef.current.score)
-    setPourMsg(pts === 100 ? 'PERFECT! +100' : pts === 60 ? 'GREAT! +60' : pts === 0 ? 'OVERFLOW! +0' : 'SHORT +20')
-
-    if (pourRound + 1 >= POUR_ROUNDS.length) {
-      setRunning(false)
-      const total = pourMetaRef.current.score
-      const won = total >= 200
-      setFinished({
-        score: total,
-        label: won ? 'Master barista! (200+ pts)' : 'Good try! Score 200+ to win.',
-        won,
-      })
-      void submitSoloResult('pour', total, won, pourMetaRef.current.startedAt, pourMetaRef.current.taps)
-    } else {
-      pourMetaRef.current.fill = 0
-      setPourFill(0)
-      setPourRound((r) => r + 1)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('pointerup', onGlobalRelease)
+      window.removeEventListener('pointercancel', onGlobalRelease)
+      window.removeEventListener('blur', onGlobalRelease)
     }
+  }, [running, game, finishPourRound])
+
+  const handlePourRelease = () => {
+    finishPourRound('release')
   }
 
   const activePourDrink = POUR_ROUNDS[pourRound] ?? POUR_ROUNDS[0]
@@ -502,7 +677,7 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
       {game === 'hop' ? (
         <div style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.9rem' }}>
-            <span>Espresso Hop {doom ? '· Doomsday Rifts' : ''}</span>
+            <span>Espresso Hop {running ? `· ⏱ ${hopSec}s` : doom ? '· Doomsday Rifts' : ''}</span>
             <span>Score: {hopScore}</span>
           </div>
           <canvas
@@ -602,7 +777,10 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
       {game === 'pour' ? (
         <div style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.9rem' }}>
-            <span>Round {Math.min(POUR_ROUNDS.length, pourRound + 1)}/{POUR_ROUNDS.length} · {activePourDrink.name}</span>
+            <span>
+              Round {Math.min(POUR_ROUNDS.length, pourRound + 1)}/{POUR_ROUNDS.length} · {activePourDrink.name}
+              {running ? ` · ⏱ ${pourSec}s` : ''}
+            </span>
             <span>Score: {pourScore}</span>
           </div>
           {running ? (
@@ -641,7 +819,16 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
               <button
                 type="button"
                 className={`play-pad${pouring ? ' is-pressed' : ''}`}
-                onPointerDown={() => {
+                style={{
+                  touchAction: 'none',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
+                }}
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  if (pourMetaRef.current.finished) return
                   pourMetaRef.current.pouring = true
                   setPouring(true)
                 }}
@@ -664,7 +851,22 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
       {finished ? (
         <div className="play-banner" role="status">
-          <strong>{finished.score} pts</strong> · {finished.label} {submitting ? '(Saving…)' : ''}
+          <strong>{finished.score} pts</strong> · {finished.label}{' '}
+          {submitting
+            ? '(Saving…)'
+            : typeof finished.arcadePointsEarned === 'number'
+              ? finished.arcadePointsEarned > 0
+                ? `· +${finished.arcadePointsEarned} arcade pts${
+                    typeof finished.soloArcadePointsToday === 'number' && typeof finished.soloDailyArcadeCap === 'number'
+                      ? ` (${finished.soloArcadePointsToday}/${finished.soloDailyArcadeCap} solo today)`
+                      : ''
+                  }`
+                : typeof finished.soloArcadePointsToday === 'number' &&
+                    typeof finished.soloDailyArcadeCap === 'number' &&
+                    finished.soloArcadePointsToday >= finished.soloDailyArcadeCap
+                  ? `· Daily solo cap reached (${finished.soloArcadePointsToday}/${finished.soloDailyArcadeCap})`
+                  : '· +0 arcade pts'
+              : ''}
         </div>
       ) : null}
     </div>

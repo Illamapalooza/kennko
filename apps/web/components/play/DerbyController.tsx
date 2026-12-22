@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CatLook } from '@kennko/core'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
@@ -218,6 +218,25 @@ export function DerbyController({
     }
   }, [channelName, cat.customerId])
 
+  const handleSoloReward = useCallback(
+    (mine: {
+      arcadePointsEarned: number
+      pointsAwarded: number
+      todayPointsEarned: number
+      derbyWins: number
+      unlockedScarfNow: boolean
+    }) => {
+      setTodayPoints(mine.todayPointsEarned)
+      setWins(mine.derbyWins)
+      setLastAward(mine.pointsAwarded)
+      if (mine.unlockedScarfNow) {
+        setUnlockedScarf(true)
+        setJustUnlocked(true)
+      }
+    },
+    [],
+  )
+
   function sendCatAction(action: CatAction, dir?: MoveDir) {
     if (!connected) return
     void channelRef.current?.send({
@@ -398,18 +417,7 @@ export function DerbyController({
           {playMode === 'cat' ? (
             <CatActionPad cat={cat} connected={connected} onAction={sendCatAction} />
           ) : playMode === 'solo' ? (
-            <SoloArcade
-              cat={cat}
-              onReward={(mine) => {
-                setTodayPoints(mine.todayPointsEarned)
-                setWins(mine.derbyWins)
-                setLastAward(mine.pointsAwarded)
-                if (mine.unlockedScarfNow) {
-                  setUnlockedScarf(true)
-                  setJustUnlocked(true)
-                }
-              }}
-            />
+            <SoloArcade cat={cat} onReward={handleSoloReward} />
           ) : (
             <div style={{ display: 'grid', gap: 8 }} role="group" aria-label="Choose a game">
               <p style={{ margin: 0, fontWeight: 700, fontSize: '0.9rem', opacity: 0.8 }}>

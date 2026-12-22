@@ -5,7 +5,13 @@ import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { verifierFromJwks, type AppEnv } from '../src/auth.js'
 import { createApp } from '../src/create-app.js'
-import { manilaWeekStart } from '../src/derby/derby.js'
+import {
+  arcadePointsForRank,
+  manilaWeekStart,
+  SOLO_DAILY_ARCADE_POINT_CAP,
+  SOLO_PLAY_ARCADE_POINTS,
+  SOLO_WIN_ARCADE_POINTS,
+} from '../src/derby/derby.js'
 import { fakeAuthAdmin, fakeProofs, inlineDefer, type FakeAuthAdmin } from './fakes.js'
 import { startTestDb, type TestDb } from './pg.js'
 import { seedDevice } from './sync-helpers.js'
@@ -191,5 +197,108 @@ describe('Cat Derby API (/v1/derby)', () => {
     expect(fastest[1]?.catName).toBe('Kape')
     expect(champs[0]?.catName).toBe('Turbo')
     expect(champs[0]?.wins).toBe(3)
+  })
+
+  it('scales down solo arcade points (15 win / 5 play) and enforces the 60/day solo arcade cap without capping multiplayer', async () => {
+    now = new Date(T.getTime() + 24 * 60 * 60_000) // Next Manila day so prior test points do not mix
+    const soloPlayer = await createCustomer('Lungo')
+    const rival = await createCustomer('Cortado')
+    await checkinCustomer(soloPlayer.token)
+    await checkinCustomer(rival.token)
+
+    expect(arcadePointsForRank(1, 10, 'solo')).toBe(SOLO_WIN_ARCADE_POINTS)
+    expect(arcadePointsForRank(2, 10, 'solo')).toBe(SOLO_PLAY_ARCADE_POINTS)
+    expect(arcadePointsForRank(1, 4, 'solo')).toBe(0)
+    expect(arcadePointsForRank(1, 10, 'party')).toBe(100)
+
+    const submitSolo = async (opts: { game?: 'hop' | 'rush' | 'pour'; mode?: 'solo' | 'party'; rank: number; taps: number }) =>
+      call('POST', '/v1/derby/races/player', soloPlayer.token, {
+        raceId: randomUUID(),
+        game: opts.game ?? 'hop',
+        mode: opts.mode ?? 'solo',
+        startedAt: new Date(now.getTime() - 25_000).toISOString(),
+        endedAt: now.toISOString(),
+        totalRacers: 1,
+        winnerName: 'Lungo',
+        winnerTimeMs: 25_000,
+        winnerCustomerId: opts.rank === 1 ? soloPlayer.id : null,
+        entries: [
+          {
+            customerId: soloPlayer.id,
+            rank: opts.rank,
+            finishTimeMs: 25_000,
+            tapCount: opts.taps,
+            usedBoost: false,
+          },
+        ],
+      })
+
+    type SoloRewardRow = {
+      customerId: string
+      arcadePointsEarned: number
+      soloArcadePointsToday?: number
+      soloDailyArcadeCap?: number
+    }
+
+    // 1) Low-effort AFK solo run (< 5 taps) earns 0 arcade points.
+    const afk = await submitSolo({ game: 'hop', rank: 2, taps: 2 })
+    expect(afk.status).toBe(200)
+    expect((afk.body.rewards as SoloRewardRow[])[0]?.arcadePointsEarned).toBe(0)
+
+    // 2) Solo loss (>= 5 taps) earns 5 arcade points (down from 60).
+    const loss = await submitSolo({ game: 'pour', rank: 2, taps: 9 })
+    expect(loss.status).toBe(200)
+    const lossReward = (loss.body.rewards as SoloRewardRow[])[0]!
+    expect(lossReward.arcadePointsEarned).toBe(5)
+    expect(lossReward.soloArcadePointsToday).toBe(5)
+    expect(lossReward.soloDailyArcadeCap).toBe(SOLO_DAILY_ARCADE_POINT_CAP)
+
+    // 3) Solo wins earn 15 each even if a caller tries to spoof mode='party' on a solo-only game ('rush').
+    const win1 = await submitSolo({ game: 'rush', mode: 'party', rank: 1, taps: 24 })
+    expect((win1.body.rewards as SoloRewardRow[])[0]?.arcadePointsEarned).toBe(15) // total 20
+    const win2 = await submitSolo({ game: 'hop', rank: 1, taps: 20 })
+    expect((win2.body.rewards as SoloRewardRow[])[0]?.arcadePointsEarned).toBe(15) // total 35
+    const win3 = await submitSolo({ game: 'pour', rank: 1, taps: 9 })
+    expect((win3.body.rewards as SoloRewardRow[])[0]?.arcadePointsEarned).toBe(15) // total 50
+
+    // 4) Next solo win is clamped to the remaining 10 pts of the 60/day solo cap!
+    const win4 = await submitSolo({ game: 'hop', rank: 1, taps: 22 })
+    const win4Reward = (win4.body.rewards as SoloRewardRow[])[0]!
+    expect(win4Reward.arcadePointsEarned).toBe(10)
+    expect(win4Reward.soloArcadePointsToday).toBe(60)
+
+    // 5) Further solo wins the same day earn 0 arcade points.
+    const win5 = await submitSolo({ game: 'rush', rank: 1, taps: 30 })
+    const win5Reward = (win5.body.rewards as SoloRewardRow[])[0]!
+    expect(win5Reward.arcadePointsEarned).toBe(0)
+    expect(win5Reward.soloArcadePointsToday).toBe(60)
+
+    // 6) Playing a real multiplayer 2P Duel still earns full multiplayer arcade points!
+    const duel = await call('POST', '/v1/derby/races', device, {
+      raceId: randomUUID(),
+      game: 'tug',
+      mode: 'duel',
+      startedAt: new Date(now.getTime() - 20_000).toISOString(),
+      endedAt: now.toISOString(),
+      totalRacers: 2,
+      winnerName: 'Lungo',
+      winnerTimeMs: 20_000,
+      winnerCustomerId: soloPlayer.id,
+      entries: [
+        { customerId: soloPlayer.id, rank: 1, finishTimeMs: 20_000, tapCount: 40, usedBoost: false },
+        { customerId: rival.id, rank: 2, finishTimeMs: 20_000, tapCount: 35, usedBoost: false },
+      ],
+    })
+    expect(duel.status).toBe(200)
+    const duelRewards = duel.body.rewards as SoloRewardRow[]
+    expect(duelRewards.find((r) => r.customerId === soloPlayer.id)?.arcadePointsEarned).toBe(100)
+    expect(duelRewards.find((r) => r.customerId === rival.id)?.arcadePointsEarned).toBe(60)
+
+    // Total ledger balance for Lungo = 60 (capped solo) + 100 (duel win) = 160 (+ 10 check-in bonus if credited).
+    const [ledger] = await db.sql<{ total: number }[]>`
+      select coalesce(sum(delta), 0)::int as total
+      from arcade_points_ledger
+      where customer_id = ${soloPlayer.id} and reason = 'arcade_game'`
+    expect(ledger?.total).toBe(160)
   })
 })
