@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 122,
-    "versionName": "0.1.22",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261221-125230/kennko-pos.apk",
-    "notes": "10-stamp card reset after free drink, 5-completed-cards Free XL Drink voucher, and Wall cat-move fix"
+    "versionCode": 123,
+    "versionName": "0.1.23",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261222-105029/kennko-pos.apk",
+    "notes": "chore(release): pos 0.1.23, Stock tab, price-change check and safer payment retries"
   },
   "wall": {
     "versionCode": 12,
