@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, quickCash, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
-import { api, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
+import { api, driftedTotal, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
+import { PriceChanged } from '../components/PriceChanged.tsx'
 import { maskCode, onlineCardLabel, stampButtonLabel } from '../loyaltyText.ts'
 import { deliveryText, onlineAction, onlineColumn, onlineStage, onlineWhen } from '../onlineText.ts'
 import { playCatSound, type PosSound } from '../chime.ts'
@@ -83,6 +84,9 @@ export function Orders({
   const [standbyMethod, setStandbyMethod] = useState<PaymentMethod>('cash')
   const [standbyTendered, setStandbyTendered] = useState('')
   const [standbyRef, setStandbyRef] = useState('')
+  // What the till says is due now; it differs from the parked total when prices changed since.
+  const [standbyDue, setStandbyDue] = useState(0)
+  const [standbyAgreed, setStandbyAgreed] = useState(0)
   const [confirmCancelStandby, setConfirmCancelStandby] = useState<number | null>(null)
 
   useEffect(() => {
@@ -116,6 +120,8 @@ export function Orders({
 
   const openStandbyPay = (item: StandbyOrder) => {
     setPayingStandby(item)
+    setStandbyDue(item.totalCentavos)
+    setStandbyAgreed(item.totalCentavos)
     setStandbyMethod('cash')
     setStandbyTendered(String(item.totalCentavos / 100))
     setStandbyRef('')
@@ -217,8 +223,11 @@ export function Orders({
           <div style={{ display: 'grid', gap: 12 }}>
             <div className="sum-row sum-total">
               <span>Total due</span>
-              <b>{formatPesos(payingStandby.totalCentavos)}</b>
+              <b>{formatPesos(standbyDue)}</b>
             </div>
+            {standbyDue !== standbyAgreed ? (
+              <PriceChanged from={standbyAgreed} to={standbyDue} onAccept={() => setStandbyAgreed(standbyDue)} />
+            ) : null}
             <p className="muted" style={{ margin: 0 }}>
               {payingStandby.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}
               {payingStandby.served ? ' · Already served (will mark Done once paid).' : ''}
@@ -250,7 +259,7 @@ export function Orders({
                   />
                 </label>
                 <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-                  {quickCash(payingStandby.totalCentavos).map((c) => (
+                  {quickCash(standbyDue).map((c) => (
                     <button
                       type="button"
                       key={c}
@@ -263,11 +272,11 @@ export function Orders({
                 </div>
                 {(() => {
                   const tCent = Math.round(Number(standbyTendered || '0') * 100)
-                  if (tCent >= payingStandby.totalCentavos) {
+                  if (tCent >= standbyDue) {
                     return (
                       <div className="sum-row">
                         <span>Change</span>
-                        <b>{formatPesos(tCent - payingStandby.totalCentavos)}</b>
+                        <b>{formatPesos(tCent - standbyDue)}</b>
                       </div>
                     )
                   }
@@ -295,19 +304,31 @@ export function Orders({
                 type="button"
                 className="btn btn-primary grow"
                 disabled={
+                  standbyDue !== standbyAgreed ||
                   busy === `sb-pay:${payingStandby.id}` ||
-                  (standbyMethod === 'cash' && Math.round(Number(standbyTendered || '0') * 100) < payingStandby.totalCentavos)
+                  (standbyMethod === 'cash' && Math.round(Number(standbyTendered || '0') * 100) < standbyDue)
                 }
                 onClick={() => {
                   const target = payingStandby
                   const tCent = Math.round(Number(standbyTendered || '0') * 100)
                   void act(`sb-pay:${target.id}`, async () => {
-                    const paid = await api.payStandby(
-                      target.id,
-                      standbyMethod === 'cash'
-                        ? { method: 'cash', tenderedCentavos: tCent }
-                        : { method: standbyMethod, ref: standbyRef.trim() || undefined },
-                    )
+                    let paid: Order
+                    try {
+                      paid = await api.payStandby(
+                        target.id,
+                        standbyMethod === 'cash'
+                          ? { method: 'cash', tenderedCentavos: tCent }
+                          : { method: standbyMethod, ref: standbyRef.trim() || undefined },
+                        standbyDue,
+                      )
+                    } catch (err) {
+                      const next = driftedTotal(err)
+                      if (next === null) throw err
+                      setStandbyDue(next)
+                      // The cash typed was for the old total; ask again, so the change shown is real.
+                      setStandbyTendered('')
+                      return
+                    }
                     playCatSound('join')
                     setPayingStandby(null)
                     const changeText = standbyMethod === 'cash' && paid.changeCentavos ? ` · Change ${formatPesos(paid.changeCentavos)}` : ''
@@ -315,7 +336,7 @@ export function Orders({
                   })
                 }}
               >
-                Confirm {PAYMENT_LABELS[standbyMethod]} · {formatPesos(payingStandby.totalCentavos)}
+                Confirm {PAYMENT_LABELS[standbyMethod]} · {formatPesos(standbyDue)}
               </button>
             </div>
           </div>

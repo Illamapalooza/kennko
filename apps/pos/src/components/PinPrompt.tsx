@@ -30,7 +30,7 @@ export function PinPrompt({ title, hint, onSubmit, onClose }: Props) {
   }
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={() => { if (!busy) onClose() }}>
       <p className="muted center">{hint}</p>
       <div className="pin-dots" aria-label={`${pin.length} digits entered`}>
         {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <i key={i} className={i < pin.length ? 'on' : ''} />)}

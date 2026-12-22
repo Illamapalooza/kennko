@@ -28,6 +28,16 @@ describe('portable-crypto', () => {
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
 
+  it('randomUuid works where crypto.randomUUID is missing (a till opened over plain http)', () => {
+    const real = globalThis.crypto
+    Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: real.getRandomValues.bind(real) } })
+    try {
+      expect(randomUuid()).not.toBe(randomUuid())
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', { configurable: true, value: real })
+    }
+  })
+
   it('sameBytes checks equality in constant time', () => {
     const a = new Uint8Array([1, 2, 3, 4])
     const b = new Uint8Array([1, 2, 3, 4])

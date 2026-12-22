@@ -1,13 +1,13 @@
-import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type PrepStatus } from '@kennko/core'
+import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus } from '@kennko/core'
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
-import { awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, useVoucher } from './kennko-api.ts'
+import { NoAnswerError, awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, readStock, sendStock, useVoucher } from './kennko-api.ts'
 import { fetchApiMenu, loadSnapshot, saveSnapshot, splitSoldOut, tillDiscounts, tillMenu } from './menu.ts'
 import { createPinDirectory } from './pins.ts'
 import { reportCsv } from './report.ts'
 import { createSessions, type Who } from './sessions.ts'
-import { createStore } from './store.ts'
+import { PriceDriftError, createStore } from './store.ts'
 import { createSync, syncReady } from './sync.ts'
 import { tabletSnapshot } from './tablet-feed.ts'
 import { bounded } from './wait.ts'
@@ -231,6 +231,45 @@ export function createTill(host: TillHost) {
     return who
   }
 
+  // Payments being saved, by checkout: a second try waits for the first, then finds its sale already there.
+  const charging = new Map<string, Promise<unknown>>()
+  async function oneAtATime<T>(key: unknown, work: () => Promise<T>): Promise<T> {
+    if (typeof key !== 'string' || !key) return work()
+    while (charging.has(key)) await charging.get(key)!.catch(() => {})
+    const running = work()
+    charging.set(key, running)
+    try { return await running } finally { charging.delete(key) }
+  }
+
+  /**
+   * Saves a counter sale. A voucher is used up last, once the sale is known to be good and any free drink is claimed,
+   * and under the checkout's key, so trying again after a lost answer never costs the customer their voucher.
+   */
+  async function charge(body: any, t: number, by: string | null, managerStaffId: string | null): Promise<Order> {
+    const saved = store.savedSale(body)
+    if (saved) return saved
+    // One menu for the whole charge: a price change while the website answers must not refuse the sale half-way.
+    const current = menu()
+    const voucherId = typeof body.voucherId === 'string' && body.voucherId ? body.voucherId : null
+    const spendVoucher = async () => {
+      if (!voucherId) return
+      const name = typeof body.customerName === 'string' && body.customerName.trim() ? body.customerName.trim() : 'Counter'
+      await useVoucher(files, config.apiUrl, voucherId, by, `Applied on POS (${name})`, fetchFn, typeof body.checkoutKey === 'string' ? body.checkoutKey : null)
+      store.removeCachedVoucher(voucherId)
+    }
+    if (body.reward) {
+      return chargeWithFreeDrink({
+        store, menu: current, files, apiUrl: config.apiUrl, fetchFn, input: body, reward: body.reward, now: t, by,
+        managerStaffId, beforeSave: spendVoucher, kick: () => sync.kick(),
+      })
+    }
+    if (voucherId) {
+      store.prepareOrder(current, body)
+      await spendVoucher()
+    }
+    return store.createOrder(current, body, t, by)
+  }
+
   async function handle(req: TillRequest): Promise<TillResponse> {
     const url = new URL(req.path, 'http://localhost')
     const route = url.pathname
@@ -335,6 +374,7 @@ export function createTill(host: TillHost) {
         const day = url.searchParams.get('day')
         return { status: 200, body: store.onlineOrdersForDay(isDay(day) ? day : manilaDay(t)) }
       }
+      if (route === '/api/stock') return { status: 200, body: await readStock(files, config.apiUrl, fetchFn) }
       if (route === '/api/visitors') return { status: 200, body: store.visitorsAt(t) }
       if (route === '/api/shop') {
         const s = store.shopStatus()
@@ -446,27 +486,21 @@ export function createTill(host: TillHost) {
     }
 
     if (route === '/api/orders') {
-      if (body.reward) {
-        const manager = await checkPin(req.client, body.managerPin, 'manager')
-        return done(await chargeWithFreeDrink({
-          store,
-          menu: menu(),
-          files,
-          apiUrl: config.apiUrl,
-          fetchFn,
-          input: body,
-          reward: body.reward,
-          now: t,
-          by,
-          managerStaffId: manager.staffId,
-          kick: () => sync.kick(),
-        }))
-      }
-      return done(store.createOrder(menu(), body, t, by))
+      const manager = body.reward ? await checkPin(req.client, body.managerPin, 'manager') : null
+      return done(await oneAtATime(body.checkoutKey, () => charge(body, t, by, manager?.staffId ?? null)))
+    }
+
+    const stockAction = /^\/api\/stock\/([0-9a-f-]{36})\/(taps|undo)$/i.exec(route)
+    if (stockAction) {
+      const action = stockAction[2] as 'taps' | 'undo'
+      return { status: 200, body: await sendStock(files, config.apiUrl, stockAction[1]!, action, body, by, fetchFn) }
     }
 
     if (route === '/api/standby') {
-      return done(store.createStandby(menu(), body, t))
+      return done(await oneAtATime(body.checkoutKey, async () => {
+        store.refuseIfSaved(body)
+        return store.createStandby(menu(), body, t)
+      }))
     }
 
     const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel|items)$/.exec(route)
@@ -474,8 +508,13 @@ export function createTill(host: TillHost) {
       const id = Number(standbyAction[1])
       if (standbyAction[2] === 'served') return done(store.setStandbyServed(id, Boolean(body.served), t))
       if (standbyAction[2] === 'cancel') return done(store.cancelStandby(id))
-      if (standbyAction[2] === 'items') return done(store.addStandbyItems(menu(), id, body.lines, t))
-      return done(store.settleStandby(menu(), id, body.payment ?? body, t, by))
+      if (standbyAction[2] === 'items') {
+        return done(await oneAtATime(body.checkoutKey, async () => {
+          store.refuseIfSaved(body)
+          return store.addStandbyItems(menu(), id, body.lines, t)
+        }))
+      }
+      return done(store.settleStandby(menu(), id, body.payment ?? body, t, by, body.expectedTotalCentavos ?? null))
     }
 
     const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove|note|payment-method)$/.exec(route)
@@ -822,6 +861,13 @@ export function createTill(host: TillHost) {
         return await handle(req)
       } catch (err: any) {
         if (err instanceof PinError) return { status: err.code, body: { error: err.message } }
+        if (err instanceof PriceDriftError) {
+          return {
+            status: 409,
+            body: { error: err.message, code: 'PRICE_DRIFT', previousTotalCentavos: err.previousTotalCentavos, newTotalCentavos: err.newTotalCentavos },
+          }
+        }
+        if (err instanceof NoAnswerError) return { status: 503, body: { error: err.message } }
         if (err instanceof OrderError) return { status: 400, body: { error: err.message } }
         throw err
       }

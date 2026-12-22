@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CatToon } from '@kennko/cats'
-import type { CatLook, Discount, LineInput, Menu, OrderType, TillCustomer, TillVoucher } from '@kennko/core'
+import { toBuy, type CatLook, type Discount, type LineInput, type Menu, type OrderType, type StockItem, type TillCustomer, type TillVoucher } from '@kennko/core'
 import { ApiError, api, setOnLocked, type Bootstrap, type Live, type Session, type StandbyOrder } from './api.ts'
-import { ChatIcon, ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
+import { BoxIcon, ChatIcon, ClockIcon, CupIcon, DrawerIcon, ListIcon, LockIcon, TicketIcon } from './components/Icons.tsx'
 import { Gate } from './screens/Gate.tsx'
 import { FirstRun } from './screens/FirstRun.tsx'
 import { Sell } from './screens/Sell.tsx'
 import { Orders } from './screens/Orders.tsx'
 import { Chat } from './screens/Chat.tsx'
 import { History } from './screens/History.tsx'
+import { Stock } from './screens/Stock.tsx'
 import { Till } from './screens/Till.tsx'
 import { MenuScreen } from './screens/MenuScreen.tsx'
 import { bannerText, loadAlertMemory, nextOnlineAlerts, saveAlertMemory } from './onlineAlerts.ts'
@@ -24,16 +25,17 @@ import { openProjectorWall } from './app/wall-control.ts'
 export type CartLine = LineInput & { key: string }
 /** A Kennko card on the sale: the code (formatted) and what the lookup said, null when it could not be asked. */
 export type CartCustomer = { code: string; info: TillCustomer | null; note: string }
-export type Cart = { lines: CartLine[]; type: OrderType; tableNumber?: number | null; customerName: string; discount: Discount | null; voucher?: TillVoucher | null; customer: CartCustomer | null; catLook?: CatLook | null; /** The walking cat picked or matched for this sale (its visit key). */ visitorKey?: string | null }
+export type Cart = { lines: CartLine[]; type: OrderType; tableNumber?: number | null; customerName: string; discount: Discount | null; voucher?: TillVoucher | null; customer: CartCustomer | null; catLook?: CatLook | null; /** The walking cat picked or matched for this sale (its visit key). */ visitorKey?: string | null; /** One per sale, given when payment opens; it goes with the cart. */ checkoutKey?: string }
 export const EMPTY_CART: Cart = { lines: [], type: 'dine_in', tableNumber: null, customerName: '', discount: null, voucher: null, customer: null, catLook: null, visitorKey: null }
 
-type Tab = 'sell' | 'orders' | 'chat' | 'history' | 'till' | 'menu'
+type Tab = 'sell' | 'orders' | 'chat' | 'history' | 'till' | 'stock' | 'menu'
 const TABS: { id: Tab; label: string; icon: () => React.JSX.Element }[] = [
   { id: 'sell', label: 'Sell', icon: CupIcon },
   { id: 'orders', label: 'Orders', icon: TicketIcon },
   { id: 'chat', label: 'Chat', icon: ChatIcon },
   { id: 'history', label: 'History', icon: ClockIcon },
   { id: 'till', label: 'Till', icon: DrawerIcon },
+  { id: 'stock', label: 'Stock', icon: BoxIcon },
   { id: 'menu', label: 'Menu', icon: ListIcon },
 ]
 
@@ -61,6 +63,8 @@ export function App() {
   const [addingToStandby, setAddingToStandby] = useState<StandbyOrder | null>(null)
   const [toast, setToast] = useState('')
   const [newCount, setNewCount] = useState(0)
+  const [stock, setStock] = useState<StockItem[] | null>(null)
+  const [stockNote, setStockNote] = useState<string | null>(null)
   const [chatUnread, setChatUnread] = useState(0)
   const chatSeenRef = useRef<Set<string>>(new Set())
   const chatInitRef = useRef(false)
@@ -201,6 +205,25 @@ export function App() {
     }
   }, [unlocked])
 
+  // Stock estimates move with sales, slowly: a look now and then keeps the "to buy" badge right. When the website
+  // cannot be reached the last list stays, with a note.
+  const loadStock = useCallback(async () => {
+    try {
+      const res = await api.stock()
+      if (res.ingredients) setStock(res.ingredients)
+      setStockNote(res.note)
+    } catch (err) {
+      setStockNote(err instanceof Error ? err.message : 'Could not load stock.')
+    }
+  }, [])
+  useEffect(() => {
+    if (!unlocked) return
+    loadStock()
+    const timer = setInterval(loadStock, 5 * 60_000)
+    return () => clearInterval(timer)
+  }, [unlocked, loadStock])
+  const buyCount = useMemo(() => toBuy(stock ?? []).length, [stock])
+
   const startAddingToStandby = useCallback((item: StandbyOrder) => {
     setAddingToStandby(item)
     setCart(EMPTY_CART)
@@ -245,9 +268,18 @@ export function App() {
       case 'chat': return <Chat senderName={chatSenderName} notify={notify} onUnreadChange={setChatUnread} />
       case 'history': return <History boot={boot} live={live} notify={notify} />
       case 'till': return <Till live={live} notify={notify} />
+      case 'stock':
+        return (
+          <Stock
+            stock={stock}
+            note={stockNote}
+            reload={loadStock}
+            onChange={(item) => setStock((list) => (list ?? []).map((i) => (i.id === item.id ? item : i)))}
+          />
+        )
       case 'menu': return <MenuScreen boot={boot} live={live} menu={menu} setMenu={setMenu} notify={notify} onDeviceChange={refreshBoot} />
     }
-  }, [boot, menu, live, tab, cart, notify, refreshBoot, chatSenderName, addingToStandby, finishAddingToStandby, startAddingToStandby])
+  }, [boot, menu, live, tab, cart, notify, refreshBoot, chatSenderName, addingToStandby, finishAddingToStandby, startAddingToStandby, stock, stockNote, loadStock])
 
   if (!boot) {
     return (
@@ -288,7 +320,9 @@ export function App() {
                 ? <b className="badge">{activeCount}</b>
                 : id === 'chat' && chatUnread > 0
                   ? <b className="badge badge-new">{chatUnread}</b>
-                  : null}
+                  : id === 'stock' && buyCount > 0
+                    ? <b className="badge" aria-label={`${buyCount} to buy`}>{buyCount}</b>
+                    : null}
           </button>
         ))}
         <span className="rail-gap" />

@@ -222,6 +222,21 @@ describe('every route as kennko_api', () => {
     expect((await push([close])).results[0]!.result).toBe('applied')
   })
 
+  it('stock: set up, read, tap, undo, edit and remove', async () => {
+    const form = {
+      name: 'Milk', unit: 'carton', drinksPerPack: 6, usualPacks: 12, lowPacks: 1, onHandPacks: 12,
+      itemIds: [latteId], useOptionIds: [], skipOptionIds: [oatId],
+    }
+    const { ingredient } = (await ok('POST', '/v1/stock', ownerJwt, form, 201)) as { ingredient: { id: string } }
+    await ok('GET', '/v1/stock/setup', ownerJwt)
+    await ok('GET', '/v1/sync/stock', deviceToken)
+    const eventId = randomUUID()
+    await ok('POST', `/v1/sync/stock/${ingredient.id}/taps`, deviceToken, { eventId, kind: 'low', staffId: BARISTA })
+    await ok('POST', `/v1/sync/stock/${ingredient.id}/undo`, deviceToken, { eventId })
+    await ok('PATCH', `/v1/stock/${ingredient.id}`, ownerJwt, { ...form, drinksPerPack: 8, skipOptionIds: [], onHandPacks: null })
+    await ok('DELETE', `/v1/stock/${ingredient.id}`, ownerJwt)
+  })
+
   it('sync pull', async () => {
     const pulled = await ok('GET', '/v1/sync/pull?version=0', deviceToken)
     expect(pulled).toBeTruthy()

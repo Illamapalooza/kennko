@@ -269,6 +269,7 @@ i { font-style: normal; }
 .toggles li:last-child { border-bottom: 0; }
 .till-card { justify-items: start; }
 .note-amber { background: var(--amber-soft); color: #8a5a00; font-weight: 800; padding: 10px 14px; border-radius: var(--radius-md); }
+.price-changed { display: grid; gap: 10px; margin-bottom: 10px; }
 .rail-who { color: var(--white); font-size: 0.8rem; font-weight: 900; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .switch { width: 64px; height: 38px; border-radius: 999px; background: #c9d2ea; position: relative; flex: none; transition: background 0.15s ease; }
 .switch i { position: absolute; top: 4px; left: 4px; width: 30px; height: 30px; border-radius: 50%; background: var(--white); transition: transform 0.15s ease; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
@@ -515,3 +516,28 @@ body { background: var(--pattern-grid), var(--cream); }
 .pos-chat-form button { min-height: 46px; padding: 0 18px; border-radius: var(--radius-md); border: 2px solid var(--ink); background: var(--blue); color: #fff; font-weight: 900; cursor: pointer; }
 .pos-chat-empty { margin: auto; padding: 24px; text-align: center; color: var(--muted); font-weight: 700; }
 @media (max-width: 820px) { .pos-chat-grid { grid-template-columns: 1fr; } }
+
+/* ---------- stock ---------- */
+.stock-group { display: grid; gap: 12px; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.stock-tile { padding: 16px; gap: 10px; }
+.stock-low, .stock-soon { border-color: var(--amber); }
+.stock-out { border-color: var(--red); }
+.stock-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.stock-top h3 { font-size: 1.05rem; color: var(--ink); letter-spacing: 0.03em; }
+.stock-top .pill { flex: none; }
+.stock-left { display: grid; gap: 2px; text-align: left; min-height: 48px; }
+.stock-left b { font-size: 1.15rem; font-weight: 900; }
+.stock-left small { color: var(--ink-soft); font-weight: 700; }
+.stock-taps { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; }
+.stock-taps .btn { padding-inline: 8px; }
+.stock-last { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink-soft); font-weight: 700; font-size: 0.9rem; }
+.stock-last button { min-height: 44px; padding: 0 8px; color: var(--blue); font-weight: 900; text-decoration: underline; }
+.stock-stepper { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; text-align: center; }
+.stock-stepper output { font-size: 1.6rem; font-weight: 900; }
+.stock-stepper .btn { font-size: 1.6rem; padding: 0; min-height: 64px; }
+/* A phone cannot fit every rail button: let the bar scroll instead of pushing Bar and Lock off the edge. */
+@media (max-width: 520px) {
+  .rail { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .rail-btn { flex: none; min-width: 58px; padding: 0 4px; }
+}

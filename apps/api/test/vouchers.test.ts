@@ -6,6 +6,7 @@ import { verifierFromJwks } from '../src/auth.js'
 import { createApp } from '../src/create-app.js'
 import { fakeAuthAdmin, fakeProofs, inlineDefer } from './fakes.js'
 import { startTestDb, type TestDb } from './pg.js'
+import { seedDevice } from './sync-helpers.js'
 
 const ISSUER = 'https://kennko.test/auth/v1'
 const NOW = new Date('2026-12-02T12:00:00Z')
@@ -72,6 +73,23 @@ describe('points separation (arcade vs order) and vouchers system', () => {
     expect((await call('POST', '/v1/me/join', jwt, { ageConfirmed: true, privacyVersion: '2026-11' })).status).toBe(200)
     return { id, jwt }
   }
+
+  it('a till that lost the answer can ask again for the same checkout, and only that one', async () => {
+    const m = await member()
+    await db.sql`insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
+      values (${m.id}, 100, 'adjustment', 'orders', ${OWNER}, ${NOW})`
+    const made = await call('POST', '/v1/vouchers', ownerJwt, {
+      name: 'Till voucher', description: '', discountKind: 'amount', discountValue: 1000, pointsCost: 10, minOrderCentavos: 0,
+    })
+    const mine = await call('POST', `/v1/me/vouchers/${made.body.voucher.id}/redeem`, m.jwt)
+    const { token } = await seedDevice(db.sql)
+    const use = (useKey?: string) => call('POST', `/v1/vouchers/pos/${mine.body.redeemed.id}/use`, token, { useKey })
+    const key = randomUUID()
+    expect((await use(key)).status).toBe(200)
+    expect((await use(key)).status).toBe(200)
+    expect((await use(randomUUID())).status).toBe(409)
+    expect((await use()).status).toBe(409)
+  })
 
   it('keeps order points and arcade points strictly separate: order points buy vouchers only, arcade points buy cosmetics only', async () => {
     const m = await member()

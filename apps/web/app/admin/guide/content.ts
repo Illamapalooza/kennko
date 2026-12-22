@@ -544,6 +544,38 @@ export const TOPICS: GuideTopic[] = [
     ],
   },
   {
+    slug: 'stock',
+    title: 'Stock and what to buy',
+    audience: ['Barista', 'Manager', 'Owner'],
+    summary: 'See what is running low, and tell the till when something is bought, low or out.',
+    sections: [
+      {
+        heading: 'Every day (anyone)',
+        steps: [
+          'Open Stock on the till, or in Admin on your phone. To buy is at the top, most urgent first.',
+          'Something came in? Tap Bought, check the number, then tap Add.',
+          'Noticed something is nearly gone? Tap Low. All gone? Tap Out.',
+          'Wrong tap? Tap Undo.',
+        ],
+        tips: [
+          'The numbers are estimates. Sales lower them, and every Low or Out makes the next guess better.',
+          'Stock never stops a sale. To stop selling a drink, switch it off on the Menu screen.',
+          'Stock needs the internet. Selling does not.',
+        ],
+      },
+      {
+        heading: 'Choose what to track (Owner only)',
+        steps: [
+          'In Admin, open Stock and tap Add ingredient.',
+          'Fill in the name, what it is bought in, how many you usually buy and how many are there now.',
+          'Guess how many drinks one carton, bag or bottle makes. Count a medium as one drink.',
+          'Choose the drinks and add-ons that use it. For milk, choose oat and soy under Add-ons that replace it.',
+          'Tap Save.',
+        ],
+      },
+    ],
+  },
+  {
     slug: 'reports',
     title: 'Reports and Needs a look',
     audience: ['Manager', 'Owner'],

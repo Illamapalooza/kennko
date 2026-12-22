@@ -160,10 +160,11 @@ export function voucherRoutes(deps: AppDeps): Hono<AppEnv> {
   app.post('/pos/:id/use', requireDevice(deps), async (c) => {
     const id = c.req.param('id')
     if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
-    const raw = (await c.req.json().catch(() => ({}))) as { staffId?: unknown; note?: unknown } | null
+    const raw = (await c.req.json().catch(() => ({}))) as { staffId?: unknown; note?: unknown; useKey?: unknown } | null
     const staffId = typeof raw?.staffId === 'string' && UUID.test(raw.staffId) ? raw.staffId : null
     const note = typeof raw?.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 200) : 'Applied on POS'
-    const out = await applyCustomerVoucher(deps.sql, id, staffId, note, deps.now())
+    const useKey = typeof raw?.useKey === 'string' && UUID.test(raw.useKey) ? raw.useKey : null
+    const out = await applyCustomerVoucher(deps.sql, id, staffId, note, deps.now(), null, useKey)
     if ('ok' in out) throw apiError(out.status, out.code, out.message)
     c.header('cache-control', 'no-store')
     return c.json({ voucher: out })

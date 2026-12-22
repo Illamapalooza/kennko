@@ -418,16 +418,19 @@ export async function applyCustomerVoucher(
   note: string | null,
   now: Date,
   orderId: string | null = null,
+  /** The till's checkout. The same one asking again gets the same yes. */
+  useKey: string | null = null,
 ): Promise<CustomerVoucherView | Failure> {
   return (await sql.begin(async (tx) => {
-    const [existing] = await tx<(CustomerVoucherRow & { stamp_card_id: string | null })[]>`
+    const [existing] = await tx<(CustomerVoucherRow & { stamp_card_id: string | null; use_key: string | null })[]>`
       select cv.id, cv.code, cv.voucher_id, cv.name, cv.discount_kind, cv.discount_value, cv.min_order_centavos,
-             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone, cv.stamp_card_id,
+             cv.points_spent, cv.status, cv.redeemed_at, cv.used_at, cv.stamp_milestone, cv.stamp_card_id, cv.use_key,
              c.display_name as customer_name, c.public_code
       from customer_vouchers cv
       join customers c on c.id = cv.customer_id
       where cv.id = ${id} for update of cv`
     if (!existing) return fail(404, 'NOT_FOUND', 'Voucher not found.')
+    if (existing.status === 'used' && useKey !== null && existing.use_key === useKey) return toCustomerVoucherView(existing)
     if (existing.status === 'used') return fail(409, 'ALREADY_USED', 'This voucher has already been applied.')
     if (existing.status === 'voided') return fail(409, 'VOIDED', 'This voucher was voided.')
     if (existing.stamp_milestone === 10 && existing.stamp_card_id) {
@@ -446,7 +449,8 @@ export async function applyCustomerVoucher(
     }
     const updated = await tx<{ id: string }[]>`
       update customer_vouchers
-      set status = 'used', used_at = ${now}, used_by_staff = ${staffId}, used_note = ${note}, used_order_id = ${orderId}
+      set status = 'used', used_at = ${now}, used_by_staff = ${staffId}, used_note = ${note}, used_order_id = ${orderId},
+        use_key = ${useKey}
       where id = ${id} and status = 'active'
       returning id`
     if (updated.length === 0) return fail(409, 'ALREADY_USED', 'This voucher has already been applied.')

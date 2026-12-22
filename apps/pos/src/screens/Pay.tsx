@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { PAYMENT_LABELS, formatPesos, quickCash, type Order, type PaymentMethod } from '@kennko/core'
 import { customerLine, maskCode, stampButtonLabel } from '../loyaltyText.ts'
 import { PinPrompt } from '../components/PinPrompt.tsx'
-import { api, type Bootstrap } from '../api.ts'
+import { api, driftedTotal, type Bootstrap } from '../api.ts'
 import { playCatSound } from '../chime.ts'
 import type { Cart, CartCustomer } from '../App.tsx'
 import { Keypad } from '../components/Keypad.tsx'
 import { Modal } from '../components/Modal.tsx'
+import { PriceChanged } from '../components/PriceChanged.tsx'
 import { Receipt } from '../components/Receipt.tsx'
 import { CatToon } from '@kennko/cats'
 
@@ -20,7 +21,7 @@ type Props = {
   notify: (message: string) => void
 }
 
-export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Props) {
+export function Pay({ boot, cart, totalCentavos: liveTotal, onPaid, onClose, notify }: Props) {
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [entry, setEntry] = useState('') // pesos as typed, e.g. "200" or "150.5"
   const [ref, setRef] = useState('')
@@ -32,6 +33,11 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
   const [stamping, setStamping] = useState(false)
   // The cart is cleared once the sale is saved; the done screen still needs to know the card's state.
   const [card, setCard] = useState<CartCustomer | null>(null)
+  // The total the cashier has agreed to. A menu update while this is open asks again instead of changing it quietly.
+  const [agreed, setAgreed] = useState(liveTotal)
+  const [refusedAt, setRefusedAt] = useState<number | null>(null)
+  const totalCentavos = refusedAt ?? liveTotal
+  const changed = totalCentavos !== agreed
   const freeIndex = cart.lines.findIndex((l) => l.reward)
 
   const tendered = entry === '' ? null : Math.round(Number(entry) * 100)
@@ -49,10 +55,7 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
   }
 
   const save = async (managerPin?: string) => {
-    if (cart.voucher) {
-      await api.useVoucher(cart.voucher.id, `Applied on POS (${cart.customerName.trim() || 'Counter'})`)
-    }
-    const saved = await api.createOrder({
+    const sale = {
       lines: cart.lines.map(({ key: _key, ...line }) => line),
       type: cart.type,
       customerName: cart.customerName,
@@ -64,22 +67,36 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
       ...(cart.catLook ? { catLook: cart.catLook } : {}),
       ...(cart.visitorKey ? { visitorKey: cart.visitorKey } : {}),
       ...(cart.type === 'dine_in' && cart.tableNumber ? { tableNumber: cart.tableNumber } : {}),
-    })
+      expectedTotalCentavos: agreed,
+      // Belongs to the cart, so closing and reopening this window after a lost answer still saves one sale.
+      checkoutKey: cart.checkoutKey,
+      ...(cart.voucher ? { voucherId: cart.voucher.id } : {}),
+    }
+    const saved = await api.createOrder(sale)
     setCard(cart.customer)
     setOrder(saved)
     playCatSound('join')
     onPaid()
   }
 
+  /** True when the sale was refused for a price change, which the screen then asks about. */
+  const askedAgain = (err: unknown): boolean => {
+    const next = driftedTotal(err)
+    if (next === null) return false
+    setRefusedAt(next)
+    setAskPin(false)
+    return true
+  }
+
   const confirm = async () => {
-    if (!enough || busy) return
+    if (!enough || busy || changed) return
     if (freeIndex >= 0) return setAskPin(true)
     setBusy(true)
     setError('')
     try {
       await save()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The sale was not saved. Try again.')
+      if (!askedAgain(err)) setError(err instanceof Error ? err.message : 'The sale was not saved. Try again.')
     } finally {
       setBusy(false)
     }
@@ -135,11 +152,12 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
   }
 
   return (
-    <Modal title="Payment" onClose={onClose} size="wide">
+    <Modal title="Payment" onClose={() => { if (!busy) onClose() }} size="wide">
       <div className="pay">
         <div className="pay-left">
           <p className="pay-label">Total due</p>
           <p className="pay-total">{formatPesos(totalCentavos)}</p>
+          {changed ? <PriceChanged from={agreed} to={totalCentavos} onAccept={() => { setAgreed(totalCentavos); setEntry('') }} /> : null}
           <div className="segmented" role="group" aria-label="Payment method">
             {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((m) => (
               <button type="button" key={m} className={method === m ? 'on' : ''} aria-pressed={method === m} onClick={() => { setMethod(m); setError('') }}>
@@ -177,8 +195,8 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
         </div>
         <div className="pay-right">
           {method === 'cash' ? <Keypad extra="." onKey={press} onBackspace={() => setEntry((p) => p.slice(0, -1))} /> : null}
-          <button type="button" className="btn btn-primary btn-big btn-block" disabled={!enough || busy} onClick={confirm}>
-            {busy ? 'Saving…' : method === 'cash' && !enough ? 'Enter cash received' : 'Confirm payment'}
+          <button type="button" className="btn btn-primary btn-big btn-block" disabled={!enough || busy || changed} onClick={confirm}>
+            {busy ? 'Saving…' : changed ? 'Accept new total' : method === 'cash' && !enough ? 'Enter cash received' : 'Confirm payment'}
           </button>
         </div>
       </div>
@@ -187,7 +205,9 @@ export function Pay({ boot, cart, totalCentavos, onPaid, onClose, notify }: Prop
           title="Manager PIN"
           hint="A manager approves the free drink. It needs the internet."
           onClose={() => setAskPin(false)}
-          onSubmit={async (pin) => { await save(pin); setAskPin(false) }}
+          onSubmit={async (pin) => {
+            try { await save(pin); setAskPin(false) } catch (err) { if (!askedAgain(err)) throw err }
+          }}
         />
       ) : null}
     </Modal>

@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, StockEventKind, StockItem, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -68,6 +68,12 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly data?: any) { super(message) }
 }
 
+/** The new total when the till refused a sale because prices changed, or null for any other error. */
+export const driftedTotal = (err: unknown): number | null =>
+  err instanceof ApiError && err.status === 409 && err.data?.code === 'PRICE_DRIFT' && Number.isInteger(err.data.newTotalCentavos)
+    ? err.data.newTotalCentavos
+    : null
+
 /** Who opened the till in this browser. The session itself is an HttpOnly cookie the page never sees. */
 export type Session = { role: 'staff' | 'manager'; name: string | null }
 
@@ -111,9 +117,9 @@ export const api = {
   createOrder: (body: unknown) => call<Order>('POST', '/api/orders', body),
   createStandby: (body: unknown) => call<StandbyOrder>('POST', '/api/standby', body),
   setStandbyServed: (id: number, served: boolean) => call<StandbyOrder>('POST', `/api/standby/${id}/served`, { served }),
-  addStandbyItems: (id: number, lines: LineInput[]) => call<StandbyOrder>('POST', `/api/standby/${id}/items`, { lines }),
-  payStandby: (id: number, payment: { method: PaymentMethod; tenderedCentavos?: number; ref?: string }) =>
-    call<Order>('POST', `/api/standby/${id}/pay`, { payment }),
+  addStandbyItems: (id: number, lines: LineInput[], checkoutKey?: string) => call<StandbyOrder>('POST', `/api/standby/${id}/items`, { lines, checkoutKey }),
+  payStandby: (id: number, payment: { method: PaymentMethod; tenderedCentavos?: number; ref?: string }, expectedTotalCentavos: number) =>
+    call<Order>('POST', `/api/standby/${id}/pay`, { payment, expectedTotalCentavos }),
   cancelStandby: (id: number) => call<{ ok: true }>('POST', `/api/standby/${id}/cancel`, {}),
   /** `from` is the step on screen, so a double tap or a second tablet cannot move the order twice. */
   advanceOnline: (id: string, from: PrepStatus) => call<OnlineQueueOrder>('POST', `/api/online/${id}/advance`, { from }),
@@ -123,7 +129,6 @@ export const api = {
   /** A Kennko card by code. `customer` is null (with a `note`) when the till could not ask Kennko just now. */
   customer: (code: string, signal?: AbortSignal) => call<{ customer: TillCustomer | null; code: string; note?: string }>('GET', `/api/customers/${encodeURIComponent(code)}`, undefined, signal),
   lookupVoucher: (code: string) => call<{ voucher: TillVoucher }>('GET', `/api/vouchers/code/${encodeURIComponent(code)}`),
-  useVoucher: (id: string, note: string) => call<{ ok: true }>('POST', `/api/vouchers/${encodeURIComponent(id)}/use`, { note }),
   awardCustomerBonus: (code: string, kind: 'social_share') =>
     call<{ awarded: number; alreadyAwarded: boolean; balance: number }>('POST', `/api/customers/${encodeURIComponent(code)}/bonus`, { kind }),
   linkCustomer: (id: number, code: string) => call<Order>('POST', `/api/orders/${id}/customer`, { code }),
@@ -152,6 +157,12 @@ export const api = {
   clearLocalData: (managerPin: string) => call<{ ok: true }>('POST', '/api/till/clear-local', { managerPin }),
   changePin: (currentPin: string, newPin: string) => call<{ ok: true }>('POST', '/api/staff/pin', { currentPin, newPin }),
   pairDevice: (code: string, managerPin: string) => call<{ name: string }>('POST', '/api/device/pair', { code, managerPin }),
+  /** `ingredients` is null when the website could not be reached; `note` says why. */
+  stock: () => call<{ ingredients: StockItem[] | null; note: string | null }>('GET', '/api/stock'),
+  /** Send the same `eventId` again after an error: it counts once. */
+  stockTap: (id: string, eventId: string, kind: StockEventKind, packs: number | null) =>
+    call<StockItem>('POST', `/api/stock/${id}/taps`, { eventId, kind, packs }),
+  stockUndo: (id: string, eventId: string) => call<StockItem>('POST', `/api/stock/${id}/undo`, { eventId }),
   till: () => call<TillState>('GET', '/api/till'),
   checkinQr: () => call<{ checkin: { url: string; modules: string[] } | null }>('GET', '/api/checkin-qr'),
   derbyAction: (action: 'open' | 'start' | 'cancel', game: 'derby' | 'catch' | 'pour' = 'derby') =>

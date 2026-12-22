@@ -4,6 +4,7 @@ import {
   type Discount, type LineInput, type Menu, type MenuItem, type OrderType, type PricedLine, type TillVoucher, type VoucherCartLine, type WallVisitor,
 } from '@kennko/core'
 import { api, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
+import { randomUuid } from '@kennko/core/portable-crypto'
 import { EMPTY_CART, type Cart, type CartLine } from '../App.tsx'
 import { AddCustomer } from '../components/AddCustomer.tsx'
 import { Modal } from '../components/Modal.tsx'
@@ -402,7 +403,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
                 try {
                   const linesToAdd = cart.lines.map(({ key: _key, ...line }) => line)
                   const addedCount = linesToAdd.reduce((sum, l) => sum + l.quantity, 0)
-                  const updated = await api.addStandbyItems(addingToStandby.id, linesToAdd)
+                  const updated = await api.addStandbyItems(addingToStandby.id, linesToAdd, cart.checkoutKey)
                   setCartOpen(false)
                   notify(
                     `Added ${addedCount} item${addedCount === 1 ? '' : 's'} to ${updated.customerName || ORDER_TYPE_LABELS[updated.type]} (${formatPesos(updated.totalCentavos)}).`,
@@ -428,6 +429,8 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
               setParking(true)
               try {
                 await api.createStandby({
+                  // Set once payment was tried: the till refuses to park a cart whose sale it already saved.
+                  checkoutKey: cart.checkoutKey,
                   lines: cart.lines.map(({ key: _key, ...line }) => line),
                   type: cart.type,
                   customerName: cart.customerName,
@@ -449,7 +452,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
           >
             {parking ? 'Saving…' : 'Standby'}
           </button>
-          <button type="button" className="btn btn-primary btn-big grow" disabled={cart.lines.length === 0 || blocked || parking} onClick={() => setPaying(true)}>
+          <button type="button" className="btn btn-primary btn-big grow" disabled={cart.lines.length === 0 || blocked || parking} onClick={() => { setCart((c) => ({ ...c, checkoutKey: c.checkoutKey ?? randomUuid() })); setPaying(true) }}>
             Charge {formatPesos(sums.totalCentavos)}
           </button>
         </div>

@@ -1,7 +1,7 @@
 import { randomUuid } from '@kennko/core/portable-crypto'
 import type { SqlDb, SqlOpen } from './sql.ts'
 import {
-  ADDON_LIMIT_MESSAGE, MAX_MODIFIERS, MAX_PUSH_EVENTS, NOTE_MAX, OrderError, TILL_TO_PREP, canMovePrep, cleanDiscount, isOnlineQueueOrder,
+  ADDON_LIMIT_MESSAGE, MAX_MODIFIERS, MAX_PUSH_EVENTS, NOTE_MAX, OrderError, PAYMENT_LABELS, TILL_TO_PREP, canMovePrep, cleanDiscount, formatPesos, isOnlineQueueOrder,
   formatPublicCode, hasDrink, manilaDay, nextPrepStatus, nextStatus, normalisePublicCode, prevStatus, priceLines, summarise, totals,
   DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, parseCafeTheme, parseClosingTime, type ShopStatus,
   type CashMove, type CatLook, type CounterOrderPayload, type Discount, type LineInput, type Menu, type OnlineQueueOrder, type Order, type OrderStatus,
@@ -24,9 +24,24 @@ export type NewOrder = {
   visitorKey?: string | null
   /** Optional table number (1-3 indoor, 4-7 al fresco) for dine-in orders. */
   tableNumber?: number | null
+  /** The total the cashier saw and agreed with the customer. A sale that prices differently is refused, not saved. */
+  expectedTotalCentavos?: number | null
+  /** One key per payment screen, so a repeated tap or a lost answer never saves the same sale twice. */
+  checkoutKey?: string | null
 }
 
-export type NewStandby = Omit<NewOrder, 'payment'> & { note?: string }
+/** The menu changed between the total the cashier saw and the payment. Nothing was saved. */
+export class PriceDriftError extends Error {
+  readonly previousTotalCentavos: number
+  readonly newTotalCentavos: number
+  constructor(previousTotalCentavos: number, newTotalCentavos: number) {
+    super('Menu prices changed before payment. Confirm the new total.')
+    this.previousTotalCentavos = previousTotalCentavos
+    this.newTotalCentavos = newTotalCentavos
+  }
+}
+
+export type NewStandby = Omit<NewOrder, 'payment' | 'expectedTotalCentavos' | 'checkoutKey'> & { note?: string }
 
 export type StandbyOrder = {
   id: number
@@ -168,6 +183,8 @@ const ADDED_COLUMNS: [table: string, column: string, decl: string][] = [
   ['orders', 'stamp_uid', 'text'],
   ['orders', 'reward_claim_id', 'text'],
   ['orders', 'note', "text not null default ''"],
+  ['orders', 'checkout_key', 'text'],
+  ['orders', 'checkout_cart', 'text'],
   ['cash_moves', 'uid', 'text'],
   ['cash_moves', 'staff_id', 'text'],
   ['cash_moves', 'needs_import', 'integer not null default 0'],
@@ -177,6 +194,7 @@ const UNIQUE_INDEXES = `
   create unique index if not exists shifts_uid_key on shifts (uid);
   create unique index if not exists orders_uid_key on orders (uid);
   create unique index if not exists orders_payment_uid_key on orders (payment_uid);
+  create unique index if not exists orders_checkout_key on orders (checkout_key);
   create unique index if not exists cash_moves_uid_key on cash_moves (uid);
 `
 
@@ -623,6 +641,9 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       ? { ...cleaned, label: clean(cleaned.label, 40) || 'Discount', value: cleaned.kind === 'amount' ? Math.min(cleaned.value, subtotal) : cleaned.value }
       : null
     const sums = totals(lines, discount)
+    // Before the cash check: exact cash for the old total must ask for the new one, not just say "not enough".
+    const expected = input.expectedTotalCentavos
+    if (Number.isInteger(expected) && expected !== sums.totalCentavos) throw new PriceDriftError(expected as number, sums.totalCentavos)
     const type: OrderType = input.type === 'takeout' ? 'takeout' : 'dine_in'
     const method = input.payment?.method
     if (method !== 'cash' && method !== 'gcash' && method !== 'bank') throw new OrderError('Choose cash, GCash, or Bank QR.')
@@ -640,7 +661,61 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     return { lines, discount, sums, type, method, tendered, change, ref, customerName, menuVersion, customerCode }
   }
 
+  const checkoutKeyOf = (input: { checkoutKey?: unknown }): string | null => clean(input.checkoutKey, 120) || null
+
+  /** The sale already saved from this payment screen, or null. */
+  const orderByCheckoutKey = (input: { checkoutKey?: unknown }): Order | null => {
+    const key = checkoutKeyOf(input)
+    const row = key === null ? undefined : db.prepare('select id from orders where checkout_key = ?').get(key) as { id: number } | undefined
+    return row ? getOrder(row.id) : null
+  }
+
+  /**
+   * The sale already saved from this checkout, or null. If the cart or the payment changed since that save (its answer
+   * was lost), returning it would quietly drop the change, so staff are told what was saved instead.
+   */
+  const savedSale = (input: NewOrder): Order | null => {
+    const order = orderByCheckoutKey(input)
+    if (!order) return null
+    const saved = db.prepare('select checkout_cart from orders where id = ?').get(order.id) as { checkout_cart: string | null }
+    const expected = input.expectedTotalCentavos
+    const same = saved.checkout_cart === cartPrint(input) && samePayment(order, input.payment)
+      && (!Number.isInteger(expected) || expected === order.totalCentavos)
+    if (same) return order
+    throw alreadySaved(order)
+  }
+
+  /** What was asked for, as sent: compared as text, so tidied-up notes or later edits to the order do not matter. */
+  function cartPrint(input: NewOrder): string {
+    const code = input.customerCode ?? (input as { reward?: { code?: unknown } }).reward?.code
+    return JSON.stringify([
+      (Array.isArray(input.lines) ? input.lines : []).map((l) => [
+        l.menuItemId, l.size, l.quantity, [...(l.modifierIds ?? [])].sort(), l.iceLevel ?? null, l.iceServe ?? null, l.note ?? '',
+      ]),
+      input.type, input.type === 'dine_in' ? input.tableNumber ?? null : null, input.customerName ?? '',
+      typeof code === 'string' ? normalisePublicCode(code) : null,
+    ])
+  }
+
+  function samePayment(order: Order, payment: NewOrder['payment'] | undefined): boolean {
+    return payment?.method === order.paymentMethod
+      && (order.paymentMethod !== 'cash' || payment.tenderedCentavos === order.tenderedCentavos)
+  }
+
+  function alreadySaved(order: Order): OrderError {
+    const paid = order.paymentMethod === 'cash'
+      ? `cash ${formatPesos(order.tenderedCentavos ?? 0)}, change ${formatPesos(order.changeCentavos ?? 0)}`
+      : PAYMENT_LABELS[order.paymentMethod]
+    return new OrderError(`This sale was already saved as #${order.number}: ${formatPesos(order.totalCentavos)}, ${paid}. Clear the cart, and change that order in Orders if needed.`)
+  }
+
   return {
+    savedSale,
+    /** Before parking a cart: one whose sale was saved, though its answer was lost, must not be sold again later. */
+    refuseIfSaved(input: { checkoutKey?: unknown }): void {
+      const order = orderByCheckoutKey(input)
+      if (order) throw alreadySaved(order)
+    },
     /** The open database, for the till's sessions (sessions.ts). */
     db,
     close: () => db.close(),
@@ -830,6 +905,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
      */
     createOrder(menu: Menu, input: NewOrder, now: number, by: By, opts: { rewardClaimId?: string } = {}): Order {
       by = checkBy(by)
+      const already = savedSale(input)
+      if (already) return already
       const p = priceOrder(menu, input)
       const claimId = opts.rewardClaimId ?? null
       const hasReward = p.lines.some((l) => l.reward)
@@ -858,11 +935,11 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         const result = db.prepare(`
           insert into orders (day, number, type, customer_name, status, lines, subtotal, discount, discount_label, total,
             payment_method, tendered, change, payment_ref, shift_id, created_at, updated_at, uid, payment_uid, menu_version,
-            customer_code, cat_look, visitor_key, table_number, reward_claim_id)
-          values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            customer_code, cat_look, visitor_key, table_number, reward_claim_id, checkout_key, checkout_cart)
+          values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(day, number, type, customerName, JSON.stringify(lines), sums.subtotalCentavos, sums.discountCentavos,
           sums.discountCentavos > 0 ? discount!.label : null, sums.totalCentavos, method, tendered, change, ref, shift.id, now, now,
-          randomUuid(), randomUuid(), menuVersion, customerCode, catLook ? JSON.stringify(catLook) : null, visitorKey, tableNumber, claimId)
+          randomUuid(), randomUuid(), menuVersion, customerCode, catLook ? JSON.stringify(catLook) : null, visitorKey, tableNumber, claimId, checkoutKeyOf(input), checkoutKeyOf(input) === null ? null : cartPrint(input))
         const id = Number(result.lastInsertRowid)
         record('order.created', id, by, now, {
           businessDay: day, ticketNumber: number, fulfilment: type, customerName, menuVersion, lines, discount,
@@ -980,7 +1057,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         if (shift?.closed_at) throw new OrderError(CLOSED_TILL)
         const why = clean(reason, 120)
         if (!why) throw new OrderError('Say why the order is being voided.')
-        db.prepare('update orders set prev_status = status, status = ?, voided_at = ?, void_reason = ?, cancelled_by_staff = ?, updated_at = ? where id = ?')
+        // The key goes too: charging the same cart again after a void is a new sale.
+        db.prepare('update orders set checkout_key = null, prev_status = status, status = ?, voided_at = ?, void_reason = ?, cancelled_by_staff = ?, updated_at = ? where id = ?')
           .run('voided', now, why, by, now, id)
         record('order.cancelled', id, by, now, { reason: why })
         return getOrder(id)
@@ -1639,8 +1717,14 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return { ok: true }
     },
 
-    settleStandby(menu: Menu, id: number, payment: NewOrder['payment'], now: number, by: By): Order {
+    settleStandby(menu: Menu, id: number, payment: NewOrder['payment'], now: number, by: By, expectedTotalCentavos: number | null = null): Order {
+      const checkoutKey = `standby:${id}`
       const standby = this.standbyOrders().find((s) => s.id === id)
+      const paid = standby ? null : orderByCheckoutKey({ checkoutKey })
+      if (paid) {
+        if (!samePayment(paid, payment)) throw alreadySaved(paid)
+        return paid
+      }
       if (!standby) throw new OrderError('That standby order is no longer there.')
       let order = this.createOrder(menu, {
         lines: standby.rawLines,
@@ -1652,6 +1736,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         catLook: standby.catLook,
         visitorKey: standby.visitorKey,
         tableNumber: standby.tableNumber,
+        expectedTotalCentavos,
+        checkoutKey,
       }, now, by)
       if (standby.note) {
         order = this.setOrderNote(order.id, standby.note, now, by)

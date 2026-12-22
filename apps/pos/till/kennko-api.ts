@@ -1,5 +1,5 @@
 import { randomUuid } from '@kennko/core/portable-crypto'
-import { OrderError, formatPublicCode, normalisePublicCode, type Menu, type Order, type TillCustomer, type TillVoucher } from '@kennko/core'
+import { OrderError, formatPublicCode, isStockKind, normalisePublicCode, type Menu, type Order, type StockItem, type TillCustomer, type TillVoucher } from '@kennko/core'
 import { REVOKED_CODES, loadDevice } from './device.ts'
 import type { TillFiles } from './files.ts'
 import { TYPO_MESSAGE, tillCustomer, type By, type NewOrder, type Store } from './store.ts'
@@ -151,6 +151,8 @@ export async function chargeWithFreeDrink(o: {
   now: number
   by: By
   managerStaffId: string | null
+  /** Runs once the free drink is claimed, just before saving (using up a voucher). If it throws, the claim is released. */
+  beforeSave?: () => Promise<void>
   /** Asks the sync loop to run soon, so a queued release goes out. */
   kick?: () => void
   claimWaitMs?: number
@@ -163,6 +165,9 @@ export async function chargeWithFreeDrink(o: {
   const bare = typeof reward.code === 'string' ? normalisePublicCode(reward.code) : null
   if (!bare) throw new OrderError(TYPO_MESSAGE)
   const typed = input.customerCode === undefined || input.customerCode === null || input.customerCode === '' ? null : normalisePublicCode(input.customerCode)
+  // Before the claim: a repeated tap must not use a second card for a sale that is already saved.
+  const already = store.savedSale({ ...input, customerCode: bare })
+  if (already) return already
   if (typed !== null && typed !== bare) throw new OrderError('The free drink must be for the customer on this sale.')
   // Only the chosen line is the free one, whatever the request said about the others.
   const sale: NewOrder = { ...input, customerCode: bare, lines: lines.map((l, i) => ({ ...l, reward: i === index })) }
@@ -185,6 +190,7 @@ export async function chargeWithFreeDrink(o: {
   if (after) store.cacheCustomer(after.customer)
 
   try {
+    await o.beforeSave?.()
     return store.createOrder(menu, sale, now, o.by, { rewardClaimId: claimId })
   } catch (err) {
     // Queued first, so the release is never lost; one try now usually settles it before staff charge again.
@@ -243,6 +249,8 @@ export async function useVoucher(
   staffId: string | null,
   note: string,
   fetchFn: typeof fetch = fetch,
+  /** The checkout it is used for; asking again with the same one is fine. */
+  useKey: string | null = null,
 ): Promise<{ ok: true }> {
   const a = await deviceCall(
     files,
@@ -251,7 +259,7 @@ export async function useVoucher(
     {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ staffId, note }),
+      body: JSON.stringify({ staffId, note, useKey }),
     },
     CLAIM_WAIT_MS,
     fetchFn,
@@ -259,5 +267,51 @@ export async function useVoucher(
   if (a.kind === 'ok') return { ok: true }
   if (a.kind === 'refused') throw new OrderError(a.message || 'That voucher has already been used.')
   if (a.kind === 'revoked') throw new OrderError('This till needs to be paired to Kennko to apply vouchers.')
-  throw new OrderError('Could not reach Kennko to apply that voucher. Try again.')
+  // It may be marked used by now. Only this same sale can use it again, so staff must keep it on.
+  throw new OrderError('No answer about the voucher. Keep it on this order and try again.')
+}
+
+/** `ingredients` is null when the list could not be fetched; `note` then says why, for staff. */
+export type StockAnswer = { ingredients: StockItem[] | null; note: string | null }
+
+export const STOCK_OFFLINE = 'Stock needs the internet. Try again when online.'
+/** Nobody knows if it was saved: the answer never came. */
+export class NoAnswerError extends OrderError {}
+const STOCK_UNPAIRED = 'Connect this till to Kennko to use stock.'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The stock list with its estimates. They are worked out on the website, from every till and online. */
+export async function readStock(files: TillFiles, apiUrl: string, fetchFn: typeof fetch = fetch): Promise<StockAnswer> {
+  const device = loadDevice(files)
+  if (!device || device.revokedAt !== null) return { ingredients: null, note: STOCK_UNPAIRED }
+  const a = await deviceCall(files, apiUrl, '/v1/sync/stock', { method: 'GET' }, LOOKUP_WAIT_MS, fetchFn)
+  if (a.kind === 'ok' && Array.isArray(a.body?.ingredients)) return { ingredients: a.body.ingredients, note: null }
+  return { ingredients: null, note: a.kind === 'revoked' ? STOCK_UNPAIRED : STOCK_OFFLINE }
+}
+
+/**
+ * Bought, low, out, a count, or an undo. Straight to the website, never through the outbox: a stock tap must not be
+ * able to hold up sales. The screen makes `eventId`, so sending the same tap again after a lost answer counts once.
+ */
+export async function sendStock(
+  files: TillFiles,
+  apiUrl: string,
+  id: string,
+  action: 'taps' | 'undo',
+  body: { eventId?: unknown; kind?: unknown; packs?: unknown },
+  staffId: string | null,
+  fetchFn: typeof fetch = fetch,
+): Promise<StockItem> {
+  if (typeof body.eventId !== 'string' || !UUID.test(body.eventId)) throw new OrderError('Try that again.')
+  if (action === 'taps' && !isStockKind(body.kind)) throw new OrderError('Choose bought, low or out.')
+  const payload = action === 'undo'
+    ? { eventId: body.eventId }
+    : { eventId: body.eventId, kind: body.kind, packs: typeof body.packs === 'number' ? body.packs : null, staffId }
+  const a = await deviceCall(files, apiUrl, `/v1/sync/stock/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  }, LOOKUP_WAIT_MS, fetchFn)
+  if (a.kind === 'ok' && a.body?.ingredient) return a.body.ingredient as StockItem
+  if (a.kind === 'refused') throw new OrderError(a.message ?? 'That did not save. Try again.')
+  if (a.kind === 'revoked') throw new OrderError(STOCK_UNPAIRED)
+  throw new NoAnswerError(STOCK_OFFLINE)
 }
