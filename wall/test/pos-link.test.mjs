@@ -181,7 +181,18 @@ test("passes validated wallTv state from the till feed to the wall", () => {
     {
       day: "2026-12-22",
       orders: [],
-      wallTv: { enabled: true, videoId: "jfKfPfyJRdk", playlistId: null, muted: true, layout: "stage", updatedAt: 42 },
+      wallTv: {
+        enabled: true,
+        videoId: "jfKfPfyJRdk",
+        playlistId: null,
+        queue: ["jfKfPfyJRdk", "4xDzrJKXOOY", "bad"],
+        shuffle: true,
+        muted: true,
+        layout: "stage",
+        skipNonce: 3,
+        skipDir: "next",
+        updatedAt: 42,
+      },
     },
     2,
   );
@@ -189,8 +200,12 @@ test("passes validated wallTv state from the till feed to the wall", () => {
     enabled: true,
     videoId: "jfKfPfyJRdk",
     playlistId: null,
+    queue: ["jfKfPfyJRdk", "4xDzrJKXOOY"],
+    shuffle: true,
     muted: true,
     layout: "stage",
+    skipNonce: 3,
+    skipDir: "next",
     updatedAt: 42,
   });
 
@@ -206,8 +221,12 @@ test("passes validated wallTv state from the till feed to the wall", () => {
     enabled: false,
     videoId: null,
     playlistId: null,
+    queue: [],
+    shuffle: false,
     muted: false,
     layout: "full",
+    skipNonce: 0,
+    skipDir: null,
     updatedAt: 9,
   });
 });

@@ -79,13 +79,20 @@ function cleanWallTv(raw) {
   if (!raw || typeof raw !== "object") return null;
   const videoId = typeof raw.videoId === "string" && YT_VIDEO_RE.test(raw.videoId) ? raw.videoId : null;
   const playlistId = typeof raw.playlistId === "string" && YT_LIST_RE.test(raw.playlistId) ? raw.playlistId : null;
-  const hasMedia = Boolean(videoId || playlistId);
+  const queue = Array.isArray(raw.queue)
+    ? raw.queue.filter((id) => typeof id === "string" && YT_VIDEO_RE.test(id)).slice(0, 50)
+    : [];
+  const hasMedia = Boolean(videoId || playlistId || queue.length > 0);
   return {
     enabled: Boolean(raw.enabled) && hasMedia,
     videoId,
     playlistId,
+    queue,
+    shuffle: Boolean(raw.shuffle),
     muted: Boolean(raw.muted),
     layout: raw.layout === "stage" ? "stage" : "full",
+    skipNonce: typeof raw.skipNonce === "number" && Number.isFinite(raw.skipNonce) && raw.skipNonce >= 0 ? Math.floor(raw.skipNonce) : 0,
+    skipDir: raw.skipDir === "next" || raw.skipDir === "prev" ? raw.skipDir : null,
     updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? Math.floor(raw.updatedAt) : 0,
   };
 }

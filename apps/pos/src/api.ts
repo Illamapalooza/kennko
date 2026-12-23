@@ -56,13 +56,25 @@ export type StandbyOrder = {
   updatedAt: number
 }
 export type WallTvLayout = 'full' | 'stage'
+export type WallTvTrack = {
+  id: string
+  url: string
+  videoId: string | null
+  playlistId: string | null
+  title: string
+}
 export type WallTvState = {
   enabled: boolean
   url: string
   videoId: string | null
   playlistId: string | null
+  tracks: WallTvTrack[]
+  currentIndex: number
+  shuffle: boolean
   muted: boolean
   layout: WallTvLayout
+  skipNonce: number
+  skipDir: 'next' | 'prev' | null
   updatedAt: number
 }
 
@@ -184,8 +196,15 @@ export const api = {
       { action, game },
     ),
   wallTv: () => call<{ wallTv: WallTvState }>('GET', '/api/wall/tv'),
-  setWallTv: (patch: Partial<Pick<WallTvState, 'enabled' | 'url' | 'muted' | 'layout'>>) =>
-    call<{ ok: true; wallTv: WallTvState }>('POST', '/api/wall/tv', patch),
+  setWallTv: (
+    patch:
+      | Partial<Pick<WallTvState, 'enabled' | 'url' | 'muted' | 'layout' | 'shuffle'>>
+      | { action: 'add'; url: string; title?: string; playNow?: boolean }
+      | { action: 'remove'; trackId: string }
+      | { action: 'move'; trackId: string; dir: 'up' | 'down' }
+      | { action: 'play'; trackId?: string; index?: number }
+      | { action: 'next' | 'prev' },
+  ) => call<{ ok: true; wallTv: WallTvState }>('POST', '/api/wall/tv', patch),
   shopStatus: () => call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('GET', '/api/shop'),
   setShopStatus: (patch: { isOpen?: boolean; closingTime?: string | null; kennkoDeliveryEnabled?: boolean }) =>
     call<{ isOpen: boolean; closingTime: string | null; kennkoDeliveryEnabled?: boolean; updatedAt: number; openNow: boolean }>('POST', '/api/shop', patch),

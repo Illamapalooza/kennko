@@ -1,4 +1,5 @@
 import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus } from '@kennko/core'
+import { randomUuid } from '@kennko/core/portable-crypto'
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
@@ -12,7 +13,16 @@ import { createSync, syncReady } from './sync.ts'
 import { tabletSnapshot } from './tablet-feed.ts'
 import { bounded } from './wait.ts'
 import { wallMenu, wallSnapshot as wallFeed } from './wall-feed.ts'
-import { parseYouTubeInput, type WallTvLayout, type WallTvState } from './wall-tv.ts'
+import {
+  MAX_WALL_TV_TRACKS,
+  canonicalYouTubeUrl,
+  normalizeWallTv,
+  parseYouTubeInput,
+  resolveYouTubeTitle,
+  type WallTvLayout,
+  type WallTvState,
+  type WallTvTrack,
+} from './wall-tv.ts'
 
 class PinError extends Error {
   readonly code: number
@@ -834,23 +844,178 @@ export function createTill(host: TillHost) {
 
     if (route === '/api/wall/tv') {
       const current = store.wallTv()
-      const nextUrl = typeof body?.url === 'string' ? body.url.trim().slice(0, 500) : current.url
-      const parsed = nextUrl ? parseYouTubeInput(nextUrl) : null
+      const action = typeof body?.action === 'string' ? body.action : null
+      const stamp = Math.max(t, current.updatedAt + 1)
+
+      if (action === 'add') {
+        const rawUrl = typeof body?.url === 'string' ? body.url.trim().slice(0, 500) : ''
+        const parsed = parseYouTubeInput(rawUrl)
+        if (!parsed) {
+          return { status: 400, body: { error: 'Paste a valid YouTube video or playlist link.' } }
+        }
+        if (current.tracks.length >= MAX_WALL_TV_TRACKS) {
+          return { status: 400, body: { error: `Playlist is full (max ${MAX_WALL_TV_TRACKS} items). Remove one first.` } }
+        }
+        const customTitle = typeof body?.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 120) : null
+        const title = customTitle ?? (await resolveYouTubeTitle(parsed, fetchFn))
+        const existingIdx = current.tracks.findIndex(
+          (tr) => tr.videoId === parsed.videoId && tr.playlistId === parsed.playlistId,
+        )
+        const tracks = [...current.tracks]
+        let nextIndex = current.currentIndex
+        if (existingIdx >= 0) {
+          tracks[existingIdx] = { ...tracks[existingIdx]!, title }
+          if (body?.playNow) nextIndex = existingIdx
+        } else {
+          const track: WallTvTrack = {
+            id: randomUuid().slice(0, 12),
+            url: rawUrl || canonicalYouTubeUrl(parsed),
+            videoId: parsed.videoId,
+            playlistId: parsed.playlistId,
+            title,
+          }
+          tracks.push(track)
+          if (tracks.length === 1 || body?.playNow) nextIndex = tracks.length - 1
+        }
+        const next = normalizeWallTv({
+          ...current,
+          tracks,
+          currentIndex: nextIndex,
+          enabled: body?.playNow ? true : current.enabled,
+          updatedAt: stamp,
+        })
+        store.setWallTv(next)
+        broadcast()
+        return { status: 200, body: { ok: true, wallTv: next } }
+      }
+
+      if (action === 'remove') {
+        const trackId = typeof body?.trackId === 'string' ? body.trackId : ''
+        const idx = current.tracks.findIndex((tr) => tr.id === trackId)
+        if (idx < 0) return { status: 200, body: { ok: true, wallTv: current } }
+        const tracks = current.tracks.filter((tr) => tr.id !== trackId)
+        let nextIndex = current.currentIndex
+        if (idx < nextIndex) nextIndex -= 1
+        if (nextIndex >= tracks.length) nextIndex = Math.max(0, tracks.length - 1)
+        const next = normalizeWallTv({
+          ...current,
+          tracks,
+          currentIndex: nextIndex,
+          enabled: tracks.length > 0 ? current.enabled : false,
+          updatedAt: stamp,
+        })
+        store.setWallTv(next)
+        broadcast()
+        return { status: 200, body: { ok: true, wallTv: next } }
+      }
+
+      if (action === 'move') {
+        const trackId = typeof body?.trackId === 'string' ? body.trackId : ''
+        const dir = body?.dir === 'up' ? -1 : body?.dir === 'down' ? 1 : 0
+        const idx = current.tracks.findIndex((tr) => tr.id === trackId)
+        const targetIdx = idx + dir
+        if (idx < 0 || dir === 0 || targetIdx < 0 || targetIdx >= current.tracks.length) {
+          return { status: 200, body: { ok: true, wallTv: current } }
+        }
+        const activeId = current.tracks[current.currentIndex]?.id ?? null
+        const tracks = [...current.tracks]
+        const [moved] = tracks.splice(idx, 1)
+        tracks.splice(targetIdx, 0, moved!)
+        const nextIndex = activeId ? Math.max(0, tracks.findIndex((tr) => tr.id === activeId)) : current.currentIndex
+        const next = normalizeWallTv({ ...current, tracks, currentIndex: nextIndex, updatedAt: stamp })
+        store.setWallTv(next)
+        broadcast()
+        return { status: 200, body: { ok: true, wallTv: next } }
+      }
+
+      if (action === 'play') {
+        const trackId = typeof body?.trackId === 'string' ? body.trackId : ''
+        const idx = trackId
+          ? current.tracks.findIndex((tr) => tr.id === trackId)
+          : typeof body?.index === 'number' && Number.isInteger(body.index)
+            ? body.index
+            : current.currentIndex
+        if (idx < 0 || idx >= current.tracks.length) {
+          return { status: 400, body: { error: 'Add a YouTube link to the playlist first.' } }
+        }
+        const next = normalizeWallTv({ ...current, enabled: true, currentIndex: idx, updatedAt: stamp })
+        store.setWallTv(next)
+        broadcast()
+        return { status: 200, body: { ok: true, wallTv: next } }
+      }
+
+      if (action === 'next' || action === 'prev') {
+        if (current.tracks.length === 0) {
+          return { status: 400, body: { error: 'Playlist is empty.' } }
+        }
+        const active = current.tracks[current.currentIndex]
+        if (current.tracks.length === 1 && active?.playlistId) {
+          const next = normalizeWallTv({
+            ...current,
+            skipNonce: current.skipNonce + 1,
+            skipDir: action,
+            updatedAt: stamp,
+          })
+          store.setWallTv(next)
+          broadcast()
+          return { status: 200, body: { ok: true, wallTv: next } }
+        }
+        let nextIndex = current.currentIndex
+        if (current.tracks.length > 1) {
+          if (action === 'next' && current.shuffle) {
+            const choices = current.tracks.map((_, i) => i).filter((i) => i !== current.currentIndex)
+            nextIndex = choices[Math.floor(Math.random() * choices.length)] ?? 0
+          } else {
+            nextIndex = (current.currentIndex + (action === 'next' ? 1 : -1) + current.tracks.length) % current.tracks.length
+          }
+        }
+        const next = normalizeWallTv({ ...current, currentIndex: nextIndex, updatedAt: stamp })
+        store.setWallTv(next)
+        broadcast()
+        return { status: 200, body: { ok: true, wallTv: next } }
+      }
+
+      // General settings / quick toggle (backward-compatible with direct { enabled, url, muted, layout, shuffle })
+      const rawUrl = typeof body?.url === 'string' ? body.url.trim().slice(0, 500) : ''
+      let tracks = [...current.tracks]
+      let currentIndex = current.currentIndex
+      if (rawUrl) {
+        const parsed = parseYouTubeInput(rawUrl)
+        if (!parsed) {
+          return { status: 400, body: { error: 'Paste a valid YouTube video or playlist link first.' } }
+        }
+        const existingIdx = tracks.findIndex((tr) => tr.videoId === parsed.videoId && tr.playlistId === parsed.playlistId)
+        if (existingIdx >= 0) {
+          currentIndex = existingIdx
+        } else {
+          const title = await resolveYouTubeTitle(parsed, fetchFn)
+          tracks.push({
+            id: randomUuid().slice(0, 12),
+            url: rawUrl,
+            videoId: parsed.videoId,
+            playlistId: parsed.playlistId,
+            title,
+          })
+          currentIndex = tracks.length - 1
+        }
+      }
       const enabled = typeof body?.enabled === 'boolean' ? body.enabled : current.enabled
-      if (enabled && !parsed) {
-        return { status: 400, body: { error: 'Paste a valid YouTube video or playlist link first.' } }
+      if (enabled && tracks.length === 0) {
+        return { status: 400, body: { error: 'Add at least one YouTube link to the playlist first.' } }
       }
       const muted = typeof body?.muted === 'boolean' ? body.muted : current.muted
+      const shuffle = typeof body?.shuffle === 'boolean' ? body.shuffle : current.shuffle
       const layout: WallTvLayout = body?.layout === 'stage' || body?.layout === 'full' ? body.layout : current.layout
-      const next: WallTvState = {
-        enabled: enabled && Boolean(parsed),
-        url: nextUrl,
-        videoId: parsed?.videoId ?? (nextUrl ? null : current.videoId),
-        playlistId: parsed?.playlistId ?? (nextUrl ? null : current.playlistId),
+      const next: WallTvState = normalizeWallTv({
+        ...current,
+        enabled,
+        tracks,
+        currentIndex,
+        shuffle,
         muted,
         layout,
-        updatedAt: Math.max(t, current.updatedAt + 1),
-      }
+        updatedAt: stamp,
+      })
       store.setWallTv(next)
       broadcast()
       return { status: 200, body: { ok: true, wallTv: next } }

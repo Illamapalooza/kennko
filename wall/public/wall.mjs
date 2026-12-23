@@ -22,7 +22,10 @@ let sim = null;
 let lastLiveFrame = null;
 let currentWallTv = null;
 let loadedTvKey = null;
+let lastTvQueueKey = null;
 let lastTvMuted = null;
+let lastTvShuffle = null;
+let lastTvSkipNonce = null;
 let lastTvPaused = false;
 // Visitors' end times are on the till's clock; the projector may be another PC with its own idea of the time.
 // Offset = the till's time when the feed was sent - this browser's time when it arrived.
@@ -212,7 +215,7 @@ function syncWallTv(nextTv = currentWallTv) {
   const frame = $("wall-tv-frame");
   if (!wrap || !frame) return;
 
-  const hasMedia = Boolean(currentWallTv?.enabled && (currentWallTv.videoId || currentWallTv.playlistId));
+  const hasMedia = Boolean(currentWallTv?.enabled && (currentWallTv.videoId || currentWallTv.playlistId || currentWallTv.queue?.length));
   const derbyActive = isDerbyVisible();
   const show = hasMedia && !sim && !derbyActive;
 
@@ -221,7 +224,10 @@ function syncWallTv(nextTv = currentWallTv) {
     if (loadedTvKey !== null) {
       frame.src = "about:blank";
       loadedTvKey = null;
+      lastTvQueueKey = null;
       lastTvMuted = null;
+      lastTvShuffle = null;
+      lastTvSkipNonce = null;
       lastTvPaused = false;
     }
     document.body.classList.remove("tv-active", "tv-full");
@@ -229,19 +235,41 @@ function syncWallTv(nextTv = currentWallTv) {
     return;
   }
 
+  const queue = Array.isArray(currentWallTv.queue) ? currentWallTv.queue : [];
+  const queueKey = queue.join(",");
   const key = `${currentWallTv.videoId ?? ""}:${currentWallTv.playlistId ?? ""}`;
   if (key !== loadedTvKey) {
     const qs = new URLSearchParams();
     if (currentWallTv.videoId) qs.set("v", currentWallTv.videoId);
     if (currentWallTv.playlistId) qs.set("list", currentWallTv.playlistId);
+    if (queue.length > 0 && !currentWallTv.playlistId) qs.set("queue", queueKey);
     qs.set("muted", currentWallTv.muted ? "1" : "0");
+    if (currentWallTv.shuffle) qs.set("shuffle", "1");
     frame.src = `${tvPlayerOrigin()}/wall-player?${qs.toString()}`;
     loadedTvKey = key;
+    lastTvQueueKey = queueKey;
     lastTvMuted = Boolean(currentWallTv.muted);
+    lastTvShuffle = Boolean(currentWallTv.shuffle);
+    lastTvSkipNonce = currentWallTv.skipNonce ?? 0;
     lastTvPaused = false;
-  } else if (lastTvMuted !== Boolean(currentWallTv.muted)) {
-    lastTvMuted = Boolean(currentWallTv.muted);
-    postTvMessage({ type: "wall-tv-mute", muted: lastTvMuted });
+  } else {
+    if (queueKey !== lastTvQueueKey && !currentWallTv.playlistId) {
+      lastTvQueueKey = queueKey;
+      postTvMessage({ type: "wall-tv-queue", queue });
+    }
+    if (lastTvMuted !== Boolean(currentWallTv.muted)) {
+      lastTvMuted = Boolean(currentWallTv.muted);
+      postTvMessage({ type: "wall-tv-mute", muted: lastTvMuted });
+    }
+    if (lastTvShuffle !== Boolean(currentWallTv.shuffle)) {
+      lastTvShuffle = Boolean(currentWallTv.shuffle);
+      postTvMessage({ type: "wall-tv-shuffle", shuffle: lastTvShuffle });
+    }
+    const nextSkip = currentWallTv.skipNonce ?? 0;
+    if (lastTvSkipNonce !== null && nextSkip > lastTvSkipNonce && currentWallTv.skipDir) {
+      lastTvSkipNonce = nextSkip;
+      postTvMessage({ type: "wall-tv-skip", dir: currentWallTv.skipDir });
+    }
   }
 
   wrap.hidden = !show;

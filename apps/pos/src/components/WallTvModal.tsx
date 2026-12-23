@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { api, type WallTvLayout, type WallTvState } from '../api.ts'
 import { Modal } from './Modal.tsx'
 
-const RECENTS_KEY = 'kennko-pos-wall-tv-recents'
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/
 const PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{10,64}$/
 const YOUTUBE_HOSTS = new Set([
@@ -50,29 +49,6 @@ function parsePreview(raw: string): { videoId: string | null; playlistId: string
   return { videoId, playlistId }
 }
 
-function loadRecents(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENTS_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).slice(0, 5) : []
-  } catch {
-    return []
-  }
-}
-
-function saveRecent(url: string): string[] {
-  const clean = url.trim()
-  if (!clean) return loadRecents()
-  const next = [clean, ...loadRecents().filter((u) => u !== clean)].slice(0, 5)
-  try {
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
-  } catch {
-    /* ignore storage quota */
-  }
-  return next
-}
-
 export function WallTvModal({
   current,
   notify,
@@ -82,24 +58,30 @@ export function WallTvModal({
   notify: (msg: string) => void
   onClose: () => void
 }) {
-  const [url, setUrl] = useState(() => current?.url ?? '')
-  const [muted, setMuted] = useState(() => current?.muted ?? false)
-  const [layout, setLayout] = useState<WallTvLayout>(() => current?.layout ?? 'full')
-  const [recents, setRecents] = useState<string[]>(() => loadRecents())
+  const [urlInput, setUrlInput] = useState('')
   const [busy, setBusy] = useState(false)
 
   const enabled = Boolean(current?.enabled)
-  const parsed = useMemo(() => parsePreview(url), [url])
+  const tracks = current?.tracks ?? []
+  const currentIndex = current?.currentIndex ?? 0
+  const activeTrack = tracks[currentIndex] ?? null
+  const muted = Boolean(current?.muted)
+  const shuffle = Boolean(current?.shuffle)
+  const layout: WallTvLayout = current?.layout === 'stage' ? 'stage' : 'full'
+  const parsed = useMemo(() => parsePreview(urlInput), [urlInput])
+  const canSkip = tracks.length > 1 || Boolean(activeTrack?.playlistId)
 
-  async function apply(patch: { enabled?: boolean; url?: string; muted?: boolean; layout?: WallTvLayout }, toastMsg: string, closeAfter = false) {
+  async function send(
+    patch: Parameters<typeof api.setWallTv>[0],
+    toastMsg?: string,
+    opts?: { clearInput?: boolean; closeAfter?: boolean },
+  ) {
     setBusy(true)
     try {
-      const res = await api.setWallTv(patch)
-      if (res.wallTv.url && res.wallTv.enabled) {
-        setRecents(saveRecent(res.wallTv.url))
-      }
-      notify(toastMsg)
-      if (closeAfter) onClose()
+      await api.setWallTv(patch)
+      if (opts?.clearInput) setUrlInput('')
+      if (toastMsg) notify(toastMsg)
+      if (opts?.closeAfter) onClose()
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not update Kennko Wall TV.')
     } finally {
@@ -109,25 +91,45 @@ export function WallTvModal({
 
   return (
     <Modal title="Kennko Wall TV" onClose={onClose}>
-      <div className="stack">
+      <div className="stack" style={{ gap: 12, minWidth: 0 }}>
+        {/* Live status banner */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 10,
             padding: '10px 14px',
             borderRadius: 12,
             background: enabled ? '#eef4ff' : '#f8fafc',
             border: enabled ? '2px solid #0055FF' : '2px solid #dbe4ff',
-            fontWeight: 800,
           }}
         >
-          <span>{enabled ? 'TV Mode is ON on the projector' : 'TV Mode is OFF (Cat Cafe live)'}</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 900, fontSize: 14 }}>
+              {enabled ? 'Playing on Kennko Wall' : 'TV Mode OFF · Cat Cafe live'}
+            </div>
+            {activeTrack ? (
+              <div
+                className="muted"
+                style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {enabled ? 'Now: ' : 'Ready: '}
+                {activeTrack.title}
+              </div>
+            ) : (
+              <div className="muted" style={{ fontSize: 12 }}>
+                Add YouTube videos or playlists below — auto-plays next in order.
+              </div>
+            )}
+          </div>
           <span
             style={{
-              padding: '3px 10px',
+              flex: 'none',
+              padding: '4px 10px',
               borderRadius: 999,
               fontSize: 12,
+              fontWeight: 900,
               background: enabled ? '#0055FF' : '#cbd5e1',
               color: enabled ? '#fff' : '#0f172a',
             }}
@@ -136,112 +138,284 @@ export function WallTvModal({
           </span>
         </div>
 
-        <label className="stack" style={{ gap: 6 }}>
-          <span style={{ fontWeight: 700, fontSize: 14 }}>YouTube Video or Playlist Link</span>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=... or playlist URL"
-              style={{ flex: 1, minHeight: 44, padding: '8px 12px', borderRadius: 10, border: '2px solid #cbd5e1', fontSize: 15 }}
-            />
-            {url ? (
-              <button type="button" className="btn btn-quiet" onClick={() => setUrl('')} disabled={busy}>
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {!url.trim()
-              ? 'Supports youtube.com, youtu.be, live streams, shorts, playlists, or a raw 11-char video ID.'
-              : parsed
-                ? `Valid YouTube link (${[parsed.videoId ? `Video: ${parsed.videoId}` : null, parsed.playlistId ? `Playlist: ${parsed.playlistId.slice(0, 14)}…` : null].filter(Boolean).join(' · ')})`
-                : 'Not a recognized YouTube link yet.'}
-          </span>
-        </label>
-
-        {recents.length > 0 ? (
-          <div className="stack" style={{ gap: 6, minWidth: 0 }}>
-            <span className="muted" style={{ fontSize: 12, fontWeight: 700 }}>Recent links</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, minWidth: 0 }}>
-              {recents.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className="btn btn-quiet"
-                  style={{ fontSize: 12, padding: '6px 10px', height: 'auto', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                  onClick={() => setUrl(item)}
-                  disabled={busy}
-                >
-                  {item.replace(/^https?:\/\/(www\.)?/, '').slice(0, 34)}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button
-            type="button"
-            className={!muted ? 'btn btn-primary' : 'btn btn-quiet'}
-            disabled={busy}
-            onClick={() => {
-              const nextMuted = !muted
-              setMuted(nextMuted)
-              if (enabled) {
-                void apply({ muted: nextMuted }, nextMuted ? 'Wall TV muted.' : 'Wall TV sound ON.')
-              }
-            }}
-          >
-            {muted ? 'Muted (Tap for Sound)' : 'Sound ON (Tap to Mute)'}
-          </button>
-
+        {/* Quick playback & projector controls */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
           <button
             type="button"
             className="btn btn-quiet"
-            disabled={busy}
-            onClick={() => {
-              const nextLayout: WallTvLayout = layout === 'full' ? 'stage' : 'full'
-              setLayout(nextLayout)
-              if (enabled) {
-                void apply(
-                  { layout: nextLayout },
-                  nextLayout === 'full' ? 'Wall TV set to Full Screen.' : 'Wall TV keeping Order Board visible.',
-                )
-              }
-            }}
+            style={{ padding: '8px 6px', fontSize: 13 }}
+            disabled={busy || !enabled || !canSkip}
+            onClick={() => void send({ action: 'prev' }, 'Previous video')}
+            title="Previous video"
           >
-            {layout === 'full' ? 'Layout: Full Screen' : 'Layout: Keep Orders'}
+            ⏮ Prev
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            style={{ padding: '8px 6px', fontSize: 13 }}
+            disabled={busy || !enabled || !canSkip}
+            onClick={() => void send({ action: 'next' }, 'Skipped to next video')}
+            title="Next video"
+          >
+            Next ⏭
+          </button>
+          <button
+            type="button"
+            className={shuffle ? 'btn btn-primary' : 'btn btn-quiet'}
+            style={{ padding: '8px 6px', fontSize: 13 }}
+            disabled={busy}
+            onClick={() => void send({ shuffle: !shuffle }, !shuffle ? 'Shuffle ON' : 'Shuffle OFF')}
+            title="Toggle shuffle"
+          >
+            🔀 {shuffle ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            className={!muted ? 'btn btn-primary' : 'btn btn-quiet'}
+            style={{ padding: '8px 6px', fontSize: 13 }}
+            disabled={busy}
+            onClick={() => void send({ muted: !muted }, !muted ? 'Wall TV muted' : 'Wall TV sound ON')}
+            title="Toggle sound"
+          >
+            {muted ? '🔇 Mute' : '🔊 On'}
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={busy || !parsed}
-          onClick={() =>
-            void apply(
-              { enabled: true, url: url.trim(), muted, layout },
-              enabled ? 'Updated YouTube video on the Kennko Wall!' : 'Kennko Wall TV turned ON!',
-              true,
-            )
-          }
-        >
-          {enabled ? 'Update Video on Wall' : 'Turn Wall TV ON'}
-        </button>
+        {/* Add YouTube link to playlist */}
+        <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+          <span style={{ fontWeight: 800, fontSize: 13 }}>Add YouTube Video or Playlist Link</span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Paste youtube.com or youtu.be link…"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 42,
+                padding: '8px 10px',
+                borderRadius: 10,
+                border: '2px solid #cbd5e1',
+                fontSize: 14,
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flex: 'none', padding: '0 14px' }}
+              disabled={busy || !parsed}
+              onClick={() =>
+                void send(
+                  { action: 'add', url: urlInput.trim(), playNow: tracks.length === 0 && enabled },
+                  'Added to Wall TV playlist!',
+                  { clearInput: true },
+                )
+              }
+            >
+              + Add
+            </button>
+          </div>
+          {urlInput.trim() ? (
+            <span className="muted" style={{ fontSize: 12 }}>
+              {parsed
+                ? `Valid YouTube link (${[parsed.videoId ? `Video: ${parsed.videoId}` : null, parsed.playlistId ? 'Playlist' : null].filter(Boolean).join(' · ')})`
+                : 'Not a recognized YouTube link yet.'}
+            </span>
+          ) : null}
+        </div>
 
+        {/* Shop Playlist */}
+        <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontWeight: 800, fontSize: 13 }}>
+              Playlist ({tracks.length}) {tracks.length > 1 ? '· auto-plays next' : ''}
+            </span>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              style={{ fontSize: 12, padding: '4px 10px', height: 'auto' }}
+              disabled={busy}
+              onClick={() =>
+                void send(
+                  { layout: layout === 'full' ? 'stage' : 'full' },
+                  layout === 'full' ? 'Keeping Order Board visible.' : 'Switched to Full Screen.',
+                )
+              }
+            >
+              {layout === 'full' ? 'Layout: Full Screen' : 'Layout: Keep Orders'}
+            </button>
+          </div>
+
+          {tracks.length === 0 ? (
+            <div
+              className="muted"
+              style={{
+                padding: '14px 12px',
+                borderRadius: 12,
+                border: '2px dashed #cbd5e1',
+                textAlign: 'center',
+                fontSize: 13,
+              }}
+            >
+              No videos in your playlist yet. Paste any YouTube video or playlist link above and tap <b>+ Add</b>.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gap: 6,
+                maxHeight: 220,
+                overflowY: 'auto',
+                paddingRight: 2,
+              }}
+            >
+              {tracks.map((tr, i) => {
+                const isActive = i === currentIndex
+                return (
+                  <div
+                    key={tr.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 8px',
+                      borderRadius: 10,
+                      border: isActive ? '2px solid #0055FF' : '1.5px solid #dbe4ff',
+                      background: isActive ? '#eef4ff' : '#ffffff',
+                      minWidth: 0,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void send({ action: 'play', trackId: tr.id }, `Playing: ${tr.title}`)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flex: 1,
+                        minWidth: 0,
+                        background: 'transparent',
+                        border: 0,
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        color: 'inherit',
+                        font: 'inherit',
+                      }}
+                    >
+                      {tr.videoId ? (
+                        <img
+                          src={`https://i.ytimg.com/vi/${tr.videoId}/default.jpg`}
+                          alt=""
+                          width={48}
+                          height={36}
+                          style={{ borderRadius: 6, objectFit: 'cover', flex: 'none', background: '#0d1b3d' }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            width: 48,
+                            height: 36,
+                            borderRadius: 6,
+                            background: '#0055FF',
+                            color: '#fff',
+                            fontSize: 11,
+                            fontWeight: 900,
+                            display: 'grid',
+                            placeItems: 'center',
+                            flex: 'none',
+                          }}
+                        >
+                          LIST
+                        </span>
+                      )}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            fontWeight: 800,
+                            fontSize: 13,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {i + 1}. {tr.title}
+                        </div>
+                        <div className="muted" style={{ fontSize: 11 }}>
+                          {isActive && enabled ? '▶ Playing on wall' : tr.playlistId ? 'YouTube Playlist · Tap to play' : 'Tap to play'}
+                        </div>
+                      </div>
+                    </button>
+                    <div style={{ display: 'flex', gap: 4, flex: 'none' }}>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        style={{ padding: '4px 7px', minHeight: 30, fontSize: 12 }}
+                        disabled={busy || i === 0}
+                        onClick={() => void send({ action: 'move', trackId: tr.id, dir: 'up' })}
+                        aria-label="Move up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        style={{ padding: '4px 7px', minHeight: 30, fontSize: 12 }}
+                        disabled={busy || i === tracks.length - 1}
+                        onClick={() => void send({ action: 'move', trackId: tr.id, dir: 'down' })}
+                        aria-label="Move down"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        style={{ padding: '4px 7px', minHeight: 30, fontSize: 12 }}
+                        disabled={busy}
+                        onClick={() => void send({ action: 'remove', trackId: tr.id }, 'Removed from playlist')}
+                        aria-label="Remove"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Main Wall TV ON / OFF button */}
         {enabled ? (
           <button
             type="button"
             className="btn btn-primary"
             style={{ background: 'var(--amber)', color: 'var(--ink)' }}
             disabled={busy}
-            onClick={() => void apply({ enabled: false }, 'Wall TV turned OFF — back to Cat Cafe!', true)}
+            onClick={() => void send({ enabled: false }, 'Wall TV turned OFF — back to Cat Cafe!', { closeAfter: true })}
           >
             Turn Wall TV OFF (Back to Cat Cafe)
           </button>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || (tracks.length === 0 && !parsed)}
+            onClick={() =>
+              tracks.length === 0 && parsed
+                ? void send({ action: 'add', url: urlInput.trim(), playNow: true }, 'Kennko Wall TV turned ON!', {
+                    clearInput: true,
+                    closeAfter: true,
+                  })
+                : void send({ enabled: true }, 'Kennko Wall TV turned ON!', { closeAfter: true })
+            }
+          >
+            Turn Wall TV ON ({tracks.length > 0 ? `${tracks.length} in playlist` : 'Play link'})
+          </button>
+        )}
       </div>
     </Modal>
   )
