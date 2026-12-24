@@ -1,4 +1,4 @@
-import { manilaDay, type CatLook } from '@kennko/core'
+import { ARCADE_GAME_IDS, manilaDay, type ArcadeGameId, type CatLook } from '@kennko/core'
 import type postgres from 'postgres'
 import { ensureCat, NOT_JOINED, type Failure } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
@@ -15,8 +15,8 @@ export const SOLO_WIN_ARCADE_POINTS = 15
 export const SOLO_PLAY_ARCADE_POINTS = 5
 export const SOLO_DAILY_ARCADE_POINT_CAP = 60
 
-export const ARCADE_GAMES = ['derby', 'catch', 'pour', 'hop', 'rush', 'tug', 'hockey', 'twin'] as const
-export type ArcadeGame = (typeof ARCADE_GAMES)[number]
+export const ARCADE_GAMES = ARCADE_GAME_IDS
+export type ArcadeGame = ArcadeGameId
 export type ArcadeMode = 'solo' | 'duel' | 'party'
 
 /** Separate Arcade Leaderboard Points awarded per game finish (distinct from cosmetic points). */
@@ -218,9 +218,11 @@ export async function recordDerbyRace(
       input.winnerCustomerId && validIds.has(input.winnerCustomerId) ? input.winnerCustomerId : null
 
     const game: ArcadeGame = input.game && ARCADE_GAMES.includes(input.game) ? input.game : 'derby'
+    // One person against computer cats is a solo game, whatever the wall calls it. There is no wait between games, so
+    // the full 100 points for beating a computer cat would never run out; the solo rate has a daily cap.
     const isSoloOnlyGame = game === 'hop' || game === 'rush'
     const mode: ArcadeMode =
-      isSoloOnlyGame || (validEntries.length === 1 && input.totalRacers <= 1)
+      isSoloOnlyGame || validEntries.length === 1
         ? 'solo'
         : input.mode === 'solo' || input.mode === 'duel'
           ? input.mode

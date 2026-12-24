@@ -370,13 +370,13 @@ export function App() {
           type="button"
           className="rail-btn"
           onClick={() => setShowDerby(true)}
-          title="Open Cat Derby controls for the Kennko Wall"
+          title="Open an Arcade game on the Kennko Wall"
         >
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 21V4" />
             <path d="M4 5h14l-2.5 4L18 13H4" />
           </svg>
-          <span>Derby</span>
+          <span>Arcade</span>
         </button>
         <button
           type="button"

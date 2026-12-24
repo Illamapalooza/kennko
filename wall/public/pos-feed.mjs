@@ -1,3 +1,4 @@
+import { isWallGame } from "./scene/arcade-list.mjs";
 const WALL_STATUS = { queued: "queued", preparing: "preparing", serving: "serving", done: "done", voided: "cancelled" };
 
 /**
@@ -64,7 +65,7 @@ export function fromPosFeed(feed, baristas) {
           derbyCommand: {
             id: Math.floor(feed.derbyCommand.id),
             action: feed.derbyCommand.action,
-            game: ["derby", "catch", "pour"].includes(feed.derbyCommand.game) ? feed.derbyCommand.game : "derby",
+            game: isWallGame(feed.derbyCommand.game) ? feed.derbyCommand.game : "derby",
           },
         }
       : {}),

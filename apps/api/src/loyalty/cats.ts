@@ -125,7 +125,7 @@ export async function buyCosmetic(
 
   const points = await arcadeBalance(tx, customerId)
   if (points < item.price_points) {
-    return fail(409, 'NOT_ENOUGH_POINTS', `You need ${item.price_points - points} more arcade points. Play Wall Arcade minigames to earn them.`)
+    return fail(409, 'NOT_ENOUGH_POINTS', `You need ${item.price_points - points} more arcade points. Play the Arcade to earn them.`)
   }
   await tx`
     insert into customer_cosmetics (customer_id, cosmetic_id, acquired_at)

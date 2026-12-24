@@ -1,20 +1,13 @@
 import { useState } from 'react'
+import { WALL_GAMES, wallGameTitle, type WallGameId } from '@kennko/core'
 import { api } from '../api.ts'
 import { Modal } from './Modal.tsx'
 
-type ArcadeGame = 'derby' | 'catch' | 'pour'
-
-const GAMES: { id: ArcadeGame; label: string; desc: string }[] = [
-  { id: 'derby', label: 'Cat Derby', desc: 'Tap fast + Espresso Boost sprint' },
-  { id: 'catch', label: 'Bean Catch', desc: 'Run left/right catching coffee treats' },
-  { id: 'pour', label: 'Perfect Pour', desc: 'Hold & release to pour 5 Kennko drinks' },
-]
-
 export function DerbyModal({ notify, onClose }: { notify: (msg: string) => void; onClose: () => void }) {
-  const [game, setGame] = useState<ArcadeGame>('derby')
+  const [game, setGame] = useState<WallGameId>('tanks')
   const [busy, setBusy] = useState(false)
 
-  const currentLabel = GAMES.find((g) => g.id === game)?.label ?? 'Cat Derby'
+  const currentLabel = wallGameTitle(game)
 
   async function send(action: 'open' | 'start' | 'cancel', msg: string) {
     setBusy(true)
@@ -30,11 +23,11 @@ export function DerbyModal({ notify, onClose }: { notify: (msg: string) => void;
   }
 
   return (
-    <Modal title="Kennko Wall Arcade" onClose={onClose}>
+    <Modal title="Arcade" onClose={onClose}>
       <div className="stack">
-        <p className="muted">Pick a minigame to open on the projector wall. Waits for players until 6/6 or until you tap Start.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-          {GAMES.map((g) => (
+        <p className="muted">Pick a game to open on the wall. It starts when the seats are full, or when you tap Start. Computer cats fill in if only one customer has joined.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+          {WALL_GAMES.map((g) => (
             <button
               key={g.id}
               type="button"
@@ -42,12 +35,12 @@ export function DerbyModal({ notify, onClose }: { notify: (msg: string) => void;
               style={{ flexDirection: 'column', gap: 2, padding: '10px 8px', height: 'auto' }}
               onClick={() => setGame(g.id)}
             >
-              <span>{g.label}</span>
+              <span>{g.title}</span>
             </button>
           ))}
         </div>
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          <b>{currentLabel}:</b> {GAMES.find((g) => g.id === game)?.desc}
+          <b>{currentLabel}:</b> {WALL_GAMES.find((g) => g.id === game)?.how}
         </p>
         <button
           type="button"

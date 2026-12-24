@@ -1,10 +1,10 @@
-// Pure 2-Player Kennko Wall Arcade engines: Tug-of-Brew (1v1), Cafe Air Hockey (1v1), and Twin Baristas (2P Co-op).
-// Zero DOM/network dependencies; auto-starts at 2/2 humans (no POS tap required).
+// Pure 2-player Kennko Arcade engines: Tug-of-Brew (1v1), Cafe Air Hockey (1v1), and Twin Baristas (2P Co-op).
+// Zero DOM/network dependencies; auto-starts at 2/2 cats, or when the host starts early with a computer cat.
+import { HOUSE_CATS } from "./derby.mjs";
 
 export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
 export const DUEL_COUNTDOWN_MS = 3_000;
 export const DUEL_PODIUM_MS = 8_000;
-export const DUEL_COOLDOWN_MS = 15_000;
 export const TUG_DURATION_MS = 30_000;
 export const HOCKEY_DURATION_MS = 45_000;
 export const HOCKEY_GOALS_TO_WIN = 5;
@@ -19,7 +19,7 @@ export function makeRoomCode(rand = Math.random) {
   return out;
 }
 
-function defaultId() {
+export function defaultId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -27,7 +27,7 @@ function defaultId() {
   });
 }
 
-function cleanLook(raw) {
+export function cleanLook(raw) {
   if (!raw || typeof raw.coat !== "string") return { coat: "ginger" };
   const out = { coat: raw.coat };
   for (const slot of ["hat", "face", "neck", "held"]) {
@@ -36,7 +36,22 @@ function cleanLook(raw) {
   return out;
 }
 
-const cleanName = (raw) => (typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 16) : "Cat");
+/** Fills a waiting lobby to two cats, which starts it. An empty lobby cannot start. */
+export function startEarly({ phase, players, join, raceId }) {
+  if (phase !== "lobby" || !players.some((p) => !p.isBot)) return { ok: false };
+  const seat = HOUSE_CATS.find((b) => !players.some((p) => p.id === b.id));
+  return { ok: players.length >= 2 || join({ customerId: seat.id, name: seat.name, look: seat.look, isBot: true }).ok, raceId };
+}
+
+/** Only people have results to save; with no person left there is nothing to send. */
+export function humansOnly(payload, players) {
+  const isBot = (id) => players.some((p) => p.id === id && p.isBot);
+  const entries = payload.entries.filter((e) => !isBot(e.customerId)).map((e) => ({ ...e, finishTimeMs: Math.min(60_000, e.finishTimeMs) }));
+  if (!entries.length) return null;
+  return { ...payload, entries, winnerCustomerId: payload.winnerCustomerId && isBot(payload.winnerCustomerId) ? null : payload.winnerCustomerId };
+}
+
+export const cleanName = (raw) => (typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 16) : "Cat");
 
 /**
  * 1) Tug-of-Brew (1v1 Versus): rapid-tap tug-of-war over a giant iced latte (or Doomsday Multiverse Relic).
@@ -73,7 +88,6 @@ export function createTugOfBrewEngine(opts = {}) {
   function join(player) {
     const t = now();
     if (!player || typeof player.customerId !== "string" || !player.customerId) return { ok: false, reason: "INVALID_PLAYER" };
-    if (phase === "cooldown") return { ok: false, reason: "COOLDOWN", remainingMs: Math.max(0, phaseEndsAt - t) };
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
 
     const existing = players.find((p) => p.id === player.customerId);
@@ -97,7 +111,7 @@ export function createTugOfBrewEngine(opts = {}) {
       id: player.customerId,
       name: cleanName(player.name),
       look: cleanLook(player.look),
-      isBot: false,
+      isBot: player.isBot === true,
       lane,
       score: 0,
       rank: lane + 1,
@@ -148,7 +162,7 @@ export function createTugOfBrewEngine(opts = {}) {
     if (winner) { winner.rank = 1; winner.score = Math.max(100, Math.round(Math.abs(rope))); }
     if (loser) { loser.rank = 2; loser.score = Math.max(0, Math.round(100 - Math.abs(rope))); }
     const elapsed = Math.max(5000, Math.round(t - startedAt));
-    lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: false, score: winner.score } : null;
+    lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: winner.isBot, score: winner.score } : null;
     const entries = players.map((p) => ({
       customerId: p.id,
       rank: p.rank,
@@ -157,7 +171,7 @@ export function createTugOfBrewEngine(opts = {}) {
       usedBoost: p.usedBoost,
     }));
     enter("podium", DUEL_PODIUM_MS, t);
-    return {
+    return humansOnly({
       raceId,
       game: "tug",
       mode: "duel",
@@ -168,7 +182,7 @@ export function createTugOfBrewEngine(opts = {}) {
       winnerTimeMs: elapsed,
       winnerCustomerId: winner?.id ?? null,
       entries,
-    };
+    }, players);
   }
 
   function tick() {
@@ -202,11 +216,6 @@ export function createTugOfBrewEngine(opts = {}) {
       return events;
     }
     if (phase === "podium" && t >= phaseEndsAt) {
-      enter("cooldown", DUEL_COOLDOWN_MS, t);
-      events.push({ type: "cooldownStarted" });
-      return events;
-    }
-    if (phase === "cooldown" && t >= phaseEndsAt) {
       reset();
       events.push({ type: "idle" });
     }
@@ -237,7 +246,7 @@ export function createTugOfBrewEngine(opts = {}) {
       rope: Number(rope.toFixed(1)),
       winner: lastWinner,
       racers: players.map((p) => ({
-        id: p.id, name: p.name, look: p.look, isBot: false, lane: p.lane,
+        id: p.id, name: p.name, look: p.look, isBot: p.isBot, lane: p.lane,
         progress: Math.round(p.lane === 0 ? Math.max(0, 50 - rope / 2) : Math.max(0, 50 + rope / 2)),
         score: p.score, rank: p.rank, boosted: phase === "racing" && t < p.boostUntil, usedBoost: p.usedBoost, finishedMs: null,
       })),
@@ -286,7 +295,8 @@ export function createTugOfBrewEngine(opts = {}) {
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
     closeLobby,
-    startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
+    /** The lobby's host may start early: a computer cat takes the empty seat. */
+    startRace() { return startEarly({ phase, players, join, raceId }); },
     input, applyHostFrame, tick, snapshot, reset,
   };
 }
@@ -333,7 +343,6 @@ export function createAirHockeyEngine(opts = {}) {
   function join(player) {
     const t = now();
     if (!player || typeof player.customerId !== "string" || !player.customerId) return { ok: false, reason: "INVALID_PLAYER" };
-    if (phase === "cooldown") return { ok: false, reason: "COOLDOWN", remainingMs: Math.max(0, phaseEndsAt - t) };
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
 
     const existing = players.find((p) => p.id === player.customerId);
@@ -357,7 +366,7 @@ export function createAirHockeyEngine(opts = {}) {
       id: player.customerId,
       name: cleanName(player.name),
       look: cleanLook(player.look),
-      isBot: false,
+      isBot: player.isBot === true,
       lane,
       y: 50,
       dir: 0,
@@ -385,9 +394,9 @@ export function createAirHockeyEngine(opts = {}) {
     ordered.forEach((p, i) => { p.rank = i + 1; });
     const winner = ordered[0];
     const elapsed = Math.max(5000, Math.round(t - startedAt));
-    lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: false, score: winner.score } : null;
+    lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: winner.isBot, score: winner.score } : null;
     enter("podium", DUEL_PODIUM_MS, t);
-    return {
+    return humansOnly({
       raceId,
       game: "hockey",
       mode: "duel",
@@ -401,7 +410,7 @@ export function createAirHockeyEngine(opts = {}) {
         customerId: p.id, rank: p.rank, finishTimeMs: elapsed,
         tapCount: Math.min(300, Math.max(10, p.inputCount * 2)), usedBoost: false,
       })),
-    };
+    }, players);
   }
 
   function tick(dtMs) {
@@ -466,8 +475,7 @@ export function createAirHockeyEngine(opts = {}) {
       }
       return events;
     }
-    if (phase === "podium" && t >= phaseEndsAt) { enter("cooldown", DUEL_COOLDOWN_MS, t); events.push({ type: "cooldownStarted" }); return events; }
-    if (phase === "cooldown" && t >= phaseEndsAt) { reset(); events.push({ type: "idle" }); }
+    if (phase === "podium" && t >= phaseEndsAt) { reset(); events.push({ type: "idle" }); }
     return events;
   }
 
@@ -488,7 +496,7 @@ export function createAirHockeyEngine(opts = {}) {
       puck: { x: Number(puck.x.toFixed(1)), y: Number(puck.y.toFixed(1)) },
       winner: lastWinner,
       racers: players.map((p) => ({
-        id: p.id, name: p.name, look: p.look, isBot: false, lane: p.lane,
+        id: p.id, name: p.name, look: p.look, isBot: p.isBot, lane: p.lane,
         y: Number(p.y.toFixed(1)), progress: Math.round((p.score / HOCKEY_GOALS_TO_WIN) * 100),
         score: p.score, rank: p.rank, boosted: false, usedBoost: false, finishedMs: null,
       })),
@@ -539,7 +547,8 @@ export function createAirHockeyEngine(opts = {}) {
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
     closeLobby,
-    startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
+    /** The lobby's host may start early: a computer cat takes the empty seat. */
+    startRace() { return startEarly({ phase, players, join, raceId }); },
     input, applyHostFrame, tick, snapshot, reset,
   };
 }
@@ -593,7 +602,6 @@ export function createTwinBaristasEngine(opts = {}) {
   function join(player) {
     const t = now();
     if (!player || typeof player.customerId !== "string" || !player.customerId) return { ok: false, reason: "INVALID_PLAYER" };
-    if (phase === "cooldown") return { ok: false, reason: "COOLDOWN", remainingMs: Math.max(0, phaseEndsAt - t) };
     if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
 
     const existing = players.find((p) => p.id === player.customerId);
@@ -617,7 +625,7 @@ export function createTwinBaristasEngine(opts = {}) {
       id: player.customerId,
       name: cleanName(player.name),
       look: cleanLook(player.look),
-      isBot: false,
+      isBot: player.isBot === true,
       lane, // 0 = Brewer, 1 = Finisher
       score: 0,
       rank: 1,
@@ -665,7 +673,7 @@ export function createTwinBaristasEngine(opts = {}) {
     const teamName = players.map((p) => p.name).join(" & ").slice(0, 16) || "Baristas";
     lastWinner = { id: players[0]?.id ?? null, name: teamName, look: players[0]?.look, isBot: false, score: teamScore };
     enter("podium", DUEL_PODIUM_MS, t);
-    return {
+    return humansOnly({
       raceId,
       game: "twin",
       mode: "duel",
@@ -682,7 +690,7 @@ export function createTwinBaristasEngine(opts = {}) {
         tapCount: Math.min(300, Math.max(10, p.inputCount * 2)),
         usedBoost: false,
       })),
-    };
+    }, players);
   }
 
   function tick() {
@@ -706,8 +714,7 @@ export function createTwinBaristasEngine(opts = {}) {
       events.push({ type: "raceFinished", payload, winner: lastWinner });
       return events;
     }
-    if (phase === "podium" && t >= phaseEndsAt) { enter("cooldown", DUEL_COOLDOWN_MS, t); events.push({ type: "cooldownStarted" }); return events; }
-    if (phase === "cooldown" && t >= phaseEndsAt) { reset(); events.push({ type: "idle" }); }
+    if (phase === "podium" && t >= phaseEndsAt) { reset(); events.push({ type: "idle" }); }
     return events;
   }
 
@@ -729,7 +736,7 @@ export function createTwinBaristasEngine(opts = {}) {
       ticket, step,
       winner: lastWinner,
       racers: players.map((p) => ({
-        id: p.id, name: p.name, look: p.look, isBot: false, lane: p.lane,
+        id: p.id, name: p.name, look: p.look, isBot: p.isBot, lane: p.lane,
         progress: Math.min(100, Math.round((teamScore / TWIN_TARGET_SCORE) * 100)),
         score: teamScore, rank: 1, boosted: false, usedBoost: false, finishedMs: null,
       })),
@@ -775,7 +782,8 @@ export function createTwinBaristasEngine(opts = {}) {
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
     closeLobby,
-    startRace() { if (players.length >= 2 && phase === "lobby") { startCountdownNow(now()); return { ok: true, raceId }; } return { ok: false }; },
+    /** The lobby's host may start early: a computer cat takes the empty seat. */
+    startRace() { return startEarly({ phase, players, join, raceId }); },
     input, applyHostFrame, tick, snapshot, reset,
   };
 }

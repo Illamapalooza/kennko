@@ -1,7 +1,9 @@
 // Shared pure pixel-art arcade renderer (288x152) used by BOTH the Kennko Wall projector
 // AND players' mobile phone screens (zero DOM access; byte-identical copy in apps/web/lib/cafe/scene/arcade-render.mjs).
 import { drawFatCat, BLUE, AMBER, INK } from "./cats.mjs";
+import { drawMicroFrame } from "./micro-render.mjs";
 import { TRACK_LENGTH } from "./derby.mjs";
+import { buildMaze, tanksView, TANKS_WINS_TO_FINISH } from "./tanks.mjs";
 
 export const ARCADE_W = 288;
 export const ARCADE_H = 152;
@@ -14,7 +16,7 @@ const W = ARCADE_W;
 const H = ARCADE_H;
 const SPECTATOR_COATS = ["ginger", "tuxedo", "white", "calico", "cream", "tabby", "siamese", "black"];
 
-/** Deterministic mulberry32 PRNG so every phone spawns identical Bean Catch treats & Pour drinks from one seed. */
+/** Deterministic mulberry32 PRNG so every phone gets the same match from one seed. */
 export function seededRandom(seed) {
   let a = (Number(seed) >>> 0) || 0x9e3779b9;
   return () => {
@@ -24,26 +26,6 @@ export function seededRandom(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-// Pixel-art falling items for Bean Catch (8x8)
-const ITEM_SPRITES = {
-  bean: {
-    c: { o: INK, b: "#6b3e26", l: "#9c623e", h: "#c48b5c" },
-    rows: ["..oooo..", ".obbbbo.", "obbhobbo", "obbobblo", "obboobbo", "obbbobbo", ".obbbbo.", "..oooo.."],
-  },
-  matcha: {
-    c: { o: INK, g: "#3fa34d", l: "#72d67d", w: "#e8ffe8" },
-    rows: ["..oooo..", ".ogllgo.", "ogwllggo", "oggggggo", "oggggggo", "oooooooo", "..oooo.."],
-  },
-  cup: {
-    c: { o: INK, b: BLUE, a: AMBER, w: "#ffffff" },
-    rows: ["....oo..", "...oao..", ".oooooo.", "oowwwwoo", "ooaaaaoo", ".obbbbo.", ".obbbbo.", "..oooo.."],
-  },
-  spill: {
-    c: { o: INK, r: "#e63946", i: "#74c0fc", w: "#ffffff" },
-    rows: ["...oo...", "..oiio..", ".oiwwio.", "oiiiiiio", "orriirro", ".orrrro.", "..oooo.."],
-  },
-};
 
 function drawBrickWall(ctx, x, y, w, h, doom) {
   ctx.fillStyle = doom ? "#10281e" : "#8f4a32";
@@ -267,197 +249,6 @@ export function drawDerbyCanvas(ctx, snap, tSec, opts = {}) {
   }
 }
 
-export function drawCatchCanvas(ctx, snap, tSec, opts = {}) {
-  const doom = Boolean(opts.doom);
-  const highlightId = opts.highlightId ?? null;
-  ctx.fillStyle = doom ? "#071a12" : "#dbeafe";
-  ctx.fillRect(0, 0, W, 72);
-  ctx.fillStyle = doom ? "#0e2b1d" : "#fef3e2";
-  ctx.fillRect(0, 52, W, 72);
-
-  ctx.fillStyle = doom ? "#113a25" : "#4a8b4f";
-  for (let bx = 0; bx < W; bx += 22) {
-    ctx.fillRect(bx, 74 + ((bx / 22) % 2) * 3, 24, 24);
-    ctx.fillStyle = doom ? "#1b593a" : "#62a964";
-    ctx.fillRect(bx + 3, 76 + ((bx / 22) % 2) * 3, 14, 8);
-    ctx.fillStyle = doom ? "#113a25" : "#4a8b4f";
-  }
-  ctx.fillStyle = doom ? "#1f3a2e" : "#8c5a37";
-  ctx.fillRect(0, 92, W, 32);
-  ctx.fillStyle = doom ? "#142920" : "#6b4226";
-  for (let fx = 0; fx < W; fx += 14) ctx.fillRect(fx, 92, 1, 32);
-  ctx.fillRect(0, 92, W, 1);
-  ctx.fillRect(0, 102, W, 2);
-
-  for (let ax = 0; ax < W; ax += 18) {
-    const even = (ax / 18) % 2 === 0;
-    ctx.fillStyle = even ? (doom ? "#15803d" : BLUE) : (doom ? "#111f19" : "#fff9f0");
-    ctx.fillRect(ax, 20, 18, 12);
-    ctx.fillRect(ax + 2, 32, 14, 2);
-    ctx.fillStyle = INK;
-    ctx.fillRect(ax, 34, 18, 1);
-  }
-  for (let bx = 18; bx < W - 10; bx += 36) {
-    ctx.fillStyle = doom ? "#4ade80" : AMBER;
-    ctx.fillRect(bx, 35, 3, 3);
-    ctx.fillStyle = "#fff9d6";
-    ctx.fillRect(bx + 1, 35, 1, 2);
-    ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.14)" : "rgba(255, 214, 112, 0.16)";
-    ctx.fillRect(bx - 4, 34, 11, 10);
-  }
-
-  const floorY = 124;
-  ctx.fillStyle = INK;
-  ctx.fillRect(0, floorY - 1, W, 2);
-  for (let fy = floorY; fy < H; fy += 8) {
-    for (let fx = 0; fx < W; fx += 12) {
-      ctx.fillStyle = doom
-        ? ((((fx / 12) | 0) + ((fy / 8) | 0)) % 2 === 0 ? "#183326" : "#11241b")
-        : ((((fx / 12) | 0) + ((fy / 8) | 0)) % 2 === 0 ? "#e7d8c3" : "#f5ecdf");
-      ctx.fillRect(fx, fy, 12, 8);
-    }
-  }
-
-  for (const it of snap.items ?? []) {
-    const ix = Math.round((it.x / 100) * (W - 24) + 12);
-    const iy = Math.round(36 + (it.y / 100) * (floorY - 36));
-    drawItemSprite(ctx, it.kind, ix, iy);
-  }
-
-  for (const r of snap.racers ?? []) {
-    const cx = Math.round(((r.x ?? 50) / 100) * (W - 28) + 14);
-    const footY = floorY + 2;
-    const moving = snap.phase === "racing" && (r.dir ?? 0) !== 0;
-
-    ctx.fillStyle = "rgba(26, 35, 64, 0.20)";
-    ctx.fillRect(cx - 7, footY - 1, 14, 2);
-
-    if (r.boosted) {
-      ctx.fillStyle = doom ? "#4ade80" : AMBER;
-      ctx.fillRect((r.facing ?? 1) > 0 ? cx - 16 : cx + 9, footY - 9, 7, 4);
-    }
-
-    drawFatCat(ctx, cx, footY, r.look ?? { coat: "ginger" }, {
-      state: moving ? "walk" : r.boosted ? "happy" : "idle",
-      t: moving ? tSec * (r.boosted ? 2.0 : 1.5) : tSec,
-      seed: r.lane * 5,
-      flip: (r.facing ?? 1) < 0,
-    });
-
-    if (highlightId && r.id === highlightId) {
-      drawSelfMarker(ctx, cx, footY - 19);
-    }
-
-    if (r.dizzy) {
-      const spin = Math.round(Math.sin(tSec * 18) * 4);
-      ctx.fillStyle = AMBER;
-      ctx.fillRect(cx - 2 + spin, footY - 19, 2, 2);
-      ctx.fillRect(cx + 2 - spin, footY - 18, 2, 2);
-    }
-  }
-}
-
-export function drawPourCanvas(ctx, snap, tSec, opts = {}) {
-  const doom = Boolean(opts.doom);
-  const highlightId = opts.highlightId ?? null;
-  drawBrickWall(ctx, 0, 0, W, 50, doom);
-  ctx.fillStyle = doom ? "#0d2219" : "#f7f1e7";
-  ctx.fillRect(0, 50, W, 68);
-  ctx.fillStyle = doom ? "rgba(74, 222, 128, 0.10)" : "rgba(26, 35, 64, 0.08)";
-  for (let ty = 50; ty < 118; ty += 9) {
-    ctx.fillRect(0, ty, W, 1);
-    const off = (Math.floor((ty - 50) / 9) % 2) * 9;
-    for (let tx = off; tx < W; tx += 18) ctx.fillRect(tx, ty, 1, 9);
-  }
-  ctx.fillStyle = INK; ctx.fillRect(62, 43, 42, 4); ctx.fillRect(184, 43, 42, 4);
-  ctx.fillStyle = doom ? "#22573d" : "#b37943"; ctx.fillRect(63, 44, 40, 2); ctx.fillRect(185, 44, 40, 2);
-  for (const [bx, col] of [[68, BLUE], [79, AMBER], [90, "#6b4226"], [190, AMBER], [201, BLUE], [212, "#3fae5a"]]) {
-    ctx.fillStyle = INK; ctx.fillRect(bx, 35, 8, 8);
-    ctx.fillStyle = doom ? "#16a34a" : col; ctx.fillRect(bx + 1, 36, 6, 6);
-    ctx.fillStyle = "#ffffff"; ctx.fillRect(bx + 2, 38, 4, 2);
-  }
-  for (const lx of [72, 144, 216]) drawPendantLamp(ctx, lx, 0, doom);
-
-  const counterY = 118;
-  drawOakCounter(ctx, counterY, doom);
-
-  const racers = snap.racers ?? [];
-  const count = Math.max(1, racers.length);
-  const slotW = (W - 20) / count;
-  const drink = snap.drink ?? { color: "#c98b54", foam: "#fff6e8", targetMin: 64, targetMax: 78 };
-
-  for (let i = 0; i < racers.length; i++) {
-    const r = racers[i];
-    const cx = Math.round(10 + slotW * (i + 0.5));
-    const cupW = 24;
-    const cupH = 54;
-    const cupX = Math.round(cx - cupW / 2 - 5);
-    const cupY = counterY - cupH;
-
-    ctx.fillStyle = INK;
-    ctx.fillRect(cx - 10, 26, 12, 10);
-    ctx.fillStyle = "#9ca3af";
-    ctx.fillRect(cx - 9, 27, 10, 8);
-    ctx.fillStyle = "#e5e7eb";
-    ctx.fillRect(cx - 8, 28, 3, 6);
-    ctx.fillStyle = AMBER;
-    ctx.fillRect(cx - 6, 36, 4, 3);
-
-    if (r.pouring) {
-      const wobble = Math.round(Math.sin(tSec * 28 + i));
-      ctx.fillStyle = drink.color ?? "#c98b54";
-      ctx.fillRect(cx - 5 + wobble, 39, 3, cupY + cupH - 39);
-    }
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-    ctx.fillRect(cupX, cupY, cupW, cupH);
-
-    const fillPct = Math.min(100, Math.max(0, r.fill ?? 0));
-    const liqH = Math.round((cupH - 4) * (fillPct / 100));
-    if (liqH > 0) {
-      const liqY = cupY + cupH - 2 - liqH;
-      ctx.fillStyle = drink.color ?? "#c98b54";
-      ctx.fillRect(cupX + 2, liqY, cupW - 4, liqH);
-      ctx.fillStyle = drink.foam ?? "#fff6e8";
-      ctx.fillRect(cupX + 2, liqY, cupW - 4, Math.min(4, liqH));
-      if (liqH > 8) {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
-        ctx.fillRect(cupX + 5, liqY + 3, 5, 4);
-        ctx.fillRect(cupX + 13, liqY + 4, 5, 4);
-      }
-    }
-
-    const tTop = Math.round(cupY + cupH - 2 - (cupH - 4) * (drink.targetMax / 100));
-    const tBot = Math.round(cupY + cupH - 2 - (cupH - 4) * (drink.targetMin / 100));
-    ctx.fillStyle = "rgba(63, 174, 90, 0.35)";
-    ctx.fillRect(cupX + 1, tTop, cupW - 2, Math.max(3, tBot - tTop));
-    ctx.fillStyle = "#2b9348";
-    ctx.fillRect(cupX - 2, tTop, cupW + 4, 1);
-    ctx.fillRect(cupX - 2, tBot, cupW + 4, 1);
-
-    if (r.roundResult === "OVERFLOW!") {
-      ctx.fillStyle = drink.color ?? "#c98b54";
-      ctx.fillRect(cupX - 4, cupY + 1, 4, 12);
-      ctx.fillRect(cupX + cupW, cupY + 2, 4, 10);
-    }
-
-    ctx.strokeStyle = highlightId && r.id === highlightId ? AMBER : INK;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cupX, cupY, cupW, cupH);
-
-    const catState = r.roundResult === "PERFECT!" ? "happy" : r.pouring ? "barista_pour" : "idle";
-    drawFatCat(ctx, cupX + cupW + 10, counterY, r.look ?? { coat: "ginger" }, {
-      state: catState,
-      apron: false,
-      t: tSec,
-      seed: i * 11,
-    });
-    if (highlightId && r.id === highlightId) {
-      drawSelfMarker(ctx, cupX + Math.floor(cupW / 2), cupY - 4);
-    }
-  }
-}
-
 export function drawTugCanvas(ctx, snap, tSec, opts = {}) {
   const doom = Boolean(opts.doom);
   const highlightId = opts.highlightId ?? null;
@@ -642,14 +433,128 @@ export function drawTwinCanvas(ctx, snap, tSec, opts = {}) {
   ctx.fillRect(cupX + 2, 93, 8, 7);
 }
 
-/** Dispatch helper that renders any of the 6 Kennko arcade games onto a 288x152 canvas context. */
+/** One colour per cat, by lane: tank, beans and score pips all share it. */
+export const TANK_COLORS = [BLUE, AMBER, "#ff6f91", "#3fae5a"];
+
+let tankMaze = null;
+function mazeFor(seed, cats) {
+  if (!tankMaze || tankMaze.seed !== seed || tankMaze.cats !== cats) tankMaze = { seed, cats, maze: buildMaze(seed, cats) };
+  return tankMaze.maze;
+}
+
+function drawBarrel(ctx, x, y, aim, color) {
+  const dx = Math.cos(aim);
+  const dy = Math.sin(aim);
+  ctx.fillStyle = INK;
+  for (let d = 5; d <= 13; d++) ctx.fillRect(Math.round(x + dx * d) - 2, Math.round(y + dy * d) - 2, 5, 5);
+  ctx.fillStyle = color;
+  for (let d = 5; d <= 12; d++) ctx.fillRect(Math.round(x + dx * d) - 1, Math.round(y + dy * d) - 1, 3, 3);
+}
+
+export function drawTanksCanvas(ctx, snap, tSec, opts = {}) {
+  const doom = Boolean(opts.doom);
+  const highlightId = opts.highlightId ?? null;
+  const racers = snap.racers ?? [];
+  const arena = snap.tanks;
+
+  const view = tanksView(racers.length);
+  ctx.fillStyle = doom ? "#0a1f16" : "#dfe8ff";
+  ctx.fillRect(0, 0, view.w, view.h);
+  if (!arena) return;
+  const maze = mazeFor(arena.seed, racers.length);
+
+  // Scoreboard: one pip per round won, in the cat's own colour. The wall's title bar hides the top of this band,
+  // so there the pips are thin bars tucked under it.
+  const zoom = (n) => Math.round((n * view.w) / W); // the scoreboard stays the same size on screen
+  const pipY = zoom(opts.wall ? 17 : 7);
+  const pipH = zoom(opts.wall ? 6 : 10);
+  const pipW = zoom(10);
+  const slot = view.w / Math.max(1, racers.length);
+  racers.forEach((r, i) => {
+    const x = Math.round(slot * (i + 0.5)) - zoom(18);
+    for (let k = 0; k < TANKS_WINS_TO_FINISH; k++) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x + k * zoom(13), pipY, pipW, pipH);
+      ctx.fillStyle = TANK_COLORS[r.lane] ?? BLUE;
+      ctx.fillRect(x + k * zoom(13) + 1, pipY + 1, pipW - 2, pipH - 2);
+      if (k >= (r.score ?? 0)) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + k * zoom(13) + 2, pipY + 2, pipW - 4, pipH - 4);
+      }
+    }
+    if (r.id === highlightId) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(x, zoom(19), zoom(36), 2);
+    }
+  });
+
+  for (let r = 0; r < maze.rows; r++) {
+    for (let c = 0; c < maze.cols; c++) {
+      ctx.fillStyle = doom ? ((r + c) % 2 ? "#0d2a1d" : "#113324") : (r + c) % 2 ? "#fbf5ea" : "#f3e9d8";
+      ctx.fillRect(maze.left + c * maze.cell, maze.top + r * maze.cell, maze.cell, maze.cell);
+    }
+  }
+  ctx.fillStyle = doom ? "rgba(0, 0, 0, 0.35)" : "rgba(26, 35, 64, 0.16)";
+  for (const w of maze.walls) ctx.fillRect(w.x, w.y + 2, w.w, w.h);
+  ctx.fillStyle = doom ? "#22c55e" : INK;
+  for (const w of maze.walls) ctx.fillRect(w.x, w.y, w.w, w.h);
+
+  for (const p of [...racers].sort((a, b) => (a.y ?? 0) - (b.y ?? 0))) {
+    if (typeof p.x !== "number" || typeof p.y !== "number") continue;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const color = TANK_COLORS[p.lane] ?? BLUE;
+    const aim = p.aim ?? 0;
+    const awayFromUs = Math.sin(aim) < -0.2;
+    if (p.out) {
+      drawFatCat(ctx, x, y + 8, p.look ?? { coat: "ginger" }, { state: "sleep_loaf", t: tSec, seed: p.lane });
+      ctx.fillStyle = AMBER;
+      for (let k = 0; k < 3; k++) {
+        const a = tSec * 5 + (k * Math.PI * 2) / 3;
+        ctx.fillRect(Math.round(x + Math.cos(a) * 8) - 1, Math.round(y - 9 + Math.sin(a) * 2) - 1, 2, 2);
+      }
+      continue;
+    }
+    // Treads under the cat, barrel behind it when it aims up the screen.
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 9, y + 3, 19, 7);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 8, y + 4, 17, 5);
+    ctx.fillStyle = INK;
+    for (let k = 0; k < 4; k++) ctx.fillRect(x - 6 + k * 4, y + 7, 2, 2);
+    if (awayFromUs) drawBarrel(ctx, x, y, aim, color);
+    drawFatCat(ctx, x, y + 6, p.look ?? { coat: "ginger" }, {
+      state: snap.phase === "podium" && p.rank === 1 ? "happy" : "idle",
+      t: tSec,
+      seed: p.lane * 7,
+      flip: Math.cos(aim) < 0,
+    });
+    if (!awayFromUs) drawBarrel(ctx, x, y + 1, aim, color);
+    if (highlightId && p.id === highlightId) drawSelfMarker(ctx, x, y - 13);
+  }
+
+  for (const [, lane, bx, by] of arena.beans ?? []) {
+    const x = Math.round(bx);
+    const y = Math.round(by);
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 2, y - 2, 5, 5);
+    ctx.fillStyle = TANK_COLORS[lane] ?? "#6b4226";
+    ctx.fillRect(x - 1, y - 1, 3, 3);
+  }
+}
+
+/** Draws any Arcade game, sizing the canvas for it: 288x152, or larger for Cat Tanks with 3 or 4 cats. */
 export function drawArcadeFrame(ctx, game, snap, tSec, opts = {}) {
+  const view = game === "tanks" ? tanksView(snap.racers?.length) : { w: W, h: H };
+  if (ctx.canvas && ctx.canvas.width !== view.w) { ctx.canvas.width = view.w; ctx.canvas.height = view.h; }
   ctx.imageSmoothingEnabled = false;
-  if (game === "catch") drawCatchCanvas(ctx, snap, tSec, opts);
-  else if (game === "pour") drawPourCanvas(ctx, snap, tSec, opts);
-  else if (game === "tug") drawTugCanvas(ctx, snap, tSec, opts);
+  if (snap.micro) {
+    const self = (snap.racers ?? []).findIndex((r) => opts.highlightId && r.id === opts.highlightId);
+    drawMicroFrame(ctx, snap.micro, (snap.racers ?? []).map((r) => r.look), tSec, { selfLane: self, wall: opts.wall });
+  } else if (game === "tug") drawTugCanvas(ctx, snap, tSec, opts);
   else if (game === "hockey") drawHockeyCanvas(ctx, snap, tSec, opts);
   else if (game === "twin") drawTwinCanvas(ctx, snap, tSec, opts);
+  else if (game === "tanks") drawTanksCanvas(ctx, snap, tSec, opts);
   else drawDerbyCanvas(ctx, snap, tSec, opts);
 }
 

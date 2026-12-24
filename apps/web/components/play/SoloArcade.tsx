@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { drawFatCat } from '@kennko/cats/pixel'
-import type { CatLook } from '@kennko/core'
+import type { CatLook, OneButtonGameId } from '@kennko/core'
+import { SoloDuel } from './SoloDuel'
 
-export type SoloGameId = 'hop' | 'rush' | 'pour'
+export type SoloGameId = 'hop' | 'rush' | 'duel'
 
 type SoloReward = {
   arcadePointsEarned: number
@@ -18,7 +19,6 @@ type SoloReward = {
 
 const HOP_MAX_SECONDS = 45
 const RUSH_SECONDS = 30
-const POUR_ROUND_SECONDS = 12
 
 type SoloArcadeProps = {
   cat: { customerId: string; name: string; look: CatLook }
@@ -35,16 +35,10 @@ const RUSH_TICKETS = [
   { name: 'Creamy Choco', base: 'choco', finish: 'milk' },
 ] as const
 
-const POUR_ROUNDS = [
-  { name: 'Spanish Latte', color: '#c98b54', min: 64, max: 78 },
-  { name: 'Strawberry Matcha', color: '#4fa85b', min: 56, max: 70 },
-  { name: 'Signature Choco', color: '#5c341d', min: 68, max: 82 },
-] as const
-
 const SOLO_GAMES: { id: SoloGameId; icon: string; title: string; desc: string }[] = [
   { id: 'hop', icon: '⚡', title: 'Espresso Hop', desc: 'One-tap jump over cafe obstacles' },
   { id: 'rush', icon: '🧾', title: 'Barista Rush', desc: 'Build drink tickets fast for combos' },
-  { id: 'pour', icon: '🥛', title: 'Solo Pour', desc: '3-round precision pour time trial' },
+  { id: 'duel', icon: '🕹️', title: 'Vs computer', desc: 'Any one-button duel, first to 5' },
 ]
 
 function randomId(): string {
@@ -102,26 +96,8 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
   const [rushFeedback, setRushFeedback] = useState<string | null>(null)
   const rushMetaRef = useRef({ startedAt: 0, endsAt: 0, taps: 0, score: 0, finished: false })
 
-  // Solo Pour state
-  const [pourRound, setPourRound] = useState(0)
-  const [pourSec, setPourSec] = useState(POUR_ROUND_SECONDS)
-  const [pourFill, setPourFill] = useState(0)
-  const [pouring, setPouring] = useState(false)
-  const [pourScore, setPourScore] = useState(0)
-  const [pourMsg, setPourMsg] = useState<string | null>(null)
-  const pourMetaRef = useRef({
-    startedAt: 0,
-    roundEndsAt: 0,
-    round: 0,
-    taps: 0,
-    score: 0,
-    fill: 0,
-    pouring: false,
-    finished: false,
-  })
-
   const submitSoloResult = useCallback(
-    async (gameId: SoloGameId, score: number, won: boolean, startedAt: number, taps: number, token: number) => {
+    async (gameId: 'hop' | 'rush' | OneButtonGameId, score: number, won: boolean, startedAt: number, taps: number, token: number) => {
       setSubmitting(true)
       const endedAt = Date.now()
       const elapsed = Math.max(5000, Math.min(60_000, endedAt - startedAt))
@@ -495,150 +471,6 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
     }
   }
 
-  // ---------- 3) Solo Pour Loop ----------
-  function startPour() {
-    runTokenRef.current += 1
-    const startedAt = Date.now()
-    pourMetaRef.current = {
-      startedAt,
-      roundEndsAt: startedAt + POUR_ROUND_SECONDS * 1000,
-      round: 0,
-      taps: 0,
-      score: 0,
-      fill: 0,
-      pouring: false,
-      finished: false,
-    }
-    setPourRound(0)
-    setPourSec(POUR_ROUND_SECONDS)
-    setPourFill(0)
-    setPouring(false)
-    setPourScore(0)
-    setPourMsg('Hold to pour into the green zone!')
-    setFinished(null)
-    setRunning(true)
-  }
-
-  const finishPourRound = useCallback(
-    (reason: 'release' | 'overflow' | 'timeout') => {
-      const m = pourMetaRef.current
-      if (m.finished) return
-      if (reason === 'release' && !m.pouring) return
-
-      const token = runTokenRef.current
-      m.pouring = false
-      setPouring(false)
-
-      const drink = POUR_ROUNDS[m.round] ?? POUR_ROUNDS[0]
-      const f = m.fill
-      if (f >= 5) m.taps += 3
-
-      let pts = 0
-      let msg = 'TIME UP! +0'
-      if (reason === 'overflow' || f > 96) {
-        pts = 0
-        msg = 'OVERFLOW! +0'
-      } else if (reason === 'timeout' && f < 5) {
-        pts = 0
-        msg = 'TIME UP! +0'
-      } else if (f >= drink.min && f <= drink.max) {
-        pts = 100
-        msg = 'PERFECT! +100'
-      } else if (Math.abs(f - (drink.min + drink.max) / 2) <= 14) {
-        pts = 60
-        msg = 'GREAT! +60'
-      } else {
-        pts = 20
-        msg = 'SHORT +20'
-      }
-
-      m.score += pts
-      setPourScore(m.score)
-      setPourMsg(msg)
-
-      if (m.round + 1 >= POUR_ROUNDS.length) {
-        m.finished = true
-        setRunning(false)
-        const total = m.score
-        const won = total >= 200
-        setFinished({
-          score: total,
-          label: won ? 'Master barista! (200+ pts)' : 'Good try! Score 200+ to win.',
-          won,
-        })
-        void submitSoloResult('pour', total, won, m.startedAt, m.taps, token)
-      } else {
-        m.round += 1
-        m.fill = 0
-        m.roundEndsAt = Date.now() + POUR_ROUND_SECONDS * 1000
-        setPourFill(0)
-        setPourRound(m.round)
-        setPourSec(POUR_ROUND_SECONDS)
-      }
-    },
-    [submitSoloResult],
-  )
-
-  useEffect(() => {
-    if (!running || game !== 'pour') return
-    const token = runTokenRef.current
-    let raf = 0
-    let last = performance.now()
-    let lastShownSec = POUR_ROUND_SECONDS
-
-    const step = (now: number) => {
-      const m = pourMetaRef.current
-      if (m.finished || runTokenRef.current !== token) return
-
-      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
-      last = now
-
-      const remainingMs = Math.max(0, m.roundEndsAt - Date.now())
-      const secLeft = Math.ceil(remainingMs / 1000)
-      if (secLeft !== lastShownSec) {
-        lastShownSec = secLeft
-        setPourSec(secLeft)
-      }
-
-      if (m.pouring) {
-        m.fill = Math.min(100, m.fill + dt * 52)
-        setPourFill(Math.round(m.fill))
-        if (m.fill >= 100) {
-          finishPourRound('overflow')
-          if (m.finished) return
-          lastShownSec = POUR_ROUND_SECONDS
-        }
-      }
-
-      if (remainingMs <= 0 && !m.finished) {
-        finishPourRound('timeout')
-        if (m.finished) return
-        lastShownSec = POUR_ROUND_SECONDS
-      }
-
-      raf = requestAnimationFrame(step)
-    }
-
-    const onGlobalRelease = () => finishPourRound('release')
-    window.addEventListener('pointerup', onGlobalRelease)
-    window.addEventListener('pointercancel', onGlobalRelease)
-    window.addEventListener('blur', onGlobalRelease)
-
-    raf = requestAnimationFrame(step)
-    return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('pointerup', onGlobalRelease)
-      window.removeEventListener('pointercancel', onGlobalRelease)
-      window.removeEventListener('blur', onGlobalRelease)
-    }
-  }, [running, game, finishPourRound])
-
-  const handlePourRelease = () => {
-    finishPourRound('release')
-  }
-
-  const activePourDrink = POUR_ROUNDS[pourRound] ?? POUR_ROUNDS[0]
-
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
@@ -703,7 +535,7 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
           >
             <span className="play-pad-title">{running ? 'JUMP!' : finished ? 'Play Again' : 'Start Solo Hop'}</span>
             <span className="play-pad-sub">
-              {running ? 'Tap anywhere to leap over obstacles' : 'Instant solo game · no wall queue needed'}
+              {running ? 'Tap anywhere to leap over obstacles' : 'Starts right away on your phone'}
             </span>
           </button>
         </div>
@@ -774,79 +606,21 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
         </div>
       ) : null}
 
-      {game === 'pour' ? (
-        <div style={{ display: 'grid', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.9rem' }}>
-            <span>
-              Round {Math.min(POUR_ROUNDS.length, pourRound + 1)}/{POUR_ROUNDS.length} · {activePourDrink.name}
-              {running ? ` · ⏱ ${pourSec}s` : ''}
-            </span>
-            <span>Score: {pourScore}</span>
-          </div>
-          {running ? (
-            <>
-              <div
-                style={{
-                  position: 'relative',
-                  height: 36,
-                  borderRadius: 999,
-                  border: '3px solid #0d1b3d',
-                  background: '#eef4ff',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: `${activePourDrink.min}%`,
-                    width: `${activePourDrink.max - activePourDrink.min}%`,
-                    top: 0,
-                    bottom: 0,
-                    background: 'rgba(34, 197, 94, 0.35)',
-                    borderLeft: '2px solid #16a34a',
-                    borderRight: '2px solid #16a34a',
-                  }}
-                />
-                <div
-                  style={{
-                    width: `${pourFill}%`,
-                    height: '100%',
-                    background: activePourDrink.color,
-                  }}
-                />
-              </div>
-              {pourMsg ? <p style={{ margin: 0, textAlign: 'center', fontWeight: 800 }}>{pourMsg}</p> : null}
-              <button
-                type="button"
-                className={`play-pad${pouring ? ' is-pressed' : ''}`}
-                style={{
-                  touchAction: 'none',
-                  userSelect: 'none',
-                  WebkitUserSelect: 'none',
-                  WebkitTouchCallout: 'none',
-                }}
-                onContextMenu={(e) => e.preventDefault()}
-                onPointerDown={(e) => {
-                  e.preventDefault()
-                  if (pourMetaRef.current.finished) return
-                  pourMetaRef.current.pouring = true
-                  setPouring(true)
-                }}
-                onPointerUp={handlePourRelease}
-                onPointerLeave={handlePourRelease}
-                onPointerCancel={handlePourRelease}
-              >
-                <span className="play-pad-title">{pouring ? 'POURING…' : 'HOLD TO POUR'}</span>
-                <span className="play-pad-sub">Release inside the green zone!</span>
-              </button>
-            </>
-          ) : (
-            <button type="button" className="play-pad" onClick={startPour}>
-              <span className="play-pad-title">{finished ? 'Play Again' : 'Start Solo Pour'}</span>
-              <span className="play-pad-sub">3 precision pours · earn solo arcade points</span>
-            </button>
-          )}
-        </div>
+      {game === 'duel' ? (
+        <SoloDuel
+          cat={cat}
+          running={running}
+          onStart={() => {
+            runTokenRef.current += 1
+            setFinished(null)
+            setRunning(true)
+          }}
+          onFinish={(r) => {
+            setRunning(false)
+            setFinished({ score: r.score, label: r.won ? 'You beat the computer!' : 'The computer won this one.', won: r.won })
+            void submitSoloResult(r.game, r.score, r.won, r.startedAt, r.presses > 0 ? Math.max(10, r.presses) : 0, runTokenRef.current)
+          }}
+        />
       ) : null}
 
       {finished ? (

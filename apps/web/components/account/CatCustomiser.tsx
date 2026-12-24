@@ -82,7 +82,7 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
         </div>
       ) : null}
       <p className="cat-points">Arcade points: <strong>{points}</strong></p>
-      <p className="account-guest" style={{ marginTop: -6 }}>Earned from Wall Arcade minigames — cosmetics use arcade points only.</p>
+      <p className="account-guest" style={{ marginTop: -6 }}>Earned in the Arcade. Outfits use arcade points only.</p>
 
       <div className="cat-field">
         <label htmlFor="cat-name">Cat name</label>

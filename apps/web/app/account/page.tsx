@@ -6,6 +6,7 @@ import { EmailSignIn } from '@/components/account/EmailSignIn'
 import { JoinForm } from '@/components/account/JoinForm'
 import { StampCard } from '@/components/account/StampCard'
 import { CatCustomiser } from '@/components/account/CatCustomiser'
+import { CatRemote } from '@/components/account/CatRemote'
 import { WallVisitBanner } from '@/components/account/WallVisitBanner'
 import { VouchersPanel } from '@/components/account/VouchersPanel'
 import { DeleteAccount } from '@/components/account/DeleteAccount'
@@ -13,7 +14,7 @@ import { RenameCard } from '@/components/account/RenameCard'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { OrderNav } from '@/components/order/OrderNav'
 import { signOutCustomer } from './actions'
-import { loadCosmetics, loadMe, loadVouchers } from './me'
+import { loadCatRemote, loadCosmetics, loadMe, loadVouchers } from './me'
 import { qrSvg } from './qr'
 import '../order/order.css'
 import './account.css'
@@ -80,10 +81,11 @@ export default async function AccountPage({
     )
   }
 
-  const [svg, catalogue, vouchers] = await Promise.all([
+  const [svg, catalogue, vouchers, remote] = await Promise.all([
     qrSvg(card.publicCode),
     loadCosmetics(),
     loadVouchers(),
+    loadCatRemote(card.cat.visitEndsAt),
   ])
   return (
     <Shell signedIn name={customer.name} wide>
@@ -134,7 +136,7 @@ export default async function AccountPage({
               {card.arcadePoints ?? 0}
             </div>
             <div style={{ fontSize: '0.75rem', opacity: 0.72, marginTop: 2 }}>
-              From minigames · for cosmetics
+              From the Arcade, for cat outfits
             </div>
           </div>
         </div>
@@ -142,7 +144,7 @@ export default async function AccountPage({
           <li><strong>+1 order pt</strong> per ₱50 spent on orders (for Vouchers)</li>
           <li><strong>+15 arcade pts</strong> walk your cat in via the wall QR (daily · for cosmetics)</li>
           <li><strong>+1 order pt</strong> share a Kennko story/post tagging Kennko &amp; show your barista (daily)</li>
-          <li><strong>Arcade pts</strong> from Wall Arcade minigames (for Cat Cosmetics)</li>
+          <li><strong>Arcade pts</strong> from playing the Arcade (for cat outfits)</li>
         </ul>
       </div>
 
@@ -157,6 +159,7 @@ export default async function AccountPage({
 
       <div className="area-cat">
         <WallVisitBanner catName={card.cat.name} visitEndsAt={card.cat.visitEndsAt} />
+        {remote ? <CatRemote channel={remote.channel} cat={remote.cat} /> : null}
         <CatCustomiser cat={card.cat} owned={card.owned} points={card.arcadePoints ?? 0} catalogue={catalogue} />
       </div>
 

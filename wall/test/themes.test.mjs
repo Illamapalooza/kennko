@@ -52,9 +52,9 @@ test("selectOrdersForCats keeps at most one cat per identified customer across r
 test("web live cafe scene files match wall/public/scene copies", (t) => {
   const webSceneDir = path.join(REPO, "apps", "web", "lib", "cafe", "scene");
   if (!fs.existsSync(webSceneDir)) return t.skip("wall checked out alone");
-  for (const file of ["themes.mjs", "scene.mjs", "logic.mjs"]) {
+  for (const file of ["themes.mjs", "scene.mjs", "logic.mjs", "derby.mjs", "arcade-render.mjs", "arcade-list.mjs", "arcade-bots.mjs", "duel-games.mjs", "tanks.mjs", "micro-games.mjs", "micro-duel.mjs", "micro-render.mjs"]) {
     const wallFile = fs.readFileSync(path.join(REPO, "wall", "public", "scene", file), "utf8");
     const webFile = fs.readFileSync(path.join(webSceneDir, file), "utf8");
-    assert.equal(webFile, wallFile, `apps/web/lib/cafe/scene/${file} is out of date with wall/public/scene/${file}`);
+    assert.ok(webFile === wallFile, `apps/web/lib/cafe/scene/${file} is out of date with wall/public/scene/${file}`);
   }
 });

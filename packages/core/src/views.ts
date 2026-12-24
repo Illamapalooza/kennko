@@ -167,7 +167,7 @@ export type MeView = {
     card: { stamps: { stampedAt: string }[]; fullCards: number; completedCards?: number } | null
     /** Order points (earned from orders & bonuses; spent only on vouchers). */
     points: number
-    /** Minigame / Arcade points (earned from Wall Arcade games; spent only on cat cosmetics). */
+    /** Minigame / Arcade points (earned in the Arcade; spent only on cat cosmetics). */
     arcadePoints?: number
     cat: { name: string; look: CatLook; showOnWall: boolean; hiddenByAdmin: boolean; visitEndsAt: string | null }
     /** Keys of every cosmetic the customer may wear (starters and bought). */

@@ -14,6 +14,7 @@ export function Nav() {
           <a href="#about">About</a>
           <a href="#menu">Menu</a>
           <a href="#food">Food</a>
+          <a href="#arcade">Arcade</a>
           <a href="#perks">Perks</a>
           <a href="#visit">Visit</a>
           <a href="/account">My card</a>

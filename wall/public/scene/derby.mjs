@@ -5,7 +5,6 @@ export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 
 export const COUNTDOWN_MS = 3_000;
 export const RACE_MAX_MS = 25_000;
 export const PODIUM_MS = 8_000;
-export const COOLDOWN_MS = 60_000;
 export const MAX_LANES = 6;
 export const MIN_RACERS = 4;
 export const TRACK_LENGTH = 100;
@@ -51,7 +50,7 @@ export function createDerbyEngine(opts = {}) {
   const now = opts.now ?? (() => Date.now());
   const idGen = opts.idGen ?? defaultId;
 
-  let phase = "idle"; // idle | lobby | countdown | racing | podium | cooldown
+  let phase = "idle"; // idle | lobby | countdown | racing | podium
   let mode = "party"; // party | duel
   let roomCode = null;
   let raceId = null;
@@ -84,9 +83,6 @@ export function createDerbyEngine(opts = {}) {
     const t = now();
     if (!player || typeof player.customerId !== "string" || !player.customerId) {
       return { ok: false, reason: "INVALID_PLAYER" };
-    }
-    if (phase === "cooldown") {
-      return { ok: false, reason: "COOLDOWN", remainingMs: Math.max(0, phaseEndsAt - t) };
     }
     if (phase === "countdown" || phase === "racing" || phase === "podium") {
       return { ok: false, reason: "IN_PROGRESS", remainingMs: Math.max(0, phaseEndsAt - t) };
@@ -147,7 +143,7 @@ export function createDerbyEngine(opts = {}) {
   }
 
   function startCountdownNow(t) {
-    if (mode !== "duel") fillBots();
+    fillBots(mode === "duel" ? 2 : MIN_RACERS); // empty lanes get computer cats when the host or till starts early
     lastCountdownNum = 3;
     enterPhase("countdown", COUNTDOWN_MS, t);
   }
@@ -180,9 +176,9 @@ export function createDerbyEngine(opts = {}) {
     return { acceptedTaps, boostActivated };
   }
 
-  function fillBots() {
+  function fillBots(min) {
     let botIdx = 0;
-    while (racers.length < MIN_RACERS && botIdx < HOUSE_CATS.length) {
+    while (racers.length < min && botIdx < HOUSE_CATS.length) {
       const bot = HOUSE_CATS[botIdx++];
       const lane = racers.length;
       racers.push({
@@ -315,19 +311,7 @@ export function createDerbyEngine(opts = {}) {
 
     if (phase === "podium") {
       if (t >= phaseEndsAt) {
-        enterPhase("cooldown", COOLDOWN_MS, t);
-        events.push({ type: "cooldownStarted" });
-      }
-      return events;
-    }
-
-    if (phase === "cooldown") {
-      if (t >= phaseEndsAt) {
-        phase = "idle";
-        raceId = null;
-        racers = [];
-        phaseStartedAt = 0;
-        phaseEndsAt = 0;
+        reset();
         events.push({ type: "idle" });
       }
       return events;
@@ -389,7 +373,7 @@ export function createDerbyEngine(opts = {}) {
     if (phase === "countdown" || phase === "racing" || phase === "podium") {
       return { ok: false, reason: "IN_PROGRESS" };
     }
-    if (phase === "idle" || phase === "cooldown") {
+    if (phase === "idle") {
       raceId = idGen();
       racers = [];
     }

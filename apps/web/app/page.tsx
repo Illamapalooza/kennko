@@ -3,6 +3,7 @@ import { Hero } from '@/components/site/Hero'
 import { About } from '@/components/site/About'
 import { MenuSection } from '@/components/site/MenuSection'
 import { FoodMenu } from '@/components/site/FoodMenu'
+import { Arcade } from '@/components/site/Arcade'
 import { Perks } from '@/components/site/Perks'
 import { Visit } from '@/components/site/Visit'
 import { Footer } from '@/components/site/Footer'
@@ -33,6 +34,7 @@ export default async function HomePage() {
         <About />
         <MenuSection categories={categories} />
         <FoodMenu items={food} />
+        <Arcade />
         <Perks />
         <Visit />
       </main>

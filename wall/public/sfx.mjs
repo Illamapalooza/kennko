@@ -72,7 +72,7 @@ export function createSfx(ctx) {
       if (cached) startBuffer(cached);
       else void load(kind).then(startBuffer);
     },
-    /** Synthesized Web Audio arcade action SFX for Cat Derby, Bean Catch, and Perfect Pour. */
+    /** Synthesized Web Audio arcade action SFX. */
     playArcade(kind) {
       if (!ctx || sfx.muted) return;
       if (ctx.state === "suspended") ctx.resume?.().catch(() => {});
@@ -103,21 +103,15 @@ export function createSfx(ctx) {
         tone(560, 0.06, 0.22, "triangle", 1420, 0.7);
       } else if (kind === "catchGood") {
         tone(660, 0, 0.09, "triangle", 990);
-      } else if (kind === "catchGolden") {
+      } else if (kind === "catchGold" || kind === "microPoint") {
         tone(784, 0, 0.09, "triangle");
         tone(1046, 0.07, 0.09, "triangle");
         tone(1318, 0.14, 0.16, "sine", 1568);
-      } else if (kind === "catchBad") {
-        tone(310, 0, 0.2, "sawtooth", 130, 0.75);
-      } else if (kind === "pourPerfect") {
-        tone(880, 0, 0.1, "sine");
-        tone(1318, 0.08, 0.22, "sine", 1760);
-      } else if (kind === "pourGreat") {
-        tone(659, 0, 0.09, "triangle");
-        tone(880, 0.08, 0.15, "triangle");
-      } else if (kind === "pourOverflow") {
-        tone(260, 0, 0.12, "sawtooth", 160, 0.7);
-        tone(180, 0.1, 0.18, "sawtooth", 95, 0.7);
+      } else if (kind === "beanShot") {
+        tone(420, 0, 0.07, "square", 190, 0.35);
+      } else if (kind === "catDizzy") {
+        tone(880, 0, 0.3, "triangle", 220, 0.9);
+        tone(330, 0.16, 0.2, "sine", 160, 0.8);
       } else if (kind === "win") {
         tone(523, 0, 0.12, "triangle");
         tone(659, 0.11, 0.12, "triangle");

@@ -1,4 +1,4 @@
-import { STAMPS_PER_CARD, type CosmeticView, type MeView, type VoucherView } from '@kennko/core'
+import { STAMPS_PER_CARD, type CatLook, type CosmeticView, type MeView, type VoucherView } from '@kennko/core'
 import { publicFetch, userFetch } from '@/lib/api/client'
 
 type Card = NonNullable<NonNullable<MeView['customer']>['card']>
@@ -10,6 +10,20 @@ export async function loadMe(): Promise<MeView> {
   const res = await userFetch('/v1/me')
   if (res.status !== 200) throw new Error('Could not load your Kennko card')
   return (await res.json()) as MeView
+}
+
+/** The wall channel that moves this customer's cat, or null while the cat is not walked in (or is hidden). */
+export async function loadCatRemote(visitEndsAt: string | null): Promise<{ channel: string; cat: { customerId: string; name: string; look: CatLook } } | null> {
+  if (!visitEndsAt || Date.parse(visitEndsAt) <= Date.now()) return null
+  try {
+    const res = await userFetch('/v1/derby/join', { method: 'POST' })
+    if (res.status !== 200) return null
+    const view = (await res.json()) as { eligible: boolean; channel: string; cat: { customerId: string; name: string; look: CatLook } }
+    return view.eligible ? { channel: view.channel, cat: view.cat } : null
+  } catch (err) {
+    console.error('[account] cat remote failed:', (err as Error).message)
+    return null
+  }
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' })

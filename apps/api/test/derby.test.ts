@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { verifierFromJwks, type AppEnv } from '../src/auth.js'
 import { createApp } from '../src/create-app.js'
 import {
+  ARCADE_GAMES,
   arcadePointsForRank,
   manilaWeekStart,
   SOLO_DAILY_ARCADE_POINT_CAP,
@@ -300,5 +301,53 @@ describe('Cat Derby API (/v1/derby)', () => {
       from arcade_points_ledger
       where customer_id = ${soloPlayer.id} and reason = 'arcade_game'`
     expect(ledger?.total).toBe(160)
+
+    // 7) A 4P Cat Tanks match is stored under its own name and pays every place.
+    const tanksId = randomUUID()
+    const tanks = await call('POST', '/v1/derby/races', device, {
+      raceId: tanksId,
+      game: 'tanks',
+      mode: 'party',
+      startedAt: new Date(now.getTime() - 90_000).toISOString(),
+      endedAt: now.toISOString(),
+      totalRacers: 2,
+      winnerName: 'Lungo',
+      winnerTimeMs: 90_000,
+      winnerCustomerId: soloPlayer.id,
+      entries: [
+        { customerId: soloPlayer.id, rank: 1, finishTimeMs: 60_000, tapCount: 40, usedBoost: false },
+        { customerId: rival.id, rank: 2, finishTimeMs: 60_000, tapCount: 35, usedBoost: false },
+      ],
+    })
+    expect(tanks.status).toBe(200)
+    expect((tanks.body.rewards as SoloRewardRow[]).find((r) => r.customerId === soloPlayer.id)?.arcadePointsEarned).toBe(100)
+    const [saved] = await db.sql<{ game: string; mode: string }[]>`select game, mode from derby_races where id = ${tanksId}`
+    expect(saved).toEqual({ game: 'tanks', mode: 'party' })
+  })
+
+  it('accepts every Arcade game, and pays the solo rate when only one person played', async () => {
+    now = new Date(T.getTime() + 2 * 24 * 60 * 60_000)
+    const me = await createCustomer('Ristretto')
+    const rival = await createCustomer('Affogato')
+    const loner = await createCustomer('Lungo')
+    await checkinCustomer(me.token)
+    await checkinCustomer(rival.token)
+    await checkinCustomer(loner.token)
+    const play = (game: string, people: string[]) =>
+      call('POST', '/v1/derby/races', device, {
+        raceId: randomUUID(), game, mode: 'duel',
+        startedAt: new Date(now.getTime() - 60_000).toISOString(), endedAt: now.toISOString(),
+        totalRacers: 2, winnerName: 'Ristretto', winnerTimeMs: 60_000, winnerCustomerId: people[0],
+        entries: people.map((customerId, i) => ({ customerId, rank: i + 1, finishTimeMs: 60_000, tapCount: 12, usedBoost: false })),
+      })
+    const earned = (r: { body: Json }, id: string) =>
+      (r.body.rewards as Array<{ customerId: string; arcadePointsEarned: number }>).find((x) => x.customerId === id)?.arcadePointsEarned
+
+    for (const game of ARCADE_GAMES) expect((await play(game, [me.id, rival.id])).status, game).toBe(200)
+    expect(earned(await play('sumo', [me.id, rival.id]), me.id)).toBe(100)
+
+    const alone: (number | undefined)[] = []
+    for (let i = 0; i < 5; i++) alone.push(earned(await play('sumo', [loner.id]), loner.id))
+    expect(alone).toEqual([15, 15, 15, 15, 0]) // 60 a day against computer cats
   })
 })

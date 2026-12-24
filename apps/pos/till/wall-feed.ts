@@ -1,4 +1,4 @@
-import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, parseCafeTheme, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus } from '@kennko/core'
+import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, parseCafeTheme, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus, type WallGameId } from '@kennko/core'
 import { storedSkew, type WallCheckin } from './checkin.ts'
 import type { Store } from './store.ts'
 import { buildWallTvQueue, type WallTvState } from './wall-tv.ts'
@@ -113,8 +113,7 @@ export type WallFeedVisitor = { key: string; name: string; look: CatLook; endsAt
  * field by field. A visit's end is the server's time; `endsAt` is turned to the till's clock (minus the skew) so the
  * wall walks a cat out on time, and an ended visit is dropped here even while the till is offline.
  */
-export type WallDerbyGame = 'derby' | 'catch' | 'pour'
-export type WallDerbyCommand = { id: number; action: 'open' | 'start' | 'cancel'; game: WallDerbyGame }
+export type WallDerbyCommand = { id: number; action: 'open' | 'start' | 'cancel'; game: WallGameId }
 
 export function wallSnapshot(
   store: Store,

@@ -471,8 +471,9 @@ addEventListener("keydown", (e) => {
   const key = e.key.toLowerCase();
   if (key === "m") { sfx.muted = !sfx.muted; }
   else if (key === "d" || key === "1") { initDerby(); derby?.startDemo("derby"); }
-  else if (key === "2") { initDerby(); derby?.startDemo("catch"); }
-  else if (key === "3") { initDerby(); derby?.startDemo("pour"); }
+  else if (key === "2") { initDerby(); derby?.startDuelDemo(1); }
+  else if (key === "3") { initDerby(); derby?.startDuelDemo(-1); }
+  else if (key === "4") { initDerby(); derby?.startDemo("tanks"); }
   else if (key === "l") { initDerby(); derby?.openLobbyDemo(); }
   else if (key === "s") {
     if (sim) stopSimulation();

@@ -98,7 +98,7 @@ export async function balance(tx: Tx, customerId: string): Promise<number> {
   return r!.total
 }
 
-/** Spendable Wall Arcade / Minigame points balance (used exclusively for cat cosmetics). */
+/** Spendable Arcade points balance (used exclusively for cat cosmetics). */
 export async function arcadeBalance(tx: Tx, customerId: string): Promise<number> {
   const [r] = await tx<{ total: number }[]>`
     select coalesce(sum(delta), 0)::int as total from arcade_points_ledger where customer_id = ${customerId}`

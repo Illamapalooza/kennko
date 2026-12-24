@@ -44,7 +44,7 @@ export function WallVisitBanner({ catName, visitEndsAt }: { catName: string; vis
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <Link className="btn btn-primary" href="/play" style={{ minHeight: 40, padding: '0 14px', fontSize: '0.88rem' }}>
-          Play a Game
+          Open the Arcade
         </Link>
         <button
           type="button"

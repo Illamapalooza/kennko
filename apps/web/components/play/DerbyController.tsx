@@ -2,16 +2,14 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CatLook } from '@kennko/core'
+import { isWallGame, WALL_GAMES, wallGameTitle, type CatLook } from '@kennko/core'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { getBrowserClient } from '@/lib/supabase/client'
 import { SoloArcade } from './SoloArcade'
-import { CatActionPad, type MoveDir } from './CatActionPad'
 import { PhoneGameStage, type ArcadeGame, type WallGameState, type RealtimeSender } from './PhoneGameStage'
-import type { CatAction } from '@kennko/cats/pixel'
 
-type PlayMode = 'cat' | 'solo' | 'duel' | 'party'
+type PlayMode = 'solo' | 'duel' | 'party'
 
 type WallDerbyState = WallGameState
 
@@ -52,27 +50,7 @@ function ordinal(n: number): string {
   return `${n}th`
 }
 
-const PARTY_GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
-  { id: 'derby', title: 'Cat Derby', icon: '🏁', desc: 'Tap fast to sprint to the finish' },
-  { id: 'catch', title: 'Bean Catch', icon: '☕', desc: 'Move left & right to catch beans' },
-  { id: 'pour', title: 'Perfect Pour', icon: '🥛', desc: 'Hold to pour into the target zone' },
-]
-
-const DUEL_GAMES: { id: ArcadeGame; title: string; icon: string; desc: string }[] = [
-  { id: 'tug', title: 'Tug-of-Brew', icon: '🪢', desc: '1v1 rapid-tap tug-of-war' },
-  { id: 'hockey', title: 'Air Hockey', icon: '🏒', desc: '1v1 paddle duel · first to 5' },
-  { id: 'twin', title: 'Twin Baristas', icon: '🤝', desc: '2P co-op rush-hour orders' },
-  ...PARTY_GAMES,
-]
-
-function gameLabel(g: ArcadeGame): string {
-  if (g === 'catch') return 'Bean Catch'
-  if (g === 'pour') return 'Perfect Pour'
-  if (g === 'tug') return 'Tug-of-Brew'
-  if (g === 'hockey') return 'Cafe Air Hockey'
-  if (g === 'twin') return 'Twin Baristas'
-  return 'Cat Derby'
-}
+const gamesFor = (mode: 'duel' | 'party') => WALL_GAMES.filter((g) => (g.modes as readonly string[]).includes(mode))
 
 export function DerbyController({
   channel: channelName,
@@ -100,8 +78,9 @@ export function DerbyController({
   const [lastAward, setLastAward] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
   const [closingLobby, setClosingLobby] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [playMode, setPlayMode] = useState<PlayMode>('duel')
-  const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tug')
+  const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tanks')
   const [roomCodeInput, setRoomCodeInput] = useState('')
 
   const channelRef = useRef<ReturnType<ReturnType<typeof getBrowserClient>['channel']> | null>(null)
@@ -114,9 +93,7 @@ export function DerbyController({
     },
   })
 
-  const VALID_WALL_GAMES: ArcadeGame[] = ['derby', 'catch', 'pour', 'tug', 'hockey', 'twin']
-  const activeGame: ArcadeGame =
-    wallState.game && VALID_WALL_GAMES.includes(wallState.game) ? wallState.game : 'derby'
+  const activeGame: ArcadeGame = isWallGame(wallState.game) ? wallState.game : 'derby'
   const me = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
   const inRace = Boolean(me)
 
@@ -130,6 +107,7 @@ export function DerbyController({
       setJustUnlocked(false)
     } else {
       setClosingLobby(false)
+      setStarting(false)
     }
   }, [wallState.phase, wallState.raceId])
 
@@ -237,18 +215,17 @@ export function DerbyController({
     [],
   )
 
-  function sendCatAction(action: CatAction, dir?: MoveDir) {
-    if (!connected) return
+  /** The host may start before the lobby is full; computer cats take the empty seats. */
+  function handleStart() {
+    if (!connected || wallState.phase !== 'lobby') return
+    setStarting(true)
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15)
     void channelRef.current?.send({
       type: 'broadcast',
-      event: 'cat_action',
-      payload: {
-        customerId: cat.customerId,
-        name: cat.name,
-        action,
-        ...(dir ? { dir } : {}),
-      },
+      event: 'derby_start',
+      payload: { customerId: cat.customerId, raceId: wallState.raceId },
     })
+    setTimeout(() => setStarting(false), 1500) // a lost message leaves the button ready to try again
   }
 
   function handleCloseLobby() {
@@ -305,7 +282,7 @@ export function DerbyController({
   const secondsLeft = Math.max(0, Math.ceil(wallState.remainingMs / 1000))
   const lobbyMins = Math.floor(secondsLeft / 60)
   const lobbySecs = String(secondsLeft % 60).padStart(2, '0')
-  const lobbyTimerSuffix = secondsLeft > 0 ? ` · Closes in ${lobbyMins}:${lobbySecs}` : ''
+  const lobbyTimerSuffix = secondsLeft > 0 ? ` · ${wallState.autoStart ? 'Starts' : 'Closes'} in ${lobbyMins}:${lobbySecs}` : ''
   const maxP = wallState.maxPlayers ?? 6
   const canJoin = connected && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
   const isLobbyOwner =
@@ -317,15 +294,15 @@ export function DerbyController({
   let padTitle = joining ? 'Opening Lobby…' : 'Open Lobby'
   let padSub = connected
     ? joining
-      ? `Starting ${gameLabel(shownGame)} on the Kennko Wall…`
-      : `Start ${gameLabel(shownGame)} and line your cat up on the wall!`
+      ? `Starting ${wallGameTitle(shownGame)} on the Kennko Wall…`
+      : `Start ${wallGameTitle(shownGame)} and line your cat up on the wall!`
     : 'Connecting to Kennko Wall…'
 
   if (wallState.phase === 'lobby' && inRace) {
-    padTitle = `Lane ${(me?.lane ?? 0) + 1} Ready!`
-    padSub = `${wallState.racers.length}/${maxP} cats in ${gameLabel(activeGame)} · Waiting for players${lobbyTimerSuffix}`
+    padTitle = activeGame === 'tanks' ? 'You’re in!' : `Lane ${(me?.lane ?? 0) + 1} Ready!`
+    padSub = `${wallState.racers.length}/${maxP} cats in ${wallGameTitle(activeGame)} · Waiting for players${lobbyTimerSuffix}`
   } else if (wallState.phase === 'lobby' && !inRace) {
-    padTitle = joining ? 'Joining Lobby…' : `Join ${gameLabel(activeGame)} Lobby`
+    padTitle = joining ? 'Joining Lobby…' : `Join ${wallGameTitle(activeGame)} Lobby`
     padSub = `${wallState.racers.length}/${maxP} cats lined up · Tap to join!${lobbyTimerSuffix}`
   } else if (wallState.phase === 'countdown') {
     padTitle = `${Math.max(1, secondsLeft)}…`
@@ -340,14 +317,15 @@ export function DerbyController({
         ? `+${lastAward} pts earned (${todayPoints}/${dailyPointCap} today)`
         : 'Great round!'
   } else if (wallState.phase === 'cooldown') {
+    // Only a wall app from before 2026-12-24 still sends this.
     padTitle = `Next Game in ${secondsLeft}s`
-    padSub = 'Sip your coffee while the cats catch their breath'
+    padSub = 'The wall is getting ready'
   }
 
   const hudBadge = me
     ? activeGame === 'derby'
       ? `${ordinal(me.rank)} · ${Math.round(me.progress)}%`
-      : `${ordinal(me.rank)} · ${me.score ?? 0} pts`
+      : `${ordinal(me.rank)} · ${me.score ?? 0} ${activeGame === 'tanks' ? (me.score === 1 ? 'win' : 'wins') : 'pts'}`
     : connected
       ? 'Live on Wall'
       : 'Connecting…'
@@ -355,7 +333,7 @@ export function DerbyController({
   return (
     <div className="play-wrap">
       <div className="play-game-badge">
-        {wallState.phase === 'idle' ? 'Kennko Wall Arcade' : gameLabel(activeGame)}
+        {wallState.phase === 'idle' ? 'Arcade' : wallGameTitle(activeGame)}
       </div>
 
       <div className="play-hud">
@@ -376,101 +354,61 @@ export function DerbyController({
 
       {wallState.phase === 'idle' ? (
         <div style={{ display: 'grid', gap: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }} role="tablist" aria-label="Play mode">
+          <div className="arcade-modes" role="tablist" aria-label="How many players">
             {(
               [
-                { id: 'cat', label: 'My Cat' },
-                { id: 'solo', label: '1P Solo' },
-                { id: 'duel', label: '2P Duel' },
-                { id: 'party', label: '6P Party' },
+                { id: 'solo', label: 'Solo' },
+                { id: 'duel', label: '2 players' },
+                { id: 'party', label: 'Party' },
               ] as const
-            ).map((m) => {
-              const active = playMode === m.id
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setPlayMode(m.id)
-                    if (m.id === 'duel' && !DUEL_GAMES.some((g) => g.id === selectedGame)) setSelectedGame('tug')
-                    if (m.id === 'party' && !PARTY_GAMES.some((g) => g.id === selectedGame)) setSelectedGame('derby')
-                  }}
-                  style={{
-                    minHeight: 42,
-                    borderRadius: 999,
-                    border: active ? '2px solid #0d1b3d' : '2px solid #dbe4ff',
-                    background: active ? '#0055FF' : '#ffffff',
-                    color: active ? '#ffffff' : '#0f172a',
-                    fontWeight: 900,
-                    fontSize: '0.82rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {m.label}
-                </button>
-              )
-            })}
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                className="arcade-mode"
+                aria-selected={playMode === m.id}
+                onClick={() => {
+                  setPlayMode(m.id)
+                  if (m.id !== 'solo' && !gamesFor(m.id).some((g) => g.id === selectedGame)) setSelectedGame('tanks')
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
 
-          {playMode === 'cat' ? (
-            <CatActionPad cat={cat} connected={connected} onAction={sendCatAction} />
-          ) : playMode === 'solo' ? (
+          {playMode === 'solo' ? (
             <SoloArcade cat={cat} onReward={handleSoloReward} />
           ) : (
-            <div style={{ display: 'grid', gap: 8 }} role="group" aria-label="Choose a game">
-              <p style={{ margin: 0, fontWeight: 700, fontSize: '0.9rem', opacity: 0.8 }}>
-                {playMode === 'duel' ? '1. Pick a 2P game (auto-starts at 2/2 on the wall)' : '1. Choose a Party game'}
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                {(playMode === 'duel' ? DUEL_GAMES : PARTY_GAMES).map((g) => {
-                  const active = selectedGame === g.id
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedGame(g.id)}
-                      style={{
-                        border: active ? '2px solid #0055FF' : '2px solid #dbe4ff',
-                        background: active ? '#eef4ff' : '#ffffff',
-                        color: '#0f172a',
-                        borderRadius: 14,
-                        padding: '10px 8px',
-                        textAlign: 'center',
-                        cursor: 'pointer',
-                        display: 'grid',
-                        gap: 4,
-                      }}
-                    >
-                      <span style={{ fontSize: '1.35rem', lineHeight: 1 }}>{g.icon}</span>
-                      <strong style={{ fontSize: '0.82rem' }}>{g.title}</strong>
-                      <span style={{ fontSize: '0.68rem', opacity: 0.72, lineHeight: 1.2 }}>{g.desc}</span>
-                    </button>
-                  )
-                })}
+            <>
+              <div className="arcade-games" role="group" aria-label="Choose a game">
+                {gamesFor(playMode).map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="arcade-game"
+                    aria-pressed={selectedGame === g.id}
+                    onClick={() => setSelectedGame(g.id)}
+                  >
+                    <span aria-hidden="true">{g.icon}</span>
+                    {g.title}
+                  </button>
+                ))}
               </div>
+              <p className="arcade-how" role="status">{WALL_GAMES.find((g) => g.id === selectedGame)?.how}</p>
               {playMode === 'duel' ? (
                 <input
+                  className="arcade-code"
                   type="text"
                   maxLength={4}
                   value={roomCodeInput}
                   onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                  placeholder="Optional 4-letter Room Code (leave blank to create)"
+                  placeholder="Room code (optional)"
                   aria-label="Room code"
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border: '2px solid #dbe4ff',
-                    fontWeight: 800,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.12em',
-                  }}
                 />
               ) : null}
-            </div>
+            </>
           )}
         </div>
       ) : null}
@@ -487,43 +425,6 @@ export function DerbyController({
         </div>
       ) : null}
 
-      {wallState.phase === 'lobby' ? (
-        <div
-          role="group"
-          aria-label="Quick cafe cat actions while waiting"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}
-        >
-          {(
-            [
-              { id: 'sip', label: '☕ Sip' },
-              { id: 'happy', label: '💖 Happy' },
-              { id: 'hop', label: '🐾 Hop' },
-              { id: 'loaf', label: '🍞 Loaf' },
-              { id: 'nap', label: '💤 Nap' },
-            ] as const
-          ).map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              disabled={!connected}
-              onClick={() => sendCatAction(a.id)}
-              style={{
-                padding: '6px 10px',
-                borderRadius: 999,
-                border: '2px solid #dbe4ff',
-                background: '#ffffff',
-                color: '#1a2340',
-                fontWeight: 800,
-                fontSize: '0.78rem',
-                cursor: connected ? 'pointer' : 'not-allowed',
-              }}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {/* Phone-Played Live 60fps Game Stage (Portrait + Landscape Handheld Console, projected to Kennko Wall) */}
       {inRace && (wallState.phase === 'countdown' || wallState.phase === 'racing' || wallState.phase === 'podium') ? (
         <PhoneGameStage
@@ -535,11 +436,11 @@ export function DerbyController({
           remoteDuelFramesRef={remoteDuelFramesRef}
           remoteDuelInputsRef={remoteDuelInputsRef}
         />
-      ) : wallState.phase === 'idle' && (playMode === 'solo' || playMode === 'cat') ? null : (
-        <div style={{ display: 'grid', gap: 8 }}>
+      ) : wallState.phase === 'idle' && playMode === 'solo' ? null : (
+        <div className={wallState.phase === 'idle' ? 'play-dock' : undefined} style={{ display: 'grid', gap: 8 }}>
           <button
             type="button"
-            className="play-pad"
+            className={`play-pad${wallState.phase === 'idle' ? ' is-docked' : ''}`}
             disabled={!canJoin}
             onClick={handleJoin}
           >
@@ -548,6 +449,11 @@ export function DerbyController({
               <span className="play-pad-sub">{padSub}</span>
             </span>
           </button>
+          {isLobbyOwner ? (
+            <button type="button" className="btn btn-primary" disabled={!connected || starting} onClick={handleStart}>
+              {starting ? 'Starting…' : wallState.racers.length < 2 ? 'Start now against computer cats' : 'Start now'}
+            </button>
+          ) : null}
           {isLobbyOwner ? (
             <button
               type="button"

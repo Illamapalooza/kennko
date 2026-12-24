@@ -1,4 +1,4 @@
-import { OrderError, isCafeTheme, isShopOpenNow, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus } from '@kennko/core'
+import { OrderError, isCafeTheme, isShopOpenNow, isWallGame, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus, type WallGameId } from '@kennko/core'
 import { randomUuid } from '@kennko/core/portable-crypto'
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
@@ -108,7 +108,7 @@ export function createTill(host: TillHost) {
     sync: sync.status(),
   }))
 
-  let derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: 'derby' | 'catch' | 'pour' } | null = null
+  let derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: WallGameId } | null = null
 
   async function wallSnapshot(): Promise<string> {
     const t = now()
@@ -835,7 +835,7 @@ export function createTill(host: TillHost) {
 
     if (route === '/api/wall/derby') {
       const action = body?.action === 'start' || body?.action === 'cancel' ? body.action : 'open'
-      const game = body?.game === 'catch' || body?.game === 'pour' ? body.game : 'derby'
+      const game = isWallGame(body?.game) ? body.game : 'derby'
       const nextId = Math.max(t, (derbyCommand?.id ?? 0) + 1)
       derbyCommand = { id: nextId, action, game }
       sendWall()

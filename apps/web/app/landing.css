@@ -61,6 +61,7 @@
   font-size: var(--text-sm);
   letter-spacing: 0.04em;
 }
+.landing .nav-links a { white-space: nowrap; }
 .landing .nav-links a:not(.nav-order):hover { color: var(--blue); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
 .landing .nav-order {
   background: var(--amber);
@@ -316,6 +317,26 @@
 .food-info ul { margin: 0; padding-left: 1.1em; font-size: var(--text-sm); font-weight: var(--weight-strong); text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.5; }
 .food-foot { margin: var(--space-6) 0 0; text-align: center; font-size: var(--text-md); font-weight: var(--weight-heading); text-transform: uppercase; letter-spacing: var(--tracking-label); }
 
+/* ---------- Arcade ---------- */
+.arcade-board { display: grid; grid-template-columns: 1.7fr 1fr; gap: var(--space-6); padding: var(--space-6); align-items: center; }
+.arcade-screen { min-width: 0; }
+.arcade-screen canvas {
+  display: block; width: 100%; aspect-ratio: 288 / 152; image-rendering: pixelated;
+  background: var(--blue-soft); border: var(--outline) solid var(--ink); border-radius: var(--radius-md);
+}
+.arcade-screen-how { margin: var(--space-3) 0; font-weight: var(--weight-body); }
+.arcade-screen-how strong { font-weight: var(--weight-heading); margin-right: var(--space-1); }
+.arcade-picks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.arcade-picks button {
+  min-height: 44px; padding: 0 var(--space-4); border: var(--outline-thin) solid var(--ink); border-radius: var(--radius-pill);
+  background: var(--white); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-strong); cursor: pointer;
+}
+.arcade-picks button[aria-pressed='true'] { background: var(--amber); }
+.arcade-picks button:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.arcade-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
+.arcade-steps li { line-height: var(--leading-body); font-weight: var(--weight-body); }
+.arcade-steps strong { display: block; font-size: var(--text-md); font-weight: var(--weight-heading); }
+
 /* ---------- Perks ---------- */
 .perks-grid { grid-template-columns: 1fr 1fr; align-items: center; }
 .perk-card h3 { margin-top: var(--space-4); font-size: var(--text-lg); font-weight: var(--weight-heading); color: var(--blue); line-height: var(--leading-tight); }
@@ -389,7 +410,7 @@
 
 /* ---------- Tablet ---------- */
 @media (max-width: 920px) {
-  .hero-board, .about-grid, .perks-grid, .visit-grid { grid-template-columns: 1fr; }
+  .hero-board, .about-grid, .perks-grid, .visit-grid, .arcade-board { grid-template-columns: 1fr; }
   .hero-board { padding: var(--space-6) var(--space-5); }
   .hero-sticker-eyes { right: var(--space-5); top: var(--space-4); }
   .hero-art { min-height: 380px; max-width: 520px; width: 100%; margin: 0 auto; }
@@ -404,10 +425,10 @@
   .landing main section { padding: var(--space-5) 0; }
   .landing main section[id] { scroll-margin-top: 110px; }
   /* Logo and Order on one row, section links on the next. */
-  .landing .nav-inner { flex-wrap: wrap; row-gap: var(--space-2); column-gap: var(--space-4); }
+  .landing .nav-inner { flex-wrap: wrap; row-gap: var(--space-2); column-gap: var(--space-2); }
   .landing .brand img { height: 36px; }
   .landing .nav-links { display: contents; }
-  .landing .nav-links a:not(.nav-order) { order: 2; }
+  .landing .nav-links a:not(.nav-order) { order: 2; font-size: .78rem; letter-spacing: .02em; }
   .landing .nav-order { order: 1; margin-left: auto; }
   .landing .nav-inner::after { content: ""; order: 1; flex-basis: 100%; }
   .hero-tag { font-size: var(--text-xs); letter-spacing: 0.04em; }
@@ -448,3 +469,8 @@
 .landing #menu .section-head,
 .landing #perks .section-head { margin-bottom: var(--space-8); }
 .landing main section#food { padding-top: var(--space-8); }
+
+/* Seven links do not fit a tablet or phone: About is the very next section, so its link goes first. */
+@media (max-width: 900px) {
+  .landing .nav-links a[href='#about'] { display: none; }
+}

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { requireDevice, requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
-import { joinDerby, readDerbyLeaderboard, recordDerbyRace } from '../derby/derby.js'
+import { ARCADE_GAMES, joinDerby, readDerbyLeaderboard, recordDerbyRace } from '../derby/derby.js'
 
 const entrySchema = z.object({
   customerId: z.string().uuid(),
@@ -15,7 +15,7 @@ const entrySchema = z.object({
 
 const raceSchema = z.object({
   raceId: z.string().uuid(),
-  game: z.enum(['derby', 'catch', 'pour', 'hop', 'rush', 'tug', 'hockey', 'twin']).optional(),
+  game: z.enum(ARCADE_GAMES).optional(),
   mode: z.enum(['solo', 'duel', 'party']).optional(),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),

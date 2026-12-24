@@ -1,10 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { CatLook } from '@kennko/core'
+import { isOneButtonGame, ONE_BUTTON_GAMES, wallGameTitle, type CatLook, type WallGameId } from '@kennko/core'
 import { createDerbyEngine } from '@/lib/cafe/scene/derby.mjs'
-import { createBeanCatchEngine, createPerfectPourEngine } from '@/lib/cafe/scene/arcade.mjs'
 import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine } from '@/lib/cafe/scene/duel-games.mjs'
+import { createCatTanksEngine } from '@/lib/cafe/scene/tanks.mjs'
+import { createMicroDuelEngine } from '@/lib/cafe/scene/micro-duel.mjs'
+import { createBotDriver } from '@/lib/cafe/scene/arcade-bots.mjs'
+import { TankStick, type TankStickValue } from './TankStick'
 import {
   ARCADE_W,
   ARCADE_H,
@@ -13,7 +16,7 @@ import {
   seededRandom,
 } from '@/lib/cafe/scene/arcade-render.mjs'
 
-export type ArcadeGame = 'derby' | 'catch' | 'pour' | 'tug' | 'hockey' | 'twin'
+export type ArcadeGame = WallGameId
 
 export type SyncedRacer = {
   id: string
@@ -22,6 +25,9 @@ export type SyncedRacer = {
   lane: number
   x?: number
   y?: number
+  aim?: number
+  out?: boolean
+  hits?: number
   dir?: number
   facing?: number
   fill?: number
@@ -46,6 +52,7 @@ export type WallGameState = {
   seed?: number
   hostId?: string | null
   lobbyOwnerId?: string | null
+  autoStart?: boolean
   phase: 'idle' | 'lobby' | 'countdown' | 'racing' | 'podium' | 'cooldown'
   raceId: string | null
   remainingMs: number
@@ -76,6 +83,8 @@ type LocalEngine = {
   tick: (dtMs?: number) => Array<{ type: string; kind?: string; payload?: Record<string, unknown> }>
   snapshot: () => Record<string, unknown>
   reset: () => void
+  resume?: (state: WallGameState) => void
+  outgoing?: (cmd: Record<string, unknown>) => Record<string, unknown>
 }
 
 type PhoneGameStageProps = {
@@ -88,16 +97,10 @@ type PhoneGameStageProps = {
   remoteDuelInputsRef: React.MutableRefObject<Array<Record<string, unknown>>>
 }
 
-const DUEL_SET = new Set<ArcadeGame>(['tug', 'hockey', 'twin'])
-
-function gameLabel(g: ArcadeGame): string {
-  if (g === 'catch') return 'Bean Catch'
-  if (g === 'pour') return 'Perfect Pour'
-  if (g === 'tug') return 'Tug-of-Brew'
-  if (g === 'hockey') return 'Cafe Air Hockey'
-  if (g === 'twin') return 'Twin Baristas'
-  return 'Cat Derby'
-}
+// One phone referees every game except Cat Derby, where each phone runs its own cat.
+const isRefereed = (g: ArcadeGame) => g !== 'derby'
+// In these, the other phones run the game too and are corrected by the referee, so their own cat answers at once.
+const isMirrored = (g: ArcadeGame) => g === 'tanks' || isOneButtonGame(g)
 
 function ordinal(n: number): string {
   if (n === 1) return '1st'
@@ -106,10 +109,10 @@ function ordinal(n: number): string {
   return `${n}th`
 }
 
-function makeEngine(game: ArcadeGame, seed: number): LocalEngine {
+function makeEngine(game: ArcadeGame, seed: number, mirror: boolean, selfId: string): LocalEngine {
   const rand = seededRandom(seed)
-  if (game === 'catch') return createBeanCatchEngine({ rand }) as unknown as LocalEngine
-  if (game === 'pour') return createPerfectPourEngine({ rand }) as unknown as LocalEngine
+  if (game === 'tanks') return createCatTanksEngine({ rand, mirror, selfId }) as unknown as LocalEngine
+  if (isOneButtonGame(game)) return createMicroDuelEngine(game, { rand, mirror, selfId }) as unknown as LocalEngine
   if (game === 'tug') return createTugOfBrewEngine({ rand }) as unknown as LocalEngine
   if (game === 'hockey') return createAirHockeyEngine({ rand }) as unknown as LocalEngine
   if (game === 'twin') return createTwinBaristasEngine({ rand }) as unknown as LocalEngine
@@ -156,6 +159,8 @@ export function PhoneGameStage({
     countdownNum: number
     p0Score: number
     p1Score: number
+    out: boolean
+    banner: string | null
   }>({
     rank: 1,
     progress: 0,
@@ -177,13 +182,20 @@ export function PhoneGameStage({
     countdownNum: 3,
     p0Score: 0,
     p1Score: 0,
+    out: false,
+    banner: null,
   })
-  const [pouring, setPouring] = useState(false)
+  const stickRef = useRef<TankStickValue>(null)
+  const shotsRef = useRef(0)
+  const buttonRef = useRef({ down: false, presses: 0 })
+  const lastSendRef = useRef({ key: '', at: 0 })
+  const botsRef = useRef<ReturnType<typeof createBotDriver> | null>(null)
+  const [held, setHeld] = useState(false)
   const [tapCount, setTapCount] = useState(0)
   const [tapFlash, setTapFlash] = useState(false)
 
   const meWall = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
-  const isDuel = DUEL_SET.has(game)
+  const isDuel = isRefereed(game)
   const isDuelHost = isDuel && ((wallState.hostId && wallState.hostId === cat.customerId) || meWall?.lane === 0)
   const isParty = !isDuel
 
@@ -205,20 +217,28 @@ export function PhoneGameStage({
     latestDuelFrameRef.current = null
     p2PredictedYRef.current = 50
     smootherRef.current.reset()
-    setPouring(false)
+    setHeld(false)
     setTapCount(0)
 
     // P2 in a 2P duel renders from P1's authoritative duel_frame stream (with instant local paddle prediction).
-    if (isDuel && !isDuelHost) {
+    // In mirrored games guests run the engine as well, which moves their own cat at once.
+    if (isDuel && !isDuelHost && !isMirrored(game)) {
       engineRef.current = null
       return
     }
 
-    const eng = makeEngine(game, wallState.seed ?? 1)
-    const humans = wallState.racers.filter((r) => !r.isBot).sort((a, b) => a.lane - b.lane)
-    for (const h of humans) {
+    stickRef.current = null
+    shotsRef.current = 0
+    buttonRef.current = { down: false, presses: 0 }
+    const eng = makeEngine(game, wallState.seed ?? 1, isDuel && !isDuelHost, cat.customerId)
+    // Cat Derby adds its own computer cats; everywhere else they take a seat like anyone else.
+    const seated = wallState.racers.filter((r) => isDuel || !r.isBot).sort((a, b) => a.lane - b.lane)
+    const bots = seated.filter((r) => r.isBot).map((r) => r.id)
+    botsRef.current = isDuelHost && bots.length > 0 ? createBotDriver(game, bots) : null
+    for (const h of seated) {
       eng.join({
         customerId: h.id,
+        isBot: h.isBot,
         name: h.name,
         look: h.look ?? (h.id === cat.customerId ? cat.look : { coat: 'ginger' }),
         mode: wallState.mode ?? (isDuel ? 'duel' : 'party'),
@@ -229,7 +249,9 @@ export function PhoneGameStage({
       eng.startRace()
     }
     // If phone joined mid-race (e.g. page refresh during racing), skip countdown locally.
-    if (wallState.phase === 'racing' && eng.snapshot().phase === 'countdown') {
+    if (wallState.phase === 'racing' && eng.resume) {
+      eng.resume(wallState)
+    } else if (wallState.phase === 'racing' && eng.snapshot().phase === 'countdown') {
       eng.tick(3500)
     }
     engineRef.current = eng
@@ -270,9 +292,43 @@ export function PhoneGameStage({
         while (remoteDuelFramesRef.current.length > 0) {
           const fr = remoteDuelFramesRef.current.shift()!
           if (fr.raceId && ws.raceId && fr.raceId !== ws.raceId) continue
-          latestDuelFrameRef.current = fr
+          if (isMirrored(game)) eng?.applyHostFrame?.(fr)
+          else latestDuelFrameRef.current = fr
         }
       }
+
+      // Cat Tanks: the stick drives this phone's engine every frame; guests also tell the host when it changes,
+      // and repeat it while held so a lost message never leaves a cat running.
+      if (game === 'tanks' && eng && ws.phase === 'racing') {
+        const stick = stickRef.current
+        const cmd = { angle: stick?.angle ?? null, drive: stick?.drive ?? false, shots: shotsRef.current }
+        eng.input({ customerId: cat.customerId, ...cmd })
+        if (!isDuelHost) {
+          const last = lastSendRef.current
+          const key = `${cmd.angle}|${cmd.drive}|${cmd.shots}`
+          const gap = now - last.at
+          if ((key !== last.key && gap >= 80) || gap >= (stick ? 300 : 1000)) {
+            lastSendRef.current = { key, at: now }
+            realtime.send('duel_input', { raceId: ws.raceId, customerId: cat.customerId, ...cmd })
+          }
+        }
+      }
+
+      // One-button duels: the same, for a single button. Presses are counted, so a lost message never loses a tap.
+      if (isOneButtonGame(game) && eng && ws.phase === 'racing') {
+        const cmd = { customerId: cat.customerId, ...buttonRef.current }
+        eng.input(cmd)
+        if (!isDuelHost) {
+          const last = lastSendRef.current
+          const key = `${cmd.down}|${cmd.presses}`
+          const gap = now - last.at
+          if ((key !== last.key && gap >= 50) || gap >= (cmd.down ? 300 : 1000)) {
+            lastSendRef.current = { key, at: now }
+            realtime.send('duel_input', { raceId: ws.raceId, ...eng.outgoing?.(cmd) })
+          }
+        }
+      }
+      if (eng && ws.phase === 'racing') botsRef.current?.step(eng, dtMs)
 
       // 2) Tick local 60fps engine
       let renderSnap: Record<string, unknown> = ws as unknown as Record<string, unknown>
@@ -326,25 +382,33 @@ export function PhoneGameStage({
             teamScore: localSnap.teamScore ?? null,
             combo: localSnap.combo ?? null,
             ordersDone: localSnap.ordersDone ?? null,
+            tanks: localSnap.tanks ?? null,
+            micro: localSnap.micro ?? null,
             winner: localSnap.winner ?? null,
             racers: localRacers.map((r) => ({
               id: r.id,
               name: r.name,
               look: r.look,
               lane: r.lane,
+              x: r.x,
               y: r.y,
+              aim: r.aim,
+              out: r.out,
+              hits: r.hits,
               progress: r.progress,
               score: r.score ?? 0,
               rank: r.rank,
               boosted: Boolean(r.boosted),
               usedBoost: Boolean(r.usedBoost),
-              isBot: false,
+              isBot: r.isBot,
               finishedMs: r.finishedMs ?? null,
             })),
           })
         }
 
         renderSnap = localSnap
+      } else if (isMirrored(game) && eng && ws.phase === 'podium') {
+        renderSnap = { ...eng.snapshot(), phase: 'podium' }
       } else if (isDuel && !isDuelHost && latestDuelFrameRef.current) {
         // Player 2 live 60fps view from P1's duel_frame stream + instant local Air Hockey paddle prediction!
         const fr = latestDuelFrameRef.current
@@ -368,8 +432,9 @@ export function PhoneGameStage({
       const canvas = canvasRef.current
       const ctx = canvas?.getContext('2d')
       if (ctx) {
-        const smoothSnap = smootherRef.current.smooth(renderSnap, dtMs / 1000, { skipId: cat.customerId })
-        ctx.clearRect(0, 0, ARCADE_W, ARCADE_H)
+        const smoothSnap =
+          isMirrored(game) ? renderSnap : smootherRef.current.smooth(renderSnap, dtMs / 1000, { skipId: cat.customerId })
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
         drawArcadeFrame(ctx, game, smoothSnap, tSec, { highlightId: cat.customerId })
       }
 
@@ -380,6 +445,10 @@ export function PhoneGameStage({
         const mine = racers.find((r) => r.id === cat.customerId)
         const drink = renderSnap.drink as { name?: string } | null | undefined
         const ticket = renderSnap.ticket as { name?: string; base?: string; finish?: string } | null | undefined
+        const arena = renderSnap.tanks as { state?: string; winnerLane?: number | null } | null | undefined
+        const micro = renderSnap.micro as { pause: number; point: 0 | 1 | 'draw' | null } | null | undefined
+        const roundOver = arena ? arena.state === 'over' : Boolean(micro && micro.pause > 0 && micro.point !== null)
+        const roundWinner = racers.find((r) => r.lane === (arena ? arena.winnerLane : micro?.point))
         const remMs = Number(renderSnap.remainingMs ?? ws.remainingMs ?? 0)
         setHud({
           rank: mine?.rank ?? 1,
@@ -402,6 +471,15 @@ export function PhoneGameStage({
           countdownNum: Math.max(1, Math.ceil(remMs / 1000)),
           p0Score: racers[0]?.score ?? 0,
           p1Score: racers[1]?.score ?? 0,
+          out: Boolean(mine?.out),
+          banner:
+            roundOver
+              ? roundWinner
+                ? roundWinner.id === cat.customerId
+                  ? arena ? 'You win the round!' : 'Your point!'
+                  : arena ? `${roundWinner.name} wins the round` : `Point to ${roundWinner.name}`
+                : arena ? 'Everyone’s dizzy!' : 'No point!'
+              : null,
         })
       }
 
@@ -443,28 +521,23 @@ export function PhoneGameStage({
     applyLocalOrDuelInput({ taps: 0, boost: true })
   }
 
-  function handleCatchMove(dir: -1 | 0 | 1) {
-    if (wallState.phase !== 'racing') return
-    applyLocalOrDuelInput({ dir })
-  }
-
-  function handleCatchDash() {
-    if (wallState.phase !== 'racing') return
-    vibrate(18)
-    applyLocalOrDuelInput({ dash: true })
-  }
-
-  function handlePour(on: boolean) {
-    if (wallState.phase !== 'racing' || hud.locked) return
-    setPouring(on)
-    if (on) vibrate(12)
-    applyLocalOrDuelInput({ pouring: on })
-  }
-
   function handleHockeyDir(dir: -1 | 0 | 1) {
     if (wallState.phase !== 'racing') return
     p2PaddleDirRef.current = dir
     applyLocalOrDuelInput({ dir })
+  }
+
+  function handleFire() {
+    if (wallState.phase !== 'racing' || hud.out) return
+    vibrate(12)
+    shotsRef.current += 1
+  }
+
+  function holdButton(down: boolean) {
+    if (down === buttonRef.current.down || (down && wallState.phase !== 'racing')) return
+    buttonRef.current = { down, presses: buttonRef.current.presses + Number(down) }
+    setHeld(down)
+    if (down) vibrate(10)
   }
 
   function handleTwinChoice(choice: string) {
@@ -473,6 +546,7 @@ export function PhoneGameStage({
     applyLocalOrDuelInput({ choice })
   }
 
+  const oneButton = ONE_BUTTON_GAMES.find((g) => g.id === game)
   const isRacing = wallState.phase === 'racing'
   const isCountdown = wallState.phase === 'countdown'
   const isPodium = wallState.phase === 'podium'
@@ -503,67 +577,6 @@ export function PhoneGameStage({
       >
         <span className="pg-btn-title">⚡ BOOST</span>
         <span className="pg-btn-sub">{hud.usedBoost ? 'Used' : 'Espresso Surge'}</span>
-      </button>
-    )
-  } else if (game === 'catch') {
-    leftControls = (
-      <button
-        type="button"
-        className="pg-btn pg-btn-primary"
-        disabled={!isRacing}
-        onPointerDown={() => handleCatchMove(-1)}
-        onPointerUp={() => handleCatchMove(0)}
-        onPointerLeave={() => handleCatchMove(0)}
-        onPointerCancel={() => handleCatchMove(0)}
-      >
-        <span className="pg-btn-title">◀</span>
-        <span className="pg-btn-sub">LEFT</span>
-      </button>
-    )
-    rightControls = (
-      <div className="pg-right-stack">
-        <button
-          type="button"
-          className="pg-btn pg-btn-primary"
-          disabled={!isRacing}
-          onPointerDown={() => handleCatchMove(1)}
-          onPointerUp={() => handleCatchMove(0)}
-          onPointerLeave={() => handleCatchMove(0)}
-          onPointerCancel={() => handleCatchMove(0)}
-        >
-          <span className="pg-btn-title">▶</span>
-          <span className="pg-btn-sub">RIGHT</span>
-        </button>
-        <button
-          type="button"
-          className="pg-btn pg-btn-amber pg-btn-compact"
-          disabled={!isRacing}
-          onPointerDown={handleCatchDash}
-        >
-          <span className="pg-btn-title">💨 DASH</span>
-        </button>
-      </div>
-    )
-  } else if (game === 'pour') {
-    leftControls = (
-      <div className="pg-info-card">
-        <strong>{hud.drinkName ?? 'Spanish Latte'}</strong>
-        <span>Round {hud.round ?? 1}/{hud.totalRounds ?? 5}</span>
-        {hud.roundResult ? <em>{hud.roundResult}</em> : <span>Release in the green band!</span>}
-      </div>
-    )
-    rightControls = (
-      <button
-        type="button"
-        className={`pg-btn pg-btn-primary${pouring ? ' is-pressed' : ''}`}
-        disabled={!isRacing || hud.locked}
-        onPointerDown={() => handlePour(true)}
-        onPointerUp={() => handlePour(false)}
-        onPointerLeave={() => handlePour(false)}
-        onPointerCancel={() => handlePour(false)}
-      >
-        <span className="pg-btn-title">{hud.locked ? hud.roundResult ?? 'LOCKED' : pouring ? 'POURING…' : 'HOLD POUR'}</span>
-        <span className="pg-btn-sub">{hud.locked ? 'Next drink soon' : 'Release in target zone'}</span>
       </button>
     )
   } else if (game === 'hockey') {
@@ -633,20 +646,56 @@ export function PhoneGameStage({
     )
   }
 
+  if (game === 'tanks') {
+    leftControls = <TankStick disabled={!isRacing} onChange={(v) => { stickRef.current = v }} />
+    rightControls = (
+      <button type="button" className="pg-btn pg-btn-amber" disabled={!isRacing || hud.out} onPointerDown={handleFire}>
+        <span className="pg-btn-title">{hud.out ? 'Dizzy!' : 'Fire'}</span>
+        <span className="pg-btn-sub">{hud.out ? 'Back next round' : 'Beans bounce, watch out'}</span>
+      </button>
+    )
+  }
+
+  if (oneButton) {
+    leftControls = (
+      <div className="pg-info-card">
+        <strong>You are {myLane === 0 ? 'blue' : 'amber'}</strong>
+        <span>{oneButton.how}</span>
+        <span>First to 5</span>
+      </div>
+    )
+    rightControls = (
+      <button
+        type="button"
+        className={`pg-btn pg-btn-hold ${myLane === 0 ? 'pg-btn-primary' : 'pg-btn-amber'}${held ? ' is-pressed' : ''}`}
+        disabled={!isRacing}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={() => holdButton(true)}
+        onPointerUp={() => holdButton(false)}
+        onPointerLeave={() => holdButton(false)}
+        onPointerCancel={() => holdButton(false)}
+      >
+        <span className="pg-btn-title">{oneButton.how.startsWith('Hold') ? 'Hold' : 'Tap'}</span>
+      </button>
+    )
+  }
+
   const statBadge =
-    game === 'hockey'
+    game === 'hockey' || oneButton
       ? `${hud.p0Score} – ${hud.p1Score}`
       : game === 'twin'
         ? `Team ${hud.teamScore} pts`
         : game === 'derby'
           ? `${ordinal(hud.rank)} · ${hud.progress}%`
-          : `${ordinal(hud.rank)} · ${hud.score} pts`
+          : game === 'tanks'
+            ? `${hud.score} of 3 wins`
+            : `${ordinal(hud.rank)} · ${hud.score} pts`
 
   return (
     <div className={`pg-shell${isRacing || isCountdown ? ' is-live' : ''}`} data-game={game}>
       <div className="pg-topbar">
         <span className="pg-pill pg-pill-blue">
-          {gameLabel(game)}
+          {wallGameTitle(game)}
         </span>
         <span className="pg-pill pg-pill-amber">{statBadge}</span>
         <span className="pg-pill pg-pill-ink">
@@ -667,11 +716,16 @@ export function PhoneGameStage({
             width={ARCADE_W}
             height={ARCADE_H}
             className="pg-canvas"
-            aria-label={`Live ${gameLabel(game)} game screen`}
+            aria-label={`Live ${wallGameTitle(game)} game screen`}
           />
           {isCountdown ? (
             <div className="pg-screen-overlay" aria-live="assertive">
               <span className="pg-count">{hud.countdownNum}</span>
+            </div>
+          ) : null}
+          {isRacing && hud.banner ? (
+            <div className="pg-screen-overlay" role="status">
+              <div className="pg-podium-pill">{hud.banner}</div>
             </div>
           ) : null}
           {isPodium ? (
@@ -685,7 +739,7 @@ export function PhoneGameStage({
       </div>
 
       <div className="pg-mirror-note">
-        📺 Playing live on your phone (0ms lag) · Projected on the Kennko Wall
+        Everyone can watch this match on the Kennko Wall
       </div>
     </div>
   )

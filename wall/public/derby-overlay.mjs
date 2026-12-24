@@ -1,9 +1,12 @@
-// Kennko Wall Arcade Projector Host (Cat Derby, Bean Catch, Perfect Pour, Tug-of-Brew, Air Hockey, Twin Baristas).
+// Kennko Arcade projector host: every game in ./scene/arcade-list.mjs.
 // Games play locally on players' phones at 60fps for 0ms lag; the Wall smoothly projects them at 60fps on #derby-canvas.
 import { BLUE, AMBER } from "./scene/cats.mjs";
 import { createDerbyEngine } from "./scene/derby.mjs";
-import { createBeanCatchEngine, createPerfectPourEngine } from "./scene/arcade.mjs";
+import { WALL_GAMES, isWallGame } from "./scene/arcade-list.mjs";
+import { createBotDriver } from "./scene/arcade-bots.mjs";
+import { MICRO_IDS, createMicroDuelEngine, isMicroGame } from "./scene/micro-duel.mjs";
 import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine } from "./scene/duel-games.mjs";
+import { createCatTanksEngine, tanksView } from "./scene/tanks.mjs";
 import {
   ARCADE_W as W,
   ARCADE_H as H,
@@ -21,14 +24,7 @@ function formatSec(ms) {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
-function gameTitle(game) {
-  if (game === "catch") return "Bean Catch";
-  if (game === "pour") return "Perfect Pour";
-  if (game === "tug") return "Tug-of-Brew";
-  if (game === "hockey") return "Cafe Air Hockey";
-  if (game === "twin") return "Twin Baristas";
-  return "Kennko Cat Derby";
-}
+const gameTitle = (game) => WALL_GAMES[game] ?? WALL_GAMES.derby;
 
 export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatAction, sfx, config, theme = "classic" }) {
   const ctx = canvas.getContext("2d");
@@ -47,11 +43,11 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
 
   const engines = {
     derby: createDerbyEngine(),
-    catch: createBeanCatchEngine({ rand: sharedRand }),
-    pour: createPerfectPourEngine({ rand: sharedRand }),
     tug: createTugOfBrewEngine({ rand: sharedRand }),
     hockey: createAirHockeyEngine({ rand: sharedRand }),
     twin: createTwinBaristasEngine({ rand: sharedRand }),
+    tanks: createCatTanksEngine({ rand: sharedRand }),
+    ...Object.fromEntries(MICRO_IDS.map((id) => [id, createMicroDuelEngine(id, { rand: sharedRand })])),
   };
   let activeGame = "derby";
   const currentEngine = () => engines[activeGame];
@@ -66,15 +62,14 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
   let lastTick = performance.now();
   let confetti = [];
   let raf = 0;
-  let demoTimer = null;
+  let demo = null; // computer cats playing by themselves, with no phones
 
   function stopDemoSim() {
-    clearInterval(demoTimer);
-    demoTimer = null;
+    demo = null;
   }
 
   function switchGame(nextGame) {
-    const valid = ["derby", "catch", "pour", "tug", "hockey", "twin"].includes(nextGame) ? nextGame : "derby";
+    const valid = isWallGame(nextGame) ? nextGame : "derby";
     if (valid !== activeGame) {
       currentEngine().reset();
       smoother.reset();
@@ -92,14 +87,14 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
           switchGame(payload.game);
         }
         if (currentEngine().snapshot().phase === "idle") reseed();
-        const res = currentEngine().join(payload);
+        const res = currentEngine().join({ ...payload, isBot: false });
         if (res.ok && res.lobbyStarted) sfx?.play("join");
         broadcastState(true);
       } else if (event === "player_state") {
         // Phone-played Party games stream authoritative per-player state at 10Hz.
         currentEngine().applyRemoteState?.(payload);
       } else if (event === "duel_frame") {
-        // Phone-hosted 2P Duel games stream authoritative match frames at ~15Hz from Player 1's phone.
+        // Phone-hosted games (2P duels, Cat Tanks) stream authoritative match frames at ~15Hz from Player 1's phone.
         const res = currentEngine().applyHostFrame?.(payload);
         if (res?.finished) {
           sfx?.playArcade?.("win");
@@ -110,9 +105,13 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       } else if (event === "derby_input") {
         const res = currentEngine().input(payload);
         if (res?.boostActivated || res?.dashed) sfx?.playArcade?.("boost");
-        if (res?.result === "PERFECT!") sfx?.playArcade?.("pourPerfect");
-        else if (res?.result === "GREAT!") sfx?.playArcade?.("pourGreat");
-        else if (res?.result === "OVERFLOW!") sfx?.playArcade?.("pourOverflow");
+      } else if (event === "derby_start") {
+        // Only the cat that opened the lobby may start it before it is full.
+        const snap = currentEngine().snapshot();
+        if (snap.phase === "lobby" && payload?.customerId && snap.hostId === payload.customerId) {
+          if (currentEngine().startRace().ok) sfx?.play("preparing");
+          broadcastState(true);
+        }
       } else if (event === "derby_close_lobby") {
         const res = currentEngine().closeLobby?.(payload?.customerId);
         if (res?.ok) {
@@ -141,6 +140,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       seed: matchSeed,
       hostId: snap.hostId ?? firstHuman?.id ?? null,
       lobbyOwnerId: snap.hostId ?? null,
+      autoStart: Boolean(snap.autoStart),
       phase: snap.phase,
       raceId: snap.raceId,
       remainingMs: snap.remainingMs,
@@ -224,7 +224,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
   function renderLeaderboardCard() {
     if (!boardEl) return;
     const snap = currentEngine().snapshot();
-    const active = snap.phase !== "idle" && snap.phase !== "cooldown";
+    const active = snap.phase !== "idle";
     const todayRows = leaderboard.todayLeaders ?? leaderboard.todayFastest ?? [];
     const weekRows = leaderboard.weeklyChamps ?? [];
     const hasAny = todayRows.length > 0 || weekRows.length > 0;
@@ -278,7 +278,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
   // ---------- Crisp Vector HTML HUD (Razor-Sharp Text!) ----------
   function renderHud(snap) {
     if (!uiEl) return;
-    const active = snap.phase !== "idle" && snap.phase !== "cooldown";
+    const active = snap.phase !== "idle";
     uiEl.hidden = !active;
     if (!active) {
       uiEl.replaceChildren();
@@ -316,10 +316,12 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       const remSec = Math.max(0, Math.ceil((snap.remainingMs ?? 0) / 1000));
       const remMin = Math.floor(remSec / 60);
       const remPart = String(remSec % 60).padStart(2, "0");
-      const timerNote = remSec > 0 ? ` · Closes in ${remMin}:${remPart}` : "";
+      const timerNote = remSec > 0 ? ` · ${snap.autoStart ? "Starts" : "Closes"} in ${remMin}:${remPart}` : "";
       hint.textContent = maxP === 2
-        ? `2P Duel · Auto-starts at 2/2${timerNote}`
-        : `Scan QR to join · Starts at 6/6 or POS${timerNote}`;
+        ? `Starts at 2 cats, or when the host taps Start${timerNote}`
+        : activeGame === "tanks"
+          ? `Scan the QR to join · Host can start any time${timerNote}`
+          : `Scan the QR to join · Host can start any time${timerNote}`;
       card.append(top, slots, hint);
       frag.append(card);
 
@@ -353,10 +355,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       sub.textContent = `${snap.winner?.name ?? "Cat"} Wins!`;
     } else if (activeGame === "derby") {
       sub.textContent = "Tap Fast + Espresso Boost!";
-    } else if (activeGame === "catch") {
-      sub.textContent = `Time ${Math.ceil(snap.remainingMs / 1000)}s`;
-    } else if (activeGame === "pour") {
-      sub.textContent = `${snap.drink?.name ?? "Drink"} · ${snap.round}/${snap.totalRounds}`;
+    } else if (snap.micro) {
+      sub.textContent = `${snap.racers.map((r) => `${r.name} ${r.score}`).join(" - ")} · First to 5`;
     } else if (activeGame === "tug") {
       sub.textContent = `Tap Fast! · ${Math.ceil(snap.remainingMs / 1000)}s`;
     } else if (activeGame === "hockey") {
@@ -365,12 +365,41 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       sub.textContent = `${s0} - ${s1} · First to 5`;
     } else if (activeGame === "twin") {
       sub.textContent = `${snap.ticket?.name ?? "Order"} · Team ${snap.teamScore ?? 0}/${snap.targetScore ?? 500} pts`;
+    } else if (activeGame === "tanks") {
+      const best = Math.max(0, ...snap.racers.map((r) => r.score));
+      const leaders = snap.racers.filter((r) => r.score === best);
+      const standing = snap.racers.length === 2
+        ? snap.racers.map((r) => `${r.name} ${r.score}`).join(" - ")
+        : best > 0 && leaders.length === 1 ? `${leaders[0].name} leads ${best}` : "First to 3";
+      sub.textContent = `Round ${snap.tanks?.round ?? 1} · ${standing}`;
     }
     head.append(title, sub);
     frag.append(head);
 
     if (snap.phase !== "podium") {
-      if (activeGame === "derby") {
+      if (activeGame === "tanks") {
+        // Names only while nobody can move, so they never cover the maze during a fight.
+        const state = snap.tanks?.state;
+        if (snap.phase === "countdown" || state === "ready") {
+          const view = tanksView(snap.racers.length);
+          for (const r of snap.racers) {
+            const tag = document.createElement("div");
+            tag.className = "arcade-tag";
+            tag.style.left = `${((r.x / view.w) * 100).toFixed(1)}%`;
+            tag.style.top = `${(((r.y - 11) / view.h) * 100).toFixed(1)}%`;
+            tag.textContent = r.name;
+            frag.append(tag);
+          }
+        } else if (state === "over") {
+          const win = snap.racers.find((r) => r.lane === snap.tanks.winnerLane);
+          const pop = document.createElement("div");
+          pop.className = `arcade-popup ${win ? "is-good" : "is-bad"}`;
+          pop.style.left = "50%";
+          pop.style.top = "58%";
+          pop.textContent = win ? `${win.name} is the last cat standing!` : "Everyone's dizzy!";
+          frag.append(pop);
+        }
+      } else if (activeGame === "derby") {
         for (const r of snap.racers) {
           const yPct = ((DERBY_TOP + r.lane * DERBY_LANE_H + DERBY_LANE_H * 0.5) / H) * 100;
           const tag = document.createElement("div");
@@ -380,49 +409,25 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
           tag.textContent = r.rank === 1 && snap.phase === "racing" ? `👑 ${r.name}` : r.name;
           frag.append(tag);
         }
-      } else if (activeGame === "catch") {
-        for (const r of snap.racers) {
-          const xPct = (((r.x / 100) * (W - 28) + 15) / W) * 100;
-          const tag = document.createElement("div");
-          tag.className = `arcade-tag${r.rank === 1 && r.score > 0 ? " is-leader" : ""}`;
-          tag.style.left = `${xPct.toFixed(1)}%`;
-          tag.style.top = "72%";
-          const sc = document.createElement("em");
-          sc.textContent = `${r.score}`;
-          tag.append(r.name, " ", sc);
-          frag.append(tag);
+      } else if (snap.micro) {
+        if (snap.phase === "countdown") {
+          snap.racers.forEach((r, i) => {
+            const tag = document.createElement("div");
+            tag.className = "arcade-tag";
+            tag.style.left = i === 0 ? "20%" : "80%";
+            tag.style.top = "26%";
+            tag.textContent = r.name;
+            frag.append(tag);
+          });
+        } else if (snap.micro.pause > 0 && snap.micro.point !== null) {
+          const win = snap.racers[snap.micro.point];
+          const pop = document.createElement("div");
+          pop.className = `arcade-popup ${win ? "is-good" : "is-bad"}`;
+          pop.style.left = "50%";
+          pop.style.top = "24%";
+          pop.textContent = win ? `Point to ${win.name}!` : "Both out, no point!";
+          frag.append(pop);
         }
-        for (const pop of snap.popups ?? []) {
-          const el = document.createElement("div");
-          el.className = `arcade-popup ${pop.good ? "is-good" : "is-bad"}`;
-          el.style.left = `${pop.x}%`;
-          el.style.top = `${Math.max(25, Math.min(72, pop.y * 0.72))}%`;
-          el.textContent = pop.text;
-          frag.append(el);
-        }
-      } else if (activeGame === "pour") {
-        const count = Math.max(1, snap.racers.length);
-        const slotW = (W - 20) / count;
-        snap.racers.forEach((r, i) => {
-          const cxPct = ((10 + slotW * (i + 0.5)) / W) * 100;
-          const tag = document.createElement("div");
-          tag.className = `arcade-tag${r.rank === 1 && r.score > 0 ? " is-leader" : ""}`;
-          tag.style.left = `${cxPct.toFixed(1)}%`;
-          tag.style.top = "95%";
-          const sc = document.createElement("em");
-          sc.textContent = `${r.score}pts`;
-          tag.append(r.name, " ", sc);
-          frag.append(tag);
-
-          if (r.roundResult) {
-            const pop = document.createElement("div");
-            pop.className = `arcade-popup ${r.roundResult === "OVERFLOW!" ? "is-bad" : "is-good"}`;
-            pop.style.left = `${cxPct.toFixed(1)}%`;
-            pop.style.top = "38%";
-            pop.textContent = r.roundResult;
-            frag.append(pop);
-          }
-        });
       }
     }
 
@@ -448,7 +453,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
         const name = document.createElement("span");
         name.textContent = r.name;
         const stat = document.createElement("em");
-        stat.textContent = activeGame === "derby" && r.finishedMs ? formatSec(r.finishedMs) : `${r.score ?? 0} pts`;
+        stat.textContent = activeGame === "derby" && r.finishedMs ? formatSec(r.finishedMs) : activeGame === "tanks" ? `${r.score} ${r.score === 1 ? "win" : "wins"}` : `${r.score ?? 0} pts`;
         li.append(rank, name, stat);
         ol.append(li);
       });
@@ -464,6 +469,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
     lastTick = now;
 
     const eng = currentEngine();
+    demo?.step(eng, dtMs);
     const events = eng.tick(dtMs);
     for (const ev of events) {
       if (ev.type === "countdown") sfx?.playArcade?.("countdown");
@@ -472,9 +478,10 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       if (ev.type === "raceFinished") {
         sfx?.playArcade?.("win");
         spawnConfetti();
-        if (ev.payload) void submitRace(ev.payload);
+        if (ev.payload && !demo) void submitRace(ev.payload);
+        demo = null;
       }
-      if (ev.type === "lobbyTimeout" || ev.type === "cooldownStarted" || ev.type === "idle") {
+      if (ev.type === "lobbyTimeout" || ev.type === "idle") {
         renderLeaderboardCard();
       }
     }
@@ -484,10 +491,12 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
     canvas.hidden = !showCanvas;
 
     if (showCanvas) {
-      ctx.clearRect(0, 0, W, H);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       const tSec = now / 1000;
-      const smoothSnap = smoother.smooth(snap, dtMs / 1000);
-      drawArcadeFrame(ctx, activeGame, smoothSnap, tSec, { doom: isDoom(), audienceCats });
+      // Cat Tanks and the one-button duels move on between host frames in their own engines.
+      canvas.classList.toggle("is-fitted", isMicroGame(activeGame));
+      const smoothSnap = activeGame === "tanks" || snap.micro ? snap : smoother.smooth(snap, dtMs / 1000);
+      drawArcadeFrame(ctx, activeGame, smoothSnap, tSec, { doom: isDoom(), audienceCats, wall: true });
 
       if (snap.phase === "podium") {
         const dt = dtMs / 1000;
@@ -496,13 +505,19 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
           p.y += p.vy * dt;
           if (p.y > H) { p.y = -4; p.x = Math.random() * W; }
         }
+        ctx.save();
+        ctx.scale(canvas.width / W, canvas.height / H);
         drawConfetti();
+        ctx.restore();
       }
     }
 
     renderHud(snap);
     const forceIdleSync = events.some((ev) => ev.type === "lobbyTimeout" || ev.type === "idle");
-    if (snap.phase !== "idle" || forceIdleSync) broadcastState(events.length > 0);
+    if (snap.phase !== "idle" || forceIdleSync) {
+      // A sound alone (every shot in Cat Tanks) must not force an extra broadcast.
+      broadcastState(events.some((ev) => ev.type !== "sfx"));
+    }
     raf = requestAnimationFrame(frame);
   }
 
@@ -568,6 +583,11 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       sfx?.play("join");
       renderLeaderboardCard();
     },
+    /** Steps through the one-button duels, each played by two computer cats. */
+    startDuelDemo(step = 1) {
+      const at = MICRO_IDS.indexOf(activeGame);
+      this.startDemo(MICRO_IDS[at < 0 ? 0 : (at + step + MICRO_IDS.length) % MICRO_IDS.length]);
+    },
     startDemo(game = "derby") {
       stopDemoSim();
       switchGame(game);
@@ -591,41 +611,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       for (const r of demoRacers) eng.join(r);
       eng.startRace();
 
-      let ticks = 0;
-      demoTimer = setInterval(() => {
-        const s = eng.snapshot();
-        if (s.phase !== "racing") {
-          if (ticks > 0 && (s.phase === "podium" || s.phase === "cooldown" || s.phase === "idle")) stopDemoSim();
-          return;
-        }
-        ticks++;
-        if (activeGame === "derby") {
-          for (let i = 0; i < demoRacers.length; i++) {
-            const id = demoRacers[i].customerId;
-            const tap = (ticks + i) % (i % 2 === 0 ? 2 : 3) !== 0 ? 1 : 0;
-            const boost = ticks === 18 + i * 9;
-            const res = eng.input({ customerId: id, taps: tap, boost });
-            if (res?.boostActivated) sfx?.playArcade?.("boost");
-          }
-        } else if (activeGame === "catch") {
-          const r1 = eng.input({ customerId: "demo-1", dir: Math.sin(ticks / 7) > 0 ? 1 : -1, dash: ticks % 30 === 0 });
-          eng.input({ customerId: "demo-2", dir: Math.cos(ticks / 9) > 0 ? 1 : -1, dash: false });
-          if (r1?.dashed) sfx?.playArcade?.("boost");
-        } else if (activeGame === "pour") {
-          const m = s.racers.find((r) => r.id === "demo-1");
-          const b = s.racers.find((r) => r.id === "demo-2");
-          if (m && !m.locked) {
-            const rm = eng.input({ customerId: "demo-1", pouring: (m.fill ?? 0) < (s.drink?.targetMin ?? 65) + 5 });
-            if (rm?.result === "PERFECT!") sfx?.playArcade?.("pourPerfect");
-            else if (rm?.result === "GREAT!") sfx?.playArcade?.("pourGreat");
-          }
-          if (b && !b.locked) {
-            const rb = eng.input({ customerId: "demo-2", pouring: (b.fill ?? 0) < (s.drink?.targetMin ?? 65) - 4 });
-            if (rb?.result === "PERFECT!") sfx?.playArcade?.("pourPerfect");
-            else if (rb?.result === "GREAT!") sfx?.playArcade?.("pourGreat");
-          }
-        }
-      }, 120);
+      const driver = createBotDriver(activeGame, demoRacers.map((r) => r.customerId));
+      demo = driver;
       renderLeaderboardCard();
     },
     destroy() {

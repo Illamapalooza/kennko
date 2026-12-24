@@ -710,6 +710,11 @@
   .order-nav-links { gap: 0; }
   .order-nav-links a { padding: 0 8px; font-size: .8rem; }
 }
+@media (max-width: 380px) {
+  .order-nav { padding-left: 6px; }
+  .order-nav .order-nav-brand { display: none; }
+  .order-nav .order-nav-links { flex: 1; justify-content: space-between; }
+}
 @media (max-width: 400px) {
   .order-nav { padding-left: 10px; gap: 4px; }
   .order-nav-brand { font-size: .82rem; }

@@ -67,7 +67,7 @@ export function HereCheckin({
       ) : null}
       {isOnWall && !hidden ? (
         <Link className="btn btn-primary here-go" href="/play">
-          Play a Game
+          Open the Arcade
         </Link>
       ) : null}
       {isOnWall ? (

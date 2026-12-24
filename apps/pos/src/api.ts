@@ -1,4 +1,4 @@
-import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, NewStockItem, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, StockEventKind, StockItem, Summary, TillCustomer, TillVoucher, WallVisitor } from '@kennko/core'
+import type { CashMove, CatLook, ChatMessage, ChatThreadStatus, Discount, LineInput, Menu, NewStockItem, OnlineQueueOrder, Order, OrderType, PaymentMethod, PendingPaymentOrder, PrepStatus, PricedLine, Shift, StaffChatThreadsSnapshot, StockEventKind, StockItem, Summary, TillCustomer, TillVoucher, WallGameId, WallVisitor } from '@kennko/core'
 import { getTransport } from './transport.ts'
 
 export type Bootstrap = {
@@ -189,8 +189,8 @@ export const api = {
   stockUndo: (id: string, eventId: string) => call<StockItem>('POST', `/api/stock/${id}/undo`, { eventId }),
   till: () => call<TillState>('GET', '/api/till'),
   checkinQr: () => call<{ checkin: { url: string; modules: string[] } | null }>('GET', '/api/checkin-qr'),
-  derbyAction: (action: 'open' | 'start' | 'cancel', game: 'derby' | 'catch' | 'pour' = 'derby') =>
-    call<{ ok: true; derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: 'derby' | 'catch' | 'pour' } }>(
+  derbyAction: (action: 'open' | 'start' | 'cancel', game: WallGameId = 'derby') =>
+    call<{ ok: true; derbyCommand: { id: number; action: 'open' | 'start' | 'cancel'; game: WallGameId } }>(
       'POST',
       '/api/wall/derby',
       { action, game },

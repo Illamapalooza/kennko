@@ -1,4 +1,4 @@
-/* Kennko Cat Derby — mobile phone controller (bright Kennko sticker theme) */
+/* Kennko Arcade — mobile phone controller (bright Kennko sticker theme) */
 .play-wrap {
   display: grid;
   gap: 14px;
@@ -442,6 +442,51 @@
   color: #334155;
 }
 
+/* Cat Tanks thumb stick: the middle only aims, the outer ring drives */
+.pg-stick {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 168px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+
+.pg-stick-base {
+  position: relative;
+  width: 148px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid #0d1b3d;
+  box-shadow: 0 6px 0 #0d1b3d;
+  display: grid;
+  place-items: center;
+}
+
+.pg-stick-base::before {
+  content: '';
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  border: 2px dashed #b9c8f5;
+}
+
+.pg-stick-knob {
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #0055ff;
+  border: 3px solid #0d1b3d;
+}
+
+.pg-stick.is-disabled { cursor: not-allowed; }
+.pg-stick.is-disabled .pg-stick-base { box-shadow: 0 2px 0 #0d1b3d; }
+.pg-stick.is-disabled .pg-stick-knob { background: #cbd5e1; }
+
 /* Landscape Handheld Console Mode (iPhone / Android landscape & small tablets):
    Switches to full-viewport 3-column Switch-style layout: Left Pad | Full-Height Canvas | Right Pad */
 @media (orientation: landscape) and (max-height: 580px) {
@@ -507,3 +552,44 @@
     max-width: 760px;
   }
 }
+
+/* One-button duels: a finger resting here must never scroll, zoom or select. */
+.pg-btn-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pg-btn-hold .pg-btn-title { font-size: 1.7rem; }
+
+/* ---------- Choosing a game ---------- */
+.arcade-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.arcade-mode {
+  min-height: 44px; border-radius: var(--radius-pill); border: var(--outline-thin) solid var(--ink);
+  background: var(--white); color: var(--ink); font: inherit; font-weight: 900; font-size: .9rem; cursor: pointer;
+}
+.arcade-mode[aria-selected='true'] { background: var(--blue); color: var(--white); }
+.arcade-games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.arcade-game {
+  display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 76px; padding: 8px 4px;
+  border-radius: 14px; border: 2px solid var(--line); background: var(--white); color: var(--ink);
+  font: inherit; font-weight: 800; font-size: .8rem; line-height: 1.15; text-align: center; cursor: pointer;
+}
+.arcade-game span { font-size: 1.35rem; line-height: 1; }
+.arcade-game[aria-pressed='true'] { border-color: var(--blue); background: var(--blue-soft); }
+.arcade-game:disabled { cursor: not-allowed; opacity: .6; }
+.arcade-how { margin: 0; font-weight: 700; font-size: .92rem; text-align: center; }
+.arcade-code {
+  width: 100%; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); font: inherit; font-weight: 800;
+  text-transform: uppercase; letter-spacing: .06em;
+}
+.arcade-code::placeholder { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.arcade-mode:focus-visible, .arcade-game:focus-visible, .arcade-code:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.solo-stage { display: grid; gap: 10px; }
+.solo-stage canvas { width: 100%; aspect-ratio: 288 / 152; border-radius: 14px; border: 3px solid var(--ink); image-rendering: pixelated; touch-action: none; }
+
+.arcade-lineup { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.arcade-lineup li { padding: 4px 10px; border: 2px solid var(--line); border-radius: var(--radius-pill); font-size: .84rem; font-weight: 800; }
+
+/* The list of games is long: keep the button that starts one in reach. */
+.play-pad, .pg-btn { font-family: inherit; }
+
+.play-dock, .solo-stage .play-pad.is-docked { position: sticky; bottom: 14px; z-index: 5; }
+.play-pad.is-docked { min-height: 88px; padding: 12px 16px; }
+.play-pad.is-docked .play-pad-title { font-size: 1.4rem; }
+.play-pad.is-docked .play-pad-sub { margin-top: 2px; font-size: .88rem; }

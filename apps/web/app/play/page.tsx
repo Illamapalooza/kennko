@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import type { CatLook } from '@kennko/core'
+import { WALL_GAMES, type CatLook } from '@kennko/core'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { userFetch } from '@/lib/api/client'
 import { getEnv } from '@/lib/env'
@@ -12,7 +12,7 @@ import './play.css'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
-  title: 'Kennko Wall Arcade',
+  title: 'Kennko Arcade',
   robots: { index: false, follow: false },
 }
 
@@ -42,8 +42,9 @@ export default async function PlayPage() {
     return (
       <Shell signedIn={false}>
         <div className="panel account-card">
-          <h1>Kennko Wall Arcade</h1>
-          <p className="checkout-sub">Sign in and scan the Kennko Wall QR in the shop to play a game live on the projector.</p>
+          <h1>Arcade</h1>
+          <p className="checkout-sub">Cat games you play on your phone and everyone watches on the wall. Sign in, then walk your cat into the shop to play.</p>
+          <ArcadeLineup />
           <Link className="btn btn-primary" href="/auth/sign-in?next=/play">Sign in</Link>
         </div>
       </Shell>
@@ -68,7 +69,7 @@ export default async function PlayPage() {
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
           <h1>Get your Kennko cat first</h1>
-          <p className="checkout-sub">Your pixel cat comes with your Kennko card. Get one, scan the wall QR, and play a game on the wall!</p>
+          <p className="checkout-sub">Your pixel cat comes with your Kennko card. Get one, walk your cat in, and play the Arcade.</p>
           <Link className="btn btn-primary" href="/account">Get my Kennko card</Link>
         </div>
       </Shell>
@@ -79,7 +80,7 @@ export default async function PlayPage() {
     return (
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
-          <h1>Kennko Wall Arcade</h1>
+          <h1>Arcade</h1>
           <p className="order-error" role="alert">We could not reach Kennko right now. Try again in a moment.</p>
         </div>
       </Shell>
@@ -90,15 +91,16 @@ export default async function PlayPage() {
     return (
       <Shell signedIn name={customer.name}>
         <div className="panel account-card">
-          <h1>Kennko Wall Arcade</h1>
+          <h1>Arcade</h1>
           {joinData.reason === 'HIDDEN' ? (
             <p className="account-note" role="status">Kennko has paused your cat on the wall for now.</p>
           ) : (
             <p className="checkout-sub">
-              Scan the rotating QR code on the Kennko Wall in the shop first to bring your cat in and unlock the controller.
+              The Arcade opens once your cat is in the shop. Scan the QR code at Kennko and tap Walk my cat in.
             </p>
           )}
-          <Link className="btn btn-primary" href="/account">Back to my cat</Link>
+          <ArcadeLineup />
+          <Link className="btn btn-primary" href="/account">Go to my profile</Link>
         </div>
       </Shell>
     )
@@ -131,11 +133,22 @@ export default async function PlayPage() {
   )
 }
 
+/** What is waiting behind the check-in. */
+function ArcadeLineup() {
+  return (
+    <ul className="arcade-lineup" aria-label="Games in the Arcade">
+      {WALL_GAMES.map((g) => (
+        <li key={g.id}><span aria-hidden="true">{g.icon}</span> {g.title}</li>
+      ))}
+    </ul>
+  )
+}
+
 function Shell({ children, signedIn, name }: { children: React.ReactNode; signedIn: boolean; name?: string }) {
   return (
     <div className="order-shell">
       <div className="order-main order-main-nav">
-        <OrderNav place="account" signedIn={signedIn} customerName={name} />
+        <OrderNav place="arcade" signedIn={signedIn} customerName={name} />
       </div>
       <div className="account stack">{children}</div>
     </div>

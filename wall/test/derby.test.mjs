@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BOOST_DURATION_MS,
-  COOLDOWN_MS,
   COUNTDOWN_MS,
   createDerbyEngine,
   LOBBY_IDLE_TIMEOUT_MS,
@@ -58,17 +57,11 @@ test("lobby waits indefinitely until explicitly started (or full 6/6), pads bots
   assert.equal(finishedEvent.payload.entries[0].rank, 1);
   assert.equal(finishedEvent.payload.entries[0].usedBoost, true);
 
-  // Podium -> cooldown -> idle
+  // Podium -> idle, with no wait before the next game
   clock += PODIUM_MS;
   eng.tick(100);
-  assert.equal(eng.snapshot().phase, "cooldown");
-  const blocked = eng.join({ customerId: "cust-2", name: "Kape", look: { coat: "black" } });
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.reason, "COOLDOWN");
-
-  clock += COOLDOWN_MS;
-  eng.tick(100);
   assert.equal(eng.snapshot().phase, "idle");
+  assert.equal(eng.join({ customerId: "cust-2", name: "Kape", look: { coat: "black" } }).ok, true);
 });
 
 test("auto-starts countdown immediately when 6/6 human racers join", () => {
