@@ -2,20 +2,28 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isWallGame, WALL_GAMES, wallGameTitle, type CatLook } from '@kennko/core'
+import { isWallGame, TABLE_GAMES, WALL_GAMES, wallGameTitle, type CatLook } from '@kennko/core'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { getBrowserClient } from '@/lib/supabase/client'
 import { SoloArcade } from './SoloArcade'
+import { canSeal, createSeat, type Seat, type TableList, type TableView } from '@/lib/cafe/tables/link.mjs'
+import { createSigner } from '@/lib/cafe/tables/sign.mjs'
+import { TablePicker, TableRoom } from './TableRoom'
 import { PhoneGameStage, type ArcadeGame, type WallGameState, type RealtimeSender } from './PhoneGameStage'
 
 type PlayMode = 'solo' | 'duel' | 'party'
+type Section = 'quick' | 'board' | 'party'
+
+const HERE_EVERY_MS = 8000
+const PING_EVERY_MS = 10_000
 
 type WallDerbyState = WallGameState
 
 type RewardPayload = {
   customerId: string
   rank: number
+  arcadePointsEarned?: number
   pointsAwarded: number
   todayPointsEarned: number
   derbyWins: number
@@ -83,15 +91,21 @@ export function DerbyController({
   const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tanks')
   const [roomCodeInput, setRoomCodeInput] = useState('')
 
+  const [section, setSection] = useState<Section>('quick')
+  const [tableList, setTableList] = useState<TableList | null>(null)
+  const [table, setTable] = useState<TableView | null>(null)
+  const [tableNote, setTableNote] = useState<string | null>(null)
+  const [tableReward, setTableReward] = useState<string | null>(null)
+  const seatRef = useRef<Seat | null>(null)
+  const savedRaceRef = useRef<string | null>(null)
+
   const channelRef = useRef<ReturnType<ReturnType<typeof getBrowserClient>['channel']> | null>(null)
   const remotePlayerPacketsRef = useRef<Array<Record<string, unknown>>>([])
   const remoteDuelFramesRef = useRef<Array<Record<string, unknown>>>([])
   const remoteDuelInputsRef = useRef<Array<Record<string, unknown>>>([])
-  const realtimeSenderRef = useRef<RealtimeSender>({
-    send(event, payload) {
-      void channelRef.current?.send({ type: 'broadcast', event, payload })
-    },
-  })
+  // Signed, so no other phone in the shop can play or start a match in this cat's name.
+  const [signer] = useState(() => createSigner((event, payload) => void channelRef.current?.send({ type: 'broadcast', event, payload })))
+  const realtimeSenderRef = useRef<RealtimeSender>({ send: (event, payload) => void signer.send(event, payload) })
 
   const activeGame: ArcadeGame = isWallGame(wallState.game) ? wallState.game : 'derby'
   const me = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
@@ -110,6 +124,19 @@ export function DerbyController({
       setStarting(false)
     }
   }, [wallState.phase, wallState.raceId])
+
+  const takeReward = useCallback((mine: RewardPayload) => {
+    setTodayPoints(mine.todayPointsEarned)
+    setWins(mine.derbyWins)
+    setLastAward(mine.pointsAwarded)
+    if (mine.unlockedScarfNow) {
+      setUnlockedScarf(true)
+      setJustUnlocked(true)
+    }
+  }, [])
+
+  const catRef = useRef(cat)
+  catRef.current = cat
 
   useEffect(() => {
     const supabase = getBrowserClient()
@@ -149,13 +176,7 @@ export function DerbyController({
       const list = (payload as { rewards?: RewardPayload[] } | null)?.rewards
       const mine = list?.find((r) => r.customerId === cat.customerId)
       if (!mine) return
-      setTodayPoints(mine.todayPointsEarned)
-      setWins(mine.derbyWins)
-      setLastAward(mine.pointsAwarded)
-      if (mine.unlockedScarfNow) {
-        setUnlockedScarf(true)
-        setJustUnlocked(true)
-      }
+      takeReward(mine)
     })
 
     ch.on('broadcast', { event: 'derby_race_result' }, ({ payload }) => {
@@ -170,20 +191,36 @@ export function DerbyController({
         .then((res: { rewards?: RewardPayload[] } | null) => {
           const mine = res?.rewards?.find((r) => r.customerId === cat.customerId)
           if (!mine) return
-          setTodayPoints(mine.todayPointsEarned)
-          setWins(mine.derbyWins)
-          setLastAward(mine.pointsAwarded)
-          if (mine.unlockedScarfNow) {
-            setUnlockedScarf(true)
-            setJustUnlocked(true)
-          }
+          takeReward(mine)
         })
         .catch(() => { /* best effort */ })
     })
 
+    // Board and party games: a private line to the wall over the same channel.
+    let store: Storage | null = null
+    try { store = window.localStorage } catch { /* blocked: a reload loses the seat, nothing else */ }
+    const { customerId: id, name, look } = catRef.current
+    const seat = canSeal()
+      ? createSeat({
+          me: { id, name, look },
+          store,
+          send: (event, payload) => void ch.send({ type: 'broadcast', event, payload }),
+          onList: setTableList,
+          onView: (v) => { setTable(v); setTableNote(null) },
+          onNote: setTableNote,
+        })
+      : null
+    seatRef.current = seat
+    for (const event of ['table_list', 'table_view']) ch.on('broadcast', { event }, ({ payload }) => void seat?.receive(event, payload))
+    const ping = () => void ch.send({ type: 'broadcast', event: 'table_ping', payload: {} })
+    let heard = false
+    ch.on('broadcast', { event: 'table_list' }, () => { heard = true })
+    const pinger = setInterval(() => { if (!heard) ping() }, PING_EVERY_MS)
+
     ch.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         setConnected(true)
+        ping()
         void ch.send({ type: 'broadcast', event: 'derby_ping', payload: { customerId: cat.customerId } })
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
         setConnected(false)
@@ -191,10 +228,52 @@ export function DerbyController({
     })
 
     return () => {
+      clearInterval(pinger)
+      seat?.close()
+      seatRef.current = null
       channelRef.current = null
       void supabase.removeChannel(ch)
     }
-  }, [channelName, cat.customerId])
+  }, [channelName, cat.customerId, takeReward])
+
+  const say = useCallback((m: Record<string, unknown>) => {
+    setTableNote(null)
+    void seatRef.current?.say(m)
+  }, [])
+
+  // The wall plays for a cat whose phone has gone quiet.
+  const seated = table !== null
+  useEffect(() => {
+    if (!seated) return
+    const here = () => { if (!document.hidden) void seatRef.current?.here() }
+    const t = setInterval(here, HERE_EVERY_MS)
+    document.addEventListener('visibilitychange', here)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', here) }
+  }, [seated])
+
+  // The wall hands the result to those who played; every phone sends it, and the first one is saved.
+  const result = table?.result ?? null
+  const mySeat = table?.seat ?? 0
+  useEffect(() => {
+    if (!result) { setTableReward(null); return }
+    if (savedRaceRef.current === result.raceId) return
+    savedRaceRef.current = result.raceId
+    const save = async (triesLeft: number): Promise<void> => {
+      try {
+        const res = await fetch('/api/derby/races', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) })
+        const data = (res.ok ? await res.json() : null) as { rewards?: RewardPayload[] } | null
+        const mine = data?.rewards?.find((x) => x.customerId === cat.customerId)
+        if (mine) {
+          takeReward(mine)
+          setTableReward(mine.arcadePointsEarned ? `+${mine.arcadePointsEarned} Arcade points` : 'No points this time')
+          return
+        }
+      } catch { /* try once more */ }
+      if (triesLeft > 0) { setTimeout(() => void save(triesLeft - 1), 2500); return }
+      setTableReward('Your points could not be saved')
+    }
+    setTimeout(() => void save(1), Math.max(0, mySeat) * 350)
+  }, [result, mySeat, cat.customerId, takeReward])
 
   const handleSoloReward = useCallback(
     (mine: {
@@ -220,11 +299,7 @@ export function DerbyController({
     if (!connected || wallState.phase !== 'lobby') return
     setStarting(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15)
-    void channelRef.current?.send({
-      type: 'broadcast',
-      event: 'derby_start',
-      payload: { customerId: cat.customerId, raceId: wallState.raceId },
-    })
+    void signer.send('derby_start', { customerId: cat.customerId, raceId: wallState.raceId })
     setTimeout(() => setStarting(false), 1500) // a lost message leaves the button ready to try again
   }
 
@@ -233,14 +308,7 @@ export function DerbyController({
     setClosingLobby(true)
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12)
     const sendClose = () =>
-      void channelRef.current?.send({
-        type: 'broadcast',
-        event: 'derby_close_lobby',
-        payload: {
-          customerId: cat.customerId,
-          raceId: wallState.raceId,
-        },
-      })
+      void signer.send('derby_close_lobby', { customerId: cat.customerId, raceId: wallState.raceId })
     sendClose()
     setTimeout(() => {
       setClosingLobby((still) => {
@@ -258,17 +326,13 @@ export function DerbyController({
     const chosenMode = wallState.phase === 'idle' ? (playMode === 'duel' ? 'duel' : 'party') : (wallState.mode ?? 'party')
     const cleanCode = roomCodeInput.trim().toUpperCase().slice(0, 4)
     const sendJoin = () =>
-      void channelRef.current?.send({
-        type: 'broadcast',
-        event: 'derby_join',
-        payload: {
-          customerId: cat.customerId,
-          name: cat.name,
-          look: cat.look,
-          game: chosenGame,
-          mode: chosenMode,
-          ...(cleanCode ? { roomCode: cleanCode } : {}),
-        },
+      void signer.send('derby_join', {
+        customerId: cat.customerId,
+        name: cat.name,
+        look: cat.look,
+        game: chosenGame,
+        mode: chosenMode,
+        ...(cleanCode ? { roomCode: cleanCode } : {}),
       })
     sendJoin()
     setTimeout(() => {
@@ -284,12 +348,14 @@ export function DerbyController({
   const lobbySecs = String(secondsLeft % 60).padStart(2, '0')
   const lobbyTimerSuffix = secondsLeft > 0 ? ` · ${wallState.autoStart ? 'Starts' : 'Closes'} in ${lobbyMins}:${lobbySecs}` : ''
   const maxP = wallState.maxPlayers ?? 6
-  const canJoin = connected && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
+  const partyOn = Boolean(tableList?.busy)
+  const canJoin = connected && !partyOn && (wallState.phase === 'idle' || wallState.phase === 'lobby') && !inRace
   const isLobbyOwner =
     wallState.phase === 'lobby' &&
     Boolean(wallState.lobbyOwnerId) &&
     wallState.lobbyOwnerId === cat.customerId
 
+  const quick = inRace || section === 'quick'
   const shownGame: ArcadeGame = wallState.phase === 'idle' ? selectedGame : activeGame
   let padTitle = joining ? 'Opening Lobby…' : 'Open Lobby'
   let padSub = connected
@@ -298,7 +364,10 @@ export function DerbyController({
       : `Start ${wallGameTitle(shownGame)} and line your cat up on the wall!`
     : 'Connecting to Kennko Wall…'
 
-  if (wallState.phase === 'lobby' && inRace) {
+  if (partyOn && wallState.phase === 'idle') {
+    padTitle = 'Wall is busy'
+    padSub = 'A party game is on. Join it under Party games, or play solo'
+  } else if (wallState.phase === 'lobby' && inRace) {
     padTitle = activeGame === 'tanks' || activeGame === 'wild' ? 'You’re in!' : `Lane ${(me?.lane ?? 0) + 1} Ready!`
     padSub = `${wallState.racers.length}/${maxP} cats in ${wallGameTitle(activeGame)} · Waiting for players${lobbyTimerSuffix}`
   } else if (wallState.phase === 'lobby' && !inRace) {
@@ -330,10 +399,20 @@ export function DerbyController({
       ? 'Live on Wall'
       : 'Connecting…'
 
+  if (table) {
+    return (
+      <div className="play-wrap">
+        <TableRoom view={table} reward={tableReward} note={tableNote} say={say} />
+      </div>
+    )
+  }
+
+  const waiting = (kind: 'board' | 'party') => (tableList?.tables ?? []).some((x) => x.phase === 'lobby' && x.players < x.max && TABLE_GAMES.some((g) => g.id === x.game && g.kind === kind))
+
   return (
     <div className="play-wrap">
       <div className="play-game-badge">
-        {wallState.phase === 'idle' ? 'Arcade' : wallGameTitle(activeGame)}
+        {wallState.phase === 'idle' || !quick ? 'Arcade' : wallGameTitle(activeGame)}
       </div>
 
       <div className="play-hud">
@@ -352,14 +431,37 @@ export function DerbyController({
         </div>
       </div>
 
-      {wallState.phase === 'idle' ? (
+      {!inRace ? (
+        <div className="arcade-sections" role="tablist" aria-label="Arcade sections">
+          {(
+            [
+              { id: 'quick', label: 'Quick games' },
+              { id: 'board', label: 'Board games' },
+              { id: 'party', label: 'Party games' },
+            ] as const
+          ).map((x) => (
+            <button key={x.id} type="button" role="tab" className="arcade-section" aria-selected={section === x.id} onClick={() => setSection(x.id)}>
+              {x.label}
+              {x.id !== 'quick' && waiting(x.id) ? <i className="arcade-dot" role="img" aria-label="A table is open" /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {tableNote ? <p className="order-error" role="alert">{tableNote}</p> : null}
+
+      {!inRace && section !== 'quick' ? (
+        <TablePicker key={section} kind={section} list={tableList} arcadeBusy={wallState.phase !== 'idle'} say={say} />
+      ) : null}
+
+      {quick && wallState.phase === 'idle' ? (
         <div style={{ display: 'grid', gap: 10 }}>
           <div className="arcade-modes" role="tablist" aria-label="How many players">
             {(
               [
                 { id: 'solo', label: 'Solo' },
                 { id: 'duel', label: '2 players' },
-                { id: 'party', label: 'Party' },
+                { id: 'party', label: 'Group' },
               ] as const
             ).map((m) => (
               <button
@@ -436,7 +538,7 @@ export function DerbyController({
           remoteDuelFramesRef={remoteDuelFramesRef}
           remoteDuelInputsRef={remoteDuelInputsRef}
         />
-      ) : wallState.phase === 'idle' && playMode === 'solo' ? null : (
+      ) : !quick || (wallState.phase === 'idle' && playMode === 'solo') ? null : (
         <div className={wallState.phase === 'idle' ? 'play-dock' : undefined} style={{ display: 'grid', gap: 8 }}>
           <button
             type="button"

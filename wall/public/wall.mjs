@@ -174,6 +174,7 @@ function initDerby(force = false) {
     canvas,
     uiEl: $("derby-ui"),
     boardEl: $("derby-board"),
+    tableEl: $("table-stage"),
     getCafeCats: () => scene.cats(),
     onCatAction: (payload) => scene.triggerCatAction(payload),
     onLive: setInGame,
@@ -193,7 +194,8 @@ const shownNumber = (order) => order.label ?? String(order.id);
 function isDerbyVisible() {
   const dc = $("derby-canvas");
   const du = $("derby-ui");
-  return Boolean((dc && !dc.hidden) || (du && !du.hidden));
+  const ts = $("table-stage");
+  return Boolean((dc && !dc.hidden) || (du && !du.hidden) || (ts && !ts.hidden));
 }
 
 function tvPlayerOrigin() {

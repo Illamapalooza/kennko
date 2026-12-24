@@ -122,6 +122,47 @@ describe('Cat Derby API (/v1/derby)', () => {
     expect(after.body.unlockedScarf).toBe(false)
   })
 
+  it('records a party game of eight, and tells every phone that sends it what its cat earned', async () => {
+    now = T
+    const cats: Awaited<ReturnType<typeof createCustomer>>[] = []
+    for (let i = 0; i < 8; i++) {
+      const c = await createCustomer(`Party${i}`)
+      await checkinCustomer(c.token)
+      cats.push(c)
+    }
+    const result = {
+      raceId: randomUUID(),
+      game: 'werewolf',
+      mode: 'party',
+      startedAt: new Date(now.getTime() - 600_000).toISOString(),
+      endedAt: now.toISOString(),
+      totalRacers: 8,
+      winnerName: 'Party0',
+      winnerTimeMs: 120_000,
+      winnerCustomerId: cats[0]!.id,
+      entries: cats.map((c, i) => ({ customerId: c.id, rank: i < 6 ? 1 : i + 1, finishTimeMs: 60_000, tapCount: 10, usedBoost: false })),
+    }
+    const all = await Promise.all(cats.map((c) => call('POST', '/v1/derby/races/player', c.token, result)))
+    expect(all.map((r) => r.status)).toEqual(Array(8).fill(200))
+    expect(all.filter((r) => r.body.recorded)).toHaveLength(1)
+    all.forEach((r, i) => {
+      const mine = (r.body.rewards as Array<{ customerId: string; arcadePointsEarned: number }>).find((x) => x.customerId === cats[i]!.id)
+      expect(mine?.arcadePointsEarned).toBe(i < 6 ? 100 : 20)
+    })
+  })
+
+  it.each(['dama', 'chess', 'sea', 'memory', 'impostor', 'bomb', 'charades', 'taboo', 'dream'])('saves %s and refuses a ninth cat', async (game) => {
+    now = T
+    const c = await createCustomer('Solo')
+    await checkinCustomer(c.token)
+    const entry = { customerId: c.id, rank: 1, finishTimeMs: 60_000, tapCount: 10, usedBoost: false }
+    const body = { raceId: randomUUID(), game, mode: 'solo', startedAt: now.toISOString(), endedAt: now.toISOString(), totalRacers: 2, winnerName: 'Solo', winnerTimeMs: 60_000, winnerCustomerId: c.id, entries: [entry] }
+    const ok = await call('POST', '/v1/derby/races/player', c.token, body)
+    expect(ok.body.recorded).toBe(true)
+    expect((ok.body.rewards as Array<{ arcadePointsEarned: number }>)[0]?.arcadePointsEarned).toBe(15)
+    expect((await call('POST', '/v1/derby/races/player', c.token, { ...body, raceId: randomUUID(), totalRacers: 9 })).status).toBe(400)
+  })
+
   it('records races idempotently, caps daily points at 5, unlocks checkered-scarf at 3 wins, and updates leaderboard', async () => {
     now = T
     const winner = await createCustomer('Turbo')

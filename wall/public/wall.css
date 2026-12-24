@@ -247,6 +247,9 @@ body.ambient .board, body.ambient .banner { display: none; }
 .derby-canvas { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 /* One-button duels use the whole picture, so it is fitted between the title bar and the order board. */
 .derby-canvas.is-fitted { transform-origin: top center; transform: translateY(-1.7%) scale(.905); box-shadow: 0 0 0 100vmax #dfe8ff; }
+/* Board and party games (tables/tables.css): the same place as an Arcade game, clear of the order board. */
+.table-stage.tbl.wall { position: absolute; inset: 4.5% 0 8.5%; z-index: 3; width: auto; aspect-ratio: auto; border: 0; border-radius: 0; overflow: visible; box-shadow: 0 0 0 100vmax #dfe8ff; }
+.table-stage[hidden] { display: none; }
 .derby-ui { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
 .arcade-head {
   position: absolute; top: 3%; left: 3%; right: 3%;

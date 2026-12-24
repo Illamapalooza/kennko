@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { WALL_GAMES, type CatLook } from '@kennko/core'
+import { TABLE_GAMES, WALL_GAMES, type CatLook } from '@kennko/core'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { userFetch } from '@/lib/api/client'
 import { getEnv } from '@/lib/env'
@@ -8,6 +8,7 @@ import { OrderNav } from '@/components/order/OrderNav'
 import { DerbyController, type LeaderboardRow } from '@/components/play/DerbyController'
 import '../order/order.css'
 import '../account/account.css'
+import '@/lib/cafe/tables/tables.css'
 import './play.css'
 
 export const dynamic = 'force-dynamic'
@@ -137,7 +138,7 @@ export default async function PlayPage() {
 function ArcadeLineup() {
   return (
     <ul className="arcade-lineup" aria-label="Games in the Arcade">
-      {WALL_GAMES.map((g) => (
+      {[...WALL_GAMES, ...TABLE_GAMES].map((g) => (
         <li key={g.id}><span aria-hidden="true">{g.icon}</span> {g.title}</li>
       ))}
     </ul>

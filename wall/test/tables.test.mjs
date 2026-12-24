@@ -1,0 +1,180 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { TABLE_GAMES, cleanAction, cleanName, createTables, tableGame, wallHtml } from "../public/tables/tables.mjs";
+import { CHESS0, chessDo, chessMoves } from "../public/tables/board-games.mjs";
+
+const person = (i) => ({ id: `c${i}`, name: `Cat ${i}`, look: { coat: "ginger" } });
+/** A shop with one table: n people, and optionally a host who only hosts. */
+function shop(game, n, { plays = true } = {}) {
+  const g = tableGame(game), clock = { t: 1e6 }, results = [], refused = [];
+  let id = 0;
+  const tables = createTables({ now: () => clock.t, newId: () => `id${++id}`, onResult: (r) => results.push(r) });
+  const say = (i, m) => { const r = tables.message(person(i), m); if (r) refused.push(r); return r; };
+  const first = plays ? 0 : 99;
+  say(first, { t: "open", game, plays });
+  const people = Array.from({ length: n }, (_, i) => i);
+  for (const i of people) if (i !== first) say(i, { t: "join", table: tables.list()[0].id });
+  const tick = (ms = 200) => { clock.t += ms; for (const i of [...people, first]) tables.message(person(i), { t: "here" }); tables.tick(ms); };
+  return { g, clock, results, refused, tables, say, first, people, tick, t: () => tables.members()[0]?.[1], view: (i) => tables.view(tables.members()[0][1], `c${i}`) };
+}
+/** Plays with what the phones really show: only buttons that are in someone's own markup get pressed. */
+const buttons = (html) => [...html.matchAll(/<button([^>]*)>/g)].filter((m) => !m[1].includes("disabled")).map((m) => m[1].match(/data-a='([^']*)'/)?.[1]).filter(Boolean).map((x) => JSON.parse(x));
+let seed = 7;
+const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+
+test("cat names and taps from phones are cleaned", () => {
+  assert.equal(cleanName('<img src=x onerror="a">'), "img src=x onerro");
+  assert.equal(cleanName("  D'Artagnan  "), "D’Artagnan");
+  assert.equal(cleanName(null), "Cat");
+  assert.deepEqual(cleanAction({ m: { from: 1 }, sq: "5", i: -1, c: 3, text: "x".repeat(99), v: { a: 1 }, say: "hi", ok: true }), { c: 3, ok: 1, text: "x".repeat(40) });
+  assert.deepEqual(cleanAction([1]), {});
+});
+
+test("chess knows every legal move", () => {
+  const count = (g, d) => (d ? chessMoves(g).reduce((n, m) => n + count(chessDo(g, m), d - 1), 0) : 1);
+  assert.equal(count(CHESS0(), 3), 8902);
+});
+
+for (const g of TABLE_GAMES) test(`${g.title}: people can play it to the end with the buttons on their own phones`, () => {
+  for (const [n, plays] of g.hosted ? [[g.n[0], false], [g.n.at(-1), true]] : [[g.n[0], true]]) {
+    const x = shop(g.id, n, { plays });
+    assert.equal(x.say(x.first, { t: "start" }) ?? null, null);
+    let steps = 0;
+    for (; steps < 60_000 && !x.results.length; steps++) {
+      x.tick(["werewolf", "impostor"].includes(g.id) ? 4000 : g.hosted ? 700 : 400); // people talk before they vote; under 20 s earns nothing
+      const t = x.t(); assert.ok(t, "the table is still there");
+      if (t.phase === "over") break;
+      const wall = wallHtml(t);
+      assert.ok(!/<button|undefined|NaN/.test(wall), wall.match(/.{50}(<button|undefined|NaN).{30}/)?.[0]);
+      for (const i of new Set([...x.people, x.first])) {
+        const v = x.view(i);
+        assert.ok(!/undefined|NaN/.test(v.html + v.control), `${g.id} ${(v.html + v.control).match(/.{50}(undefined|NaN).{30}/)?.[0]}`);
+        if (v.hosting) { const begin = buttons(v.control).find((b) => b.h === "begin" || b.g === "skip"); if (begin) { x.say(i, { t: "act", host: true, a: begin }); continue; } }
+        else if (v.own) { const skip = buttons(v.control).find((b) => b.g === "skip"); if (skip) { x.say(i, { t: "act", a: skip }); continue; } }
+        if (!v.turn) continue;
+        const b = buttons(v.html);
+        if (v.html.includes("data-form")) { const p = b.filter((a) => a.pick !== undefined); x.say(i, { t: "act", a: p[rand(p.length)] }); x.say(i, { t: "act", a: { text: "a clue" } }); continue; }
+        if (g.id === "dream" && b.some((a) => a.pick !== undefined)) { const p = b.filter((a) => a.pick !== undefined); x.say(i, { t: "act", a: p[rand(p.length)] }); x.say(i, { t: "act", a: {} }); continue; }
+        if (b.length) x.say(i, { t: "act", a: b[rand(b.length)] });
+      }
+    }
+    assert.equal(x.t().phase, "over", `${g.id} ended after ${steps}`);
+    assert.equal(x.results.length, 1);
+    const r = x.results[0];
+    assert.equal(r.game, g.id);
+    assert.deepEqual(r.entries.map((e) => e.customerId).sort(), x.people.map((i) => `c${i}`).sort(), "everyone who played, and never a host who did not");
+    assert.ok(r.entries.every((e) => e.rank >= 1 && e.rank <= n && e.tapCount >= 0 && e.tapCount <= 300 && e.finishTimeMs <= 60_000));
+    assert.ok(r.winnerTimeMs >= 5000 && r.winnerTimeMs <= 120_000);
+  }
+});
+
+test("nobody can move for another cat, send a whole move, or play out of turn", () => {
+  const x = shop("chess", 2); x.say(0, { t: "start" });
+  const boss = x.first; x.say(boss, { t: "act", a: { g: "skip" } }); x.tick();
+  const t = x.t(), white = Number(t.players[0].id.slice(1)), black = 1 - white, before = JSON.stringify(t.s.b);
+  x.say(black, { t: "act", a: { sq: 52 } }); x.say(white, { t: "act", a: { m: { from: 60, path: [4] } } }); x.say(white, { t: "act", host: true, a: { h: "skip" } }); x.say(7, { t: "act", a: { sq: 52 } });
+  assert.equal(JSON.stringify(x.t().s.b), before);
+  x.say(white, { t: "act", a: { sq: 52 } }); x.say(white, { t: "act", a: { sq: 36 } });
+  assert.equal(x.t().s.b[36], "P");
+});
+
+test("junk from a phone never breaks a table", () => {
+  const junk = [null, 5, "x", [], { sq: 9999 }, { i: 9999 }, { v: 99 }, { v: -5 }, { v: "constructor" }, { c: 77 }, { pick: 88 }, { text: "<b>x</b>" }, { guess: "<i>" }, { ok: 1 }, { buzz: 1 },
+    { h: "tale", v: "nope" }, { h: "constructor", v: "x" }, { h: "wolves", v: 50 }, { h: "flip", v: "tale" }, { h: "own", v: 5 }, { h: "drawn", v: [[0, "x", 1, 1]] }, { h: "drawn", v: "no" }, { h: "pts", q: 5, v: 1 }, { h: "pts", q: 0, v: 1e6 }, { h: "ask", v: "<script>" }, { h: "theme", v: "<b>" }, { h: "secs", v: 1e9 }, { h: "cat", v: "__proto__" }, { h: "pack", v: "toString" }];
+  for (const g of TABLE_GAMES) {
+    const x = shop(g.id, g.n[0], { plays: !g.hosted });
+    x.say(x.first, { t: "start" });
+    for (let k = 0; k < 240 && x.t()?.phase === "play"; k++) {
+      for (const i of new Set([...x.people, x.first])) x.say(i, { t: "act", host: i === x.first, a: junk[rand(junk.length)] });
+      if (k % 12 === 11) { x.say(x.first, { t: "act", host: true, a: { h: "begin" } }); x.say(x.first, { t: "act", host: g.hosted, a: { g: "skip" } }); }
+      x.tick(500);
+      assert.ok(x.t(), g.id);
+      const all = wallHtml(x.t()) + x.people.map((i) => { const v = x.view(i); return v.html + v.control; }).join("");
+      assert.ok(!/<script|<b>x|undefined|NaN/.test(all), `${g.id}: ${all.match(/.{60}(<script|<b>x|undefined|NaN).{30}/)?.[0]}`);
+    }
+  }
+});
+
+test("a secret reaches only the phone it belongs to", () => {
+  const w = shop("werewolf", 6, { plays: true });
+  w.say(0, { t: "start" }); w.say(0, { t: "act", host: true, a: { h: "begin" } }); w.say(0, { t: "act", host: true, a: { g: "skip" } });
+  const t = w.t(), wolfSeat = t.s.role.indexOf("wolf");
+  for (const i of w.people) { const v = w.view(i); assert.equal(v.html.includes("<strong>Werewolf"), v.seat === wolfSeat); }
+  assert.ok(!/Seer|Doctor|Villager/.test(wallHtml(t)));
+  assert.ok(!/Seer|Doctor|Villager/.test(w.view(0).control), "a host who plays sees no roles");
+  const h = shop("impostor", 4, { plays: false });
+  h.say(99, { t: "start" }); h.say(99, { t: "act", host: true, a: { h: "word", v: "Kape" } }); h.say(99, { t: "act", host: true, a: { h: "begin" } }); h.say(99, { t: "act", host: true, a: { g: "skip" } });
+  assert.ok(h.view(99).control.includes("Kape"));
+  assert.ok(!wallHtml(h.t()).includes("Kape"));
+  assert.equal(h.people.filter((i) => h.view(i).html.includes("Kape")).length, 3);
+  const s = shop("sea", 2); s.say(0, { t: "start" }); s.say(0, { t: "act", a: { g: "skip" } });
+  assert.ok(!wallHtml(s.t()).includes("boat\""), "the wall never shows a hidden boat");
+});
+
+test("a host who plays cannot choose the secret word", () => {
+  const x = shop("impostor", 4, { plays: true }); x.say(0, { t: "start" });
+  assert.ok(!x.view(0).control.includes("your own word"));
+  x.say(0, { t: "act", host: true, a: { h: "word", v: "Kape" } }); x.say(0, { t: "act", host: true, a: { h: "begin" } });
+  assert.notEqual(x.t().s.w, "Kape");
+});
+
+test("a card the host draws is always dealt, and a broken drawing is refused", () => {
+  for (let k = 0; k < 20; k++) {
+    const x = shop("dream", 4, { plays: false }), h = (a) => x.say(99, { t: "act", host: true, a });
+    x.say(99, { t: "start" });
+    h({ h: "drawn", v: [[0, 4, 10, 10, 60, 90]] }); h({ h: "drawn", v: [[0, 4, 10, "x"]] }); h({ h: "drawn", v: Array(80).fill(Array(402).fill(1)) });
+    h({ h: "begin" }); h({ g: "skip" });
+    assert.equal(x.people.map((i) => (x.view(i).html.match(/A card the host drew/g) ?? []).length).reduce((a, b) => a + b), 1);
+  }
+});
+
+test("the host can switch between hosting only and hosting and playing", () => {
+  const x = shop("bomb", 4, { plays: false });
+  assert.equal(x.t().players.length, 4);
+  x.say(99, { t: "plays" }); assert.equal(x.t().players.length, 5); assert.equal(x.view(99).plays, true);
+  x.say(99, { t: "plays" }); assert.equal(x.t().players.length, 4);
+  x.say(1, { t: "plays" }); assert.equal(x.t().players.length, 4, "only the host");
+});
+
+test("leaving: a duel is won by who stayed, a host closes the party, one player may drop out", () => {
+  const d = shop("dama", 2); d.say(0, { t: "start" }); d.say(0, { t: "act", a: { g: "skip" } });
+  for (let i = 0; i < 120; i++) d.tick(1000);
+  const gone = Number(d.t().players[0].id.slice(1)); d.say(gone, { t: "leave" }); d.tick();
+  assert.equal(d.results.length, 1); assert.equal(d.results[0].winnerCustomerId, `c${1 - gone}`); assert.equal(d.results[0].mode, "solo");
+  const p = shop("bomb", 5, { plays: false }); p.say(99, { t: "start" }); p.say(1, { t: "leave" });
+  assert.equal(p.t().phase, "play"); assert.equal(p.tables.members().length, 5);
+  p.say(99, { t: "leave" }); assert.equal(p.tables.list().length, 0);
+});
+
+test("after a game, whoever opened the table can leave it and the others keep it", () => {
+  const d = shop("sea", 2); d.say(0, { t: "start" }); d.say(0, { t: "act", a: { g: "skip" } }); d.t().s.over = "Done"; d.tick();
+  assert.equal(d.t().phase, "over");
+  d.say(0, { t: "leave" });
+  assert.deepEqual(d.tables.members().map(([id]) => id), ["c1"]);
+  assert.equal(d.view(1).own, true);
+  d.say(1, { t: "leave" }); assert.equal(d.tables.list().length, 0);
+});
+
+test("one party at a time, board tables side by side, and the wall shows a board only when asked", () => {
+  const x = shop("chess", 2);
+  assert.equal(x.tables.onWall(), null);
+  x.say(1, { t: "show" }); assert.equal(x.tables.onWall(), null, "only whoever opened it");
+  x.say(0, { t: "show" }); assert.equal(x.tables.onWall().g.id, "chess");
+  x.say(5, { t: "open", game: "bomb", plays: true }); assert.equal(x.tables.onWall().g.id, "bomb");
+  assert.match(x.say(6, { t: "open", game: "taboo", plays: true }), /busy/);
+  assert.equal(x.say(6, { t: "open", game: "dama" }), null);
+  assert.equal(x.tables.list().length, 3);
+});
+
+test("a table nobody touches goes away, and one person alone plays the computer", () => {
+  const x = shop("memory", 1); assert.equal(x.say(0, { t: "start" }), null);
+  assert.equal(x.t().players.length, 2);
+  x.clock.t += 4 * 60e3; x.tables.tick(200);
+  assert.equal(x.tables.list().length, 0);
+});
+
+test("no holidays or celebrations in the word lists", async () => {
+  const fs = await import("node:fs");
+  const text = fs.readFileSync(new URL("../public/tables/party-games.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(text, /birthday|christmas|fiesta|wedding|halloween|valentine|new year|santa|gift|anniversar|graduat|easter/i);
+});

@@ -25,12 +25,15 @@ const compact = (v) =>
   typeof v === "number" ? Math.round(v * 1e4) / 1e4
     : Array.isArray(v) ? v.map(compact)
       : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, compact(x)])) : v;
-/** Same keys and types all the way down, so a broken or hostile frame never reaches a game's step(). Lists that start empty are checked by goodLists(). */
-const sameShape = (a, b) => {
+/**
+ * Same keys, types and list lengths all the way down, so a broken or hostile frame never reaches a game's step(). Lists
+ * that start empty are checked by goodLists(); the ones a game names in grows (a long cat's trail) may only get longer.
+ */
+const sameShape = (a, b, grows = [], longer = false) => {
   if (b === null || typeof b !== "object") return b === null || a === null || typeof a === typeof b;
   if (!a || typeof a !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(b)) return b.length === 0 || (a.length >= b.length && a.every((v, i) => sameShape(v, b[Math.min(i, b.length - 1)])));
-  return Object.keys(b).every((k) => k in a && sameShape(a[k], b[k]));
+  if (Array.isArray(b)) return b.length === 0 || ((longer === "inner" ? a.length >= b.length : a.length === b.length) && a.every((v, i) => sameShape(v, b[Math.min(i, b.length - 1)], grows, longer === "outer" ? "inner" : false)));
+  return Object.keys(b).every((k) => Object.hasOwn(a, k) && sameShape(a[k], b[k], grows, grows.includes(k) ? "outer" : false));
 };
 
 const MAX_ITEMS = 60;
@@ -272,7 +275,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     if (!frame || !run || (phase !== "racing" && phase !== "countdown")) return { finished: false };
     if (!mirror && frame.raceId !== raceId) return { finished: false };
     const f = frame.micro;
-    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5, players.length)) || !goodLists(f.state, run.game.lists, players.length) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
+    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5, players.length), run.game.grows) || !goodLists(f.state, run.game.lists, players.length) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
     if (!Array.isArray(f.score) || f.score.length !== players.length || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= run.goal)) return { finished: false };
     const isLane = (n) => Number.isInteger(n) && n >= 0 && n < players.length;
     const t = now();

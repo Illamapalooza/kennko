@@ -57,4 +57,8 @@ test("web live cafe scene files match wall/public/scene copies", (t) => {
     const webFile = fs.readFileSync(path.join(webSceneDir, file), "utf8");
     assert.ok(webFile === wallFile, `apps/web/lib/cafe/scene/${file} is out of date with wall/public/scene/${file}`);
   }
+  for (const file of ["link.mjs", "sign.mjs", "faces.mjs", "strokes.mjs", "tables.css"]) {
+    const same = fs.readFileSync(path.join(REPO, "wall", "public", "tables", file), "utf8") === fs.readFileSync(path.join(webSceneDir, "..", "tables", file), "utf8");
+    assert.ok(same, `apps/web/lib/cafe/tables/${file} is out of date with wall/public/tables/${file}`);
+  }
 });

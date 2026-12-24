@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { RACERS_MAX } from '@kennko/core'
 import { requireDevice, requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
@@ -7,7 +8,7 @@ import { ARCADE_GAMES, joinDerby, readDerbyLeaderboard, recordDerbyRace } from '
 
 const entrySchema = z.object({
   customerId: z.string().uuid(),
-  rank: z.number().int().min(1).max(6),
+  rank: z.number().int().min(1).max(RACERS_MAX),
   finishTimeMs: z.number().int().min(5000).max(60_000),
   tapCount: z.number().int().min(0).max(300),
   usedBoost: z.boolean(),
@@ -19,11 +20,11 @@ const raceSchema = z.object({
   mode: z.enum(['solo', 'duel', 'party']).optional(),
   startedAt: z.string().datetime(),
   endedAt: z.string().datetime(),
-  totalRacers: z.number().int().min(1).max(6),
+  totalRacers: z.number().int().min(1).max(RACERS_MAX),
   winnerName: z.string().trim().min(1).max(16),
   winnerTimeMs: z.number().int().min(5000).max(120_000),
   winnerCustomerId: z.string().uuid().nullable(),
-  entries: z.array(entrySchema).min(1).max(6),
+  entries: z.array(entrySchema).min(1).max(RACERS_MAX),
 })
 
 export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {

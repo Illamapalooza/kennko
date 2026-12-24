@@ -1,5 +1,6 @@
 // Kennko one-button games: one button per cat. Every game takes two cats; those marked `party` take up to four.
 // Every game is { id, title, how, init, step, bot }. Its state is plain JSON, so one phone can referee and send it on.
+// grows: lists of trails, where each trail gets longer as the round goes on.
 // lists: the numbers each item holds, for lists that start a round empty ("o" is the lane that owns it).
 // step() returns the lane that scored, "draw", or null. init() also gets the state of the round before, if there was one. Zero DOM/network dependencies.
 import { WHY_TEXT, pickleball } from "./pickleball.mjs";
@@ -323,7 +324,7 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const longCells = (s) => new Set(s.body.flat().map(([x, y]) => y * 64 + x));
 const longFree = (s, cells, x, y) => { const g = longGrid(s.body.length); return x >= 0 && y >= 0 && x < g.cols && y < g.rows && !cells.has(y * 64 + x); };
 const longcats = {
-  id: "longcats", title: "Long Cats", how: "Tap to turn right. Do not bump into anyone.", party: true,
+  grows: ["body"], id: "longcats", title: "Long Cats", how: "Tap to turn right. Do not bump into anyone.", party: true,
   init: (rand, n = 2) => {
     const d = deal(rand);
     const at = n > 2 ? d.map((k) => LONG_STARTS[k]) : [[4, 4, 0], [29, 9, 2]];

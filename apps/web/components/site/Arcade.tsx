@@ -1,4 +1,4 @@
-import { WALL_GAMES } from '@kennko/core'
+import { TABLE_GAMES, WALL_GAMES } from '@kennko/core'
 import { ArcadeScreen } from './ArcadeScreen'
 
 export function Arcade() {
@@ -8,8 +8,8 @@ export function Arcade() {
         <div className="section-head">
           <h2>Play the Arcade while you wait.</h2>
           <p>
-            {WALL_GAMES.length} cat games, played on your phone and shown on the big wall at Kennko. Challenge the table next
-            to you, or take on a computer cat.
+            {WALL_GAMES.length + TABLE_GAMES.length} games on your phone and the big wall at Kennko: quick cat games, board
+            games, and party games for the whole table. Challenge the table next to you, or take on a computer cat.
           </p>
         </div>
 

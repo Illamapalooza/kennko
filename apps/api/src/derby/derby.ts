@@ -189,6 +189,28 @@ export async function joinDerby(
   return { ok: true, view }
 }
 
+/** Every phone in a game sends its result, and only the first is saved. The others still learn what their cat earned. */
+async function savedRewards(tx: Sql, input: DerbyRaceInput, day: string): Promise<DerbyRewardResult[]> {
+  const rows = await tx<{ customer_id: string; rank: number; points_awarded: number; arcade_points: number }[]>`
+    select customer_id, rank, points_awarded, arcade_points
+    from derby_entries
+    where race_id = ${input.raceId} and customer_id in ${tx(input.entries.map((e) => e.customerId))}
+    order by rank, customer_id`
+  const rewards: DerbyRewardResult[] = []
+  for (const r of rows) {
+    rewards.push({
+      customerId: r.customer_id,
+      rank: r.rank,
+      arcadePointsEarned: r.arcade_points,
+      pointsAwarded: r.points_awarded,
+      todayPointsEarned: await todayDerbyPoints(tx, r.customer_id, day),
+      derbyWins: await totalDerbyWins(tx, r.customer_id),
+      unlockedScarfNow: false,
+    })
+  }
+  return rewards
+}
+
 export async function recordDerbyRace(
   sql: postgres.Sql,
   input: DerbyRaceInput,
@@ -199,7 +221,7 @@ export async function recordDerbyRace(
   const result = await sql.begin(async (tx) => {
     const [existing] = await tx`select 1 from derby_races where id = ${input.raceId}`
     if (existing) {
-      return { recorded: false, duplicate: true, rewards: [] as DerbyRewardResult[] }
+      return { recorded: false, duplicate: true, rewards: await savedRewards(tx, input, day) }
     }
 
     // Lock participating customers in deterministic UUID order to prevent deadlocks.
@@ -208,6 +230,10 @@ export async function recordDerbyRace(
     for (const e of sortedEntries) {
       if (await lockCustomer(tx, e.customerId)) validIds.add(e.customerId)
     }
+
+    // Another phone may have saved this same game while this one waited for the locks.
+    const [justSaved] = await tx`select 1 from derby_races where id = ${input.raceId}`
+    if (justSaved) return { recorded: false, duplicate: true, rewards: await savedRewards(tx, input, day) }
 
     const validEntries = sortedEntries.filter((e) => validIds.has(e.customerId))
     if (validEntries.length === 0) {

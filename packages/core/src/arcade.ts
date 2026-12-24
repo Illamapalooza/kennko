@@ -38,13 +38,44 @@ export const WALL_GAMES = [
 export type OneButtonGameId = (typeof ONE_BUTTON_GAMES)[number]['id']
 export type WallGameId = (typeof WALL_GAMES)[number]['id']
 
+export type TableEntry = {
+  id: string
+  title: string
+  icon: string
+  how: string
+  kind: 'board' | 'party'
+  /** Fewest and most cats that play. A party game can also have a host who does not play. */
+  players: readonly [number, number]
+  time: string
+}
+
+/**
+ * Board games are played on phones, and the wall shows one only when asked. Party games take the wall and have a host.
+ * The rules are in wall/public/tables; the same website test keeps this list in step with them.
+ */
+export const TABLE_GAMES = [
+  { id: 'dama', title: 'Dama', icon: '⚫', kind: 'board', players: [2, 2], time: '5 to 10 min', how: 'Move diagonally and jump to capture. You must take the longest capture. Reach the far side to become a flying king.' },
+  { id: 'chess', title: 'Chess', icon: '♞', kind: 'board', players: [2, 2], time: '10 min or more', how: 'The full rules, with castling and en passant. Pawns become queens.' },
+  { id: 'sea', title: 'Sea Battle', icon: '⛵', kind: 'board', players: [2, 2], time: '5 to 8 min', how: 'Hide your boats on your phone, then guess where the other fleet is. A hit shoots again.' },
+  { id: 'memory', title: 'Memory Match', icon: '🃏', kind: 'board', players: [2, 4], time: '3 to 4 min', how: 'Flip two cards. Find a pair to keep it and go again.' },
+  { id: 'werewolf', title: 'Werewolf', icon: '🐺', kind: 'party', players: [5, 8], time: '10 to 15 min', how: 'Secret roles on every phone. The werewolf strikes at night, then the café talks and votes.' },
+  { id: 'impostor', title: 'Impostor', icon: '🕵️', kind: 'party', players: [4, 8], time: '4 to 6 min', how: 'Everyone gets the same word except one cat. Say one clue each, then vote for the faker.' },
+  { id: 'bomb', title: 'Paw Bomb', icon: '💣', kind: 'party', players: [3, 8], time: '4 to 6 min', how: 'Name something in the category, then pass the bomb. Nobody knows when it blows.' },
+  { id: 'charades', title: 'Charades', icon: '🎭', kind: 'party', players: [4, 8], time: '5 to 8 min', how: 'Act out the word on your phone, no talking. Your team guesses as many as it can before time runs out.' },
+  { id: 'taboo', title: "Don't Say It", icon: '🤐', kind: 'party', players: [4, 8], time: '5 to 8 min', how: 'Describe the word without the five banned ones. The other team buzzes if you slip.' },
+  { id: 'dream', title: 'Dream Cards', icon: '🌙', kind: 'party', players: [4, 6], time: '10 to 15 min', how: 'The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.' },
+] as const satisfies readonly TableEntry[]
+export type TableGameId = (typeof TABLE_GAMES)[number]['id']
+/** The most cats one result can hold. */
+export const RACERS_MAX = 8
+
 /** Played alone on the phone; the wall never shows these. */
 export const SOLO_ONLY_GAMES = ['hop', 'rush'] as const
 /** Taken out of the Arcade in December 2026. Old results keep their name, and a wall not updated yet may still send one. */
 export const RETIRED_GAMES = ['catch', 'pour', 'snatch', 'plank', 'twin', 'quickpaw'] as const
 
-export type ArcadeGameId = WallGameId | (typeof SOLO_ONLY_GAMES)[number] | (typeof RETIRED_GAMES)[number]
-export const ARCADE_GAME_IDS: [ArcadeGameId, ...ArcadeGameId[]] = ['derby', ...WALL_GAMES.map((g) => g.id).filter((id) => id !== 'derby'), ...SOLO_ONLY_GAMES, ...RETIRED_GAMES]
+export type ArcadeGameId = WallGameId | TableGameId | (typeof SOLO_ONLY_GAMES)[number] | (typeof RETIRED_GAMES)[number]
+export const ARCADE_GAME_IDS: [ArcadeGameId, ...ArcadeGameId[]] = ['derby', ...WALL_GAMES.map((g) => g.id).filter((id) => id !== 'derby'), ...TABLE_GAMES.map((g) => g.id), ...SOLO_ONLY_GAMES, ...RETIRED_GAMES]
 
 export const isWallGame = (id: unknown): id is WallGameId => WALL_GAMES.some((g) => g.id === id)
 export const isOneButtonGame = (id: unknown): id is OneButtonGameId => ONE_BUTTON_GAMES.some((g) => g.id === id)
