@@ -320,13 +320,26 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       expect(r.status).toBe(200)
       expect(r.headers.get('cache-control')).toBe('public, max-age=60')
       const list = r.body as unknown as CosmeticView[]
-      expect(list).toHaveLength(38)
+      expect(list).toHaveLength(113)
       expect(list.map((x) => x.key)).toEqual([
         'ginger', 'tabby', 'black', 'cream', 'tuxedo', 'white', 'calico', 'siamese',
         'beanie', 'party-hat', 'visor', 'flower-crown', 'crown', 'doom-hood', 'iron-helm', 'cap-helm', 'thor-helm', 'wolverine-mask', 'magneto-helm',
+        'luffy-straw-hat', 'zoro-bandana', 'usopp-goggles', 'chopper-hat', 'robin-cowboy-hat', 'brook-afro',
+        'leaf-headband', 'naruto-hair', 'sasuke-hair', 'sakura-headband', 'sakura-hair', 'rock-lee-hair', 'akatsuki-hat', 'madara-hair',
+        'goku-hair', 'ssj-hair', 'vegeta-hair', 'piccolo-turban', 'trunks-hair',
+        'frieren-hair', 'fern-hairpin', 'stark-hair', 'himmel-hair', 'eisen-helm',
         'blush', 'round-glasses', 'sunnies', 'doom-mask', 'spidey-mask', 'cyclops-visor',
+        'franky-shades', 'naruto-whiskers', 'sharingan', 'sakura-seal', 'rock-lee-brows', 'scouter',
         'bandana', 'bow-tie', 'bell-collar', 'doom-cloak', 'strange-cloak', 'x-cape',
+        'luffy-vest', 'sanji-suit', 'jinbe-haori', 'naruto-jacket', 'sasuke-cloak', 'sakura-vest', 'rock-lee-suit', 'akatsuki-cloak', 'madara-armor',
+        'goku-gi', 'saiyan-armor', 'piccolo-cape', 'trunks-jacket',
+        'karasuno-jersey', 'karasuno-libero', 'nekoma-jersey', 'aoba-johsai-jersey', 'fukurodani-jersey', 'shiratorizawa-jersey', 'inarizaki-jersey',
+        'frieren-robe', 'fern-coat', 'stark-coat', 'himmel-cape', 'heiter-robe',
+        'curry-jersey', 'lebron-jersey', 'jordan-jersey', 'kobe-jersey',
         'kennko-cup', 'croissant', 'fish', 'cap-shield', 'mjolnir', 'wolverine-claws', 'gambit-cards',
+        'zoro-katana', 'nami-climatact', 'usopp-kabuto', 'chopper-cotton-candy', 'franky-cola', 'brook-guitar',
+        'rasengan', 'chidori', 'madara-gunbai', 'dragon-ball', 'trunks-sword', 'haikyuu-volleyball',
+        'frieren-staff', 'fern-staff', 'stark-axe', 'himmel-sword',
       ])
       expect(list[8]).toEqual({
         id: ids.beanie,
@@ -345,8 +358,8 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
       await db.sql`update cosmetics set sort_order = 0 where key = 'fish'`
       try {
         const list = (await call('GET', '/v1/cosmetics')).body as unknown as CosmeticView[]
-        expect(list.at(-1)!.key).toBe('gambit-cards')
-        expect(list.findIndex((x) => x.key === 'fish')).toBe(31)
+        expect(list.at(-1)!.key).toBe('himmel-sword')
+        expect(list.findIndex((x) => x.key === 'fish')).toBe(90)
       } finally {
         await db.sql`update cosmetics set sort_order = 22 where key = 'fish'`
       }

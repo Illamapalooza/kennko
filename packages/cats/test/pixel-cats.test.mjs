@@ -48,9 +48,9 @@ test("the 8 coats and the 5 slots", () => {
   assert.equal(CAT_H, 16);
 });
 
-test("there are 31 non-coat cosmetics (including Derby checkered-scarf and Doomsday Avengers + X-Men set), each in one of the four non-coat slots, with rectangular rows", () => {
+test("there are 106 non-coat cosmetics (including Derby, Doomsday Avengers + X-Men, Anime, and NBA sets), each in one of the four non-coat slots, with rectangular rows", () => {
   const keys = Object.keys(COSMETICS);
-  assert.equal(keys.length, 31);
+  assert.equal(keys.length, 106);
   for (const k of keys) {
     const c = COSMETICS[k];
     assert.ok(["hat", "face", "neck", "held"].includes(c.slot), `${k} slot`);
@@ -61,10 +61,32 @@ test("there are 31 non-coat cosmetics (including Derby checkered-scarf and Dooms
     for (const row of c.rows) for (const ch of row) if (ch !== ".") assert.ok(c.colours[ch], `${k} colour for '${ch}'`);
   }
   const bySlot = (s) => keys.filter((k) => COSMETICS[k].slot === s).sort();
-  assert.deepEqual(bySlot("hat"), ["beanie", "cap-helm", "crown", "doom-hood", "flower-crown", "iron-helm", "magneto-helm", "party-hat", "thor-helm", "visor", "wolverine-mask"]);
-  assert.deepEqual(bySlot("face"), ["blush", "cyclops-visor", "doom-mask", "round-glasses", "spidey-mask", "sunnies"]);
-  assert.deepEqual(bySlot("neck"), ["bandana", "bell-collar", "bow-tie", "checkered-scarf", "doom-cloak", "strange-cloak", "x-cape"]);
-  assert.deepEqual(bySlot("held"), ["cap-shield", "croissant", "fish", "gambit-cards", "kennko-cup", "mjolnir", "wolverine-claws"]);
+  assert.deepEqual(bySlot("hat"), [
+    "akatsuki-hat", "beanie", "brook-afro", "cap-helm", "chopper-hat", "crown", "doom-hood", "eisen-helm",
+    "fern-hairpin", "flower-crown", "frieren-hair", "goku-hair", "himmel-hair", "iron-helm", "leaf-headband",
+    "luffy-straw-hat", "madara-hair", "magneto-helm", "naruto-hair", "party-hat", "piccolo-turban",
+    "robin-cowboy-hat", "rock-lee-hair", "sakura-hair", "sakura-headband", "sasuke-hair", "ssj-hair",
+    "stark-hair", "thor-helm", "trunks-hair", "usopp-goggles", "vegeta-hair", "visor", "wolverine-mask",
+    "zoro-bandana",
+  ]);
+  assert.deepEqual(bySlot("face"), [
+    "blush", "cyclops-visor", "doom-mask", "franky-shades", "naruto-whiskers", "rock-lee-brows",
+    "round-glasses", "sakura-seal", "scouter", "sharingan", "spidey-mask", "sunnies",
+  ]);
+  assert.deepEqual(bySlot("neck"), [
+    "akatsuki-cloak", "aoba-johsai-jersey", "bandana", "bell-collar", "bow-tie", "checkered-scarf",
+    "curry-jersey", "doom-cloak", "fern-coat", "frieren-robe", "fukurodani-jersey", "goku-gi", "heiter-robe",
+    "himmel-cape", "inarizaki-jersey", "jinbe-haori", "jordan-jersey", "karasuno-jersey", "karasuno-libero",
+    "kobe-jersey", "lebron-jersey", "luffy-vest", "madara-armor", "naruto-jacket", "nekoma-jersey",
+    "piccolo-cape", "rock-lee-suit", "saiyan-armor", "sakura-vest", "sanji-suit", "sasuke-cloak",
+    "shiratorizawa-jersey", "stark-coat", "strange-cloak", "trunks-jacket", "x-cape",
+  ]);
+  assert.deepEqual(bySlot("held"), [
+    "brook-guitar", "cap-shield", "chidori", "chopper-cotton-candy", "croissant", "dragon-ball", "fern-staff",
+    "fish", "franky-cola", "frieren-staff", "gambit-cards", "haikyuu-volleyball", "himmel-sword", "kennko-cup",
+    "madara-gunbai", "mjolnir", "nami-climatact", "rasengan", "stark-axe", "trunks-sword", "usopp-kabuto",
+    "wolverine-claws", "zoro-katana",
+  ]);
 });
 
 test("isKnownKey checks the key against its slot", () => {

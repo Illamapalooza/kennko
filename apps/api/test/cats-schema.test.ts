@@ -136,10 +136,10 @@ test('existing ledger rows are kept and pass the new checks', async () => {
 
 // The catalogue
 
-test('the catalogue matches the art: 39 rows (38 shop + 1 Derby unlock), 4 free starter coats, every key drawn in its slot', async () => {
+test('the catalogue matches the art: 114 rows (113 shop + 1 Derby unlock), 4 free starter coats, every key drawn in its slot', async () => {
   const rows = await db.sql<{ key: string; slot: string; price_points: number; is_starter: boolean; is_active: boolean }[]>`
     select key, slot, price_points, is_starter, is_active from cosmetics order by sort_order`
-  expect(rows).toHaveLength(39)
+  expect(rows).toHaveLength(114)
   for (const r of rows) {
     expect(COSMETIC_SLOTS).toContain(r.slot)
     if (r.slot === 'coat') expect(COAT_COLOURS[r.key], r.key).toBeDefined()
@@ -170,6 +170,30 @@ test('the catalogue rows, slots and prices are Ruling 3, in table order', async 
     'face:cyclops-visor:100',
     'neck:x-cape:110',
     'held:wolverine-claws:120', 'held:gambit-cards:100',
+    // Anime & NBA set (0043_anime_cosmetics.sql)
+    'hat:luffy-straw-hat:1200', 'neck:luffy-vest:650', 'hat:zoro-bandana:550', 'held:zoro-katana:1000',
+    'held:nami-climatact:700', 'hat:usopp-goggles:550', 'held:usopp-kabuto:600', 'neck:sanji-suit:700',
+    'hat:chopper-hat:900', 'held:chopper-cotton-candy:550', 'hat:robin-cowboy-hat:650', 'face:franky-shades:500', 'held:franky-cola:500',
+    'hat:brook-afro:850', 'held:brook-guitar:750', 'neck:jinbe-haori:700',
+    'hat:leaf-headband:650', 'hat:naruto-hair:750', 'face:naruto-whiskers:450', 'neck:naruto-jacket:750', 'held:rasengan:1000',
+    'hat:sasuke-hair:800', 'face:sharingan:1100', 'neck:sasuke-cloak:800', 'held:chidori:1000',
+    'hat:sakura-headband:550', 'hat:sakura-hair:700', 'face:sakura-seal:450', 'neck:sakura-vest:600',
+    'hat:rock-lee-hair:650', 'face:rock-lee-brows:450', 'neck:rock-lee-suit:650',
+    'hat:akatsuki-hat:900', 'neck:akatsuki-cloak:1200',
+    'hat:madara-hair:900', 'neck:madara-armor:1100', 'held:madara-gunbai:1000',
+    'hat:goku-hair:800', 'hat:ssj-hair:1200', 'neck:goku-gi:800', 'held:dragon-ball:900',
+    'hat:vegeta-hair:800', 'face:scouter:750', 'neck:saiyan-armor:950',
+    'hat:piccolo-turban:650', 'neck:piccolo-cape:750',
+    'hat:trunks-hair:750', 'neck:trunks-jacket:700', 'held:trunks-sword:850',
+    'neck:karasuno-jersey:600', 'neck:karasuno-libero:650', 'neck:nekoma-jersey:550',
+    'neck:aoba-johsai-jersey:550', 'neck:fukurodani-jersey:550', 'neck:shiratorizawa-jersey:600',
+    'neck:inarizaki-jersey:600', 'held:haikyuu-volleyball:450',
+    'hat:frieren-hair:1100', 'neck:frieren-robe:850', 'held:frieren-staff:1000',
+    'hat:fern-hairpin:750', 'neck:fern-coat:750', 'held:fern-staff:850',
+    'hat:stark-hair:650', 'neck:stark-coat:750', 'held:stark-axe:900',
+    'hat:himmel-hair:750', 'neck:himmel-cape:900', 'held:himmel-sword:1000',
+    'hat:eisen-helm:700', 'neck:heiter-robe:650',
+    'neck:curry-jersey:950', 'neck:lebron-jersey:1000', 'neck:jordan-jersey:1200', 'neck:kobe-jersey:1100',
   ])
   const names = await db.sql`select name from cosmetics where char_length(name) not between 1 and 40`
   expect(names).toEqual([])
