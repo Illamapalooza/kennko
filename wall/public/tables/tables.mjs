@@ -92,8 +92,12 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
   }
   function act(t, seat, raw) {
     if (t.phase === "lobby") return;
-    const { g } = t, a = cleanAction(raw);
-    if (!a.g && seat !== "H" && !a.buzz && !g.who(t.s).includes(seat)) return;
+    const { g } = t;
+    let a = cleanAction(raw);
+    if (!a.g && seat !== "H" && !g.who(t.s).includes(seat)) {
+      if (g.id !== "taboo" || !a.buzz) return;
+      a = { buzz: 1 }; // the one thing a cat may do out of turn, and nothing else may ride along with it
+    }
     apply(t, seat, a);
   }
   /** A move is played on a copy, so one that fails leaves the game as it was. */

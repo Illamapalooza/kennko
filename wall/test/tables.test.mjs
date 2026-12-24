@@ -41,7 +41,7 @@ for (const g of TABLE_GAMES) test(`${g.title}: people can play it to the end wit
     assert.equal(x.say(x.first, { t: "start" }) ?? null, null);
     let steps = 0;
     for (; steps < 60_000 && !x.results.length; steps++) {
-      x.tick(["werewolf", "impostor"].includes(g.id) ? 4000 : g.hosted ? 700 : 400); // people talk before they vote; under 20 s earns nothing
+      x.tick(["werewolf", "impostor"].includes(g.id) ? 8000 : g.hosted ? 700 : 400); // people talk before they vote; under 20 s earns nothing
       const t = x.t(); assert.ok(t, "the table is still there");
       if (t.phase === "over") break;
       const wall = wallHtml(t);
@@ -125,6 +125,19 @@ test("a card the host draws is always dealt, and a broken drawing is refused", (
     h({ h: "drawn", v: [[0, 4, 10, 10, 60, 90]] }); h({ h: "drawn", v: [[0, 4, 10, "x"]] }); h({ h: "drawn", v: Array(80).fill(Array(402).fill(1)) });
     h({ h: "begin" }); h({ g: "skip" });
     assert.equal(x.people.map((i) => (x.view(i).html.match(/A card the host drew/g) ?? []).length).reduce((a, b) => a + b), 1);
+  }
+});
+
+test("a buzz never lets a cat move out of turn", () => {
+  for (const id of ["dama", "chess", "memory", "sea"]) {
+    const x = shop(id, 2); x.say(0, { t: "start" }); x.say(0, { t: "act", a: { g: "skip" } }); x.tick(2000);
+    const t = x.t(), seat = (i) => t.players.findIndex((p) => p.id === `c${i}`); // seats are shuffled
+    const out = x.people.find((i) => !x.g.who(t.s).includes(seat(i)));
+    if (out === undefined) { assert.equal(id, "sea"); continue; } // both hide their boats at the same time
+    const on = x.people.find((i) => i !== out), before = JSON.stringify(t.s);
+    for (const b of buttons(x.view(on).html)) x.say(out, { t: "act", a: { ...b, buzz: 1 } });
+    for (let i = 0; i < 64; i++) x.say(out, { t: "act", a: { sq: i, i, c: i, buzz: 1 } });
+    assert.equal(JSON.stringify(x.t().s), before, id);
   }
 });
 
