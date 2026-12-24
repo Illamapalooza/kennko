@@ -521,10 +521,21 @@ export function PhoneGameStage({
         })
       }
 
-      raf = requestAnimationFrame(loop)
     }
 
-    raf = requestAnimationFrame(loop)
+    // One bad frame must never freeze the game: skip it and draw the next.
+    let failed = false
+    const safeLoop = (now: number) => {
+      try {
+        loop(now)
+      } catch (err) {
+        if (!failed) console.error('Arcade frame failed', err)
+        failed = true
+      }
+      raf = requestAnimationFrame(safeLoop)
+    }
+
+    raf = requestAnimationFrame(safeLoop)
     return () => cancelAnimationFrame(raf)
   }, [game, cat.customerId, isParty, isDuel, isDuelHost, realtime, remotePlayerPacketsRef, remoteDuelFramesRef, remoteDuelInputsRef, tapCount])
 

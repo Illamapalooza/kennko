@@ -1,5 +1,6 @@
 // Kennko one-button games: one button per cat. Every game takes two cats; those marked `party` take up to four.
 // Every game is { id, title, how, init, step, bot }. Its state is plain JSON, so one phone can referee and send it on.
+// lists: the numbers each item holds, for lists that start a round empty ("o" is the lane that owns it).
 // step() returns the lane that scored, "draw", or null. init() also gets the state of the round before, if there was one. Zero DOM/network dependencies.
 import { WHY_TEXT, pickleball } from "./pickleball.mjs";
 import { PACE_PX, TOP_PACE, TRACKS, trackOf } from "./tracks.mjs";
@@ -44,6 +45,7 @@ export function microView(id, cats = 2) {
 const BEAN_SPEED = 115;
 const shootout = {
   id: "shootout", title: "Bean Shootout", how: "One bean at a time. Tap to shoot past the sacks.",
+  lists: { beans: ["o", "x", "y"] },
   init: (rand) => {
     // Who starts at the top, and which way the sacks drift, is dealt every round: either one alone favours a side.
     const top = rand() < 0.5 ? 0 : 1;
@@ -78,6 +80,7 @@ const shootout = {
 /** Croissant Toss: tap to jump off a floating platform, tap again in the air to throw. */
 const toss = {
   id: "toss", title: "Croissant Toss", how: "Tap to jump. Tap again in the air to throw.",
+  lists: { shots: ["o", "x", "y", "vy"] },
   init: (rand) => ({ t: 0, ph: [rand() * TAU, rand() * TAU], y: [128, 128], vy: [0, 0], air: [false, false], thrown: [false, false], shots: [] }),
   floor: (s, i) => 126 + Math.sin(s.t * 1.7 + s.ph[i]) * 14,
   step(s, dt, inp) {
@@ -126,6 +129,7 @@ const SKY_TOP = 28;
 const skyOf = (cats) => { const v = microView("planes", cats); return { w: v.w, h: v.h - SKY_TOP }; };
 const planes = {
   id: "planes", title: "Paper Planes", how: "Tap to dash where you point. Grab bubbles, bump planes.", party: true,
+  lists: { beans: ["o", "x", "y", "a", "l"], bubbles: ["x", "y", "a", "k"], balls: ["o", "x", "y", "a", "l", "t"] },
   init(rand, n = 2) {
     const sky = skyOf(n);
     const d = deal(rand);
@@ -281,6 +285,7 @@ const football = {
 export const ROCKET_X = 60;
 const rockets = {
   id: "rockets", title: "Rocket Cats", how: "Hold to fly up. Outlast the other cats.", party: true,
+  lists: { rocks: ["x", "y", "r", "v"] },
   init: (rand, n = 2) => {
     const d = deal(rand);
     return { t: 0, h: n > 2 ? 124 : 60, y: seats(n, (i) => (n > 2 ? 20 + d[i] * 28 : 30)), v: seats(n, () => 0), out: seats(n, () => false), next: 0.6, rocks: [] };

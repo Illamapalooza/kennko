@@ -242,3 +242,16 @@ test("a phone frames its own cat, stays on the map, and never fits the other cat
     }
   }
 });
+
+test("the wall does not believe a finish while two cats are still in", () => {
+  let t = 1_000_000;
+  const wall = createWildEngine({ now: () => t, rand: seededRandom(12) });
+  wall.join(cat(0, "duel")); wall.join(cat(1, "duel"));
+  t += 3_100; wall.tick(16);
+  t += 5_000;
+  const s = JSON.parse(JSON.stringify(wall.snapshot()));
+  s.phase = "podium";
+  assert.equal(wall.applyHostFrame(s).finished, false);
+  s.wild.cats[1][1] = 0; s.wild.cats[1][2] = 1;
+  assert.equal(wall.applyHostFrame(s).finished, true);
+});

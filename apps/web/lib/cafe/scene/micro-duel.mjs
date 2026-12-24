@@ -25,13 +25,18 @@ const compact = (v) =>
   typeof v === "number" ? Math.round(v * 1e4) / 1e4
     : Array.isArray(v) ? v.map(compact)
       : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, compact(x)])) : v;
-/** Same keys and types all the way down, so a broken or hostile frame never reaches a game's step(). Lists that start empty may hold anything finite. */
+/** Same keys and types all the way down, so a broken or hostile frame never reaches a game's step(). Lists that start empty are checked by goodLists(). */
 const sameShape = (a, b) => {
   if (b === null || typeof b !== "object") return b === null || a === null || typeof a === typeof b;
   if (!a || typeof a !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(b)) return b.length === 0 || (a.length >= b.length && a.every((v, i) => sameShape(v, b[Math.min(i, b.length - 1)])));
   return Object.keys(b).every((k) => k in a && sameShape(a[k], b[k]));
 };
+
+const MAX_ITEMS = 60;
+const goodLists = (state, lists = {}, cats) =>
+  Object.entries(lists).every(([name, keys]) => state[name].length <= MAX_ITEMS && state[name].every((it) =>
+    it && typeof it === "object" && keys.every((k) => isNum(it[k])) && (!keys.includes("o") || (Number.isInteger(it.o) && it.o >= 0 && it.o < cats))));
 
 /** Mulberry32 whose position can be sent on, so every screen drops the same bubbles and asteroids. */
 function createRng(seed) {
@@ -267,7 +272,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     if (!frame || !run || (phase !== "racing" && phase !== "countdown")) return { finished: false };
     if (!mirror && frame.raceId !== raceId) return { finished: false };
     const f = frame.micro;
-    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5, players.length)) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
+    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5, players.length)) || !goodLists(f.state, run.game.lists, players.length) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
     if (!Array.isArray(f.score) || f.score.length !== players.length || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= run.goal)) return { finished: false };
     const isLane = (n) => Number.isInteger(n) && n >= 0 && n < players.length;
     const t = now();

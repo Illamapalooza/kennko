@@ -171,3 +171,17 @@ test("Tug-of-Brew teams stay even: a third cat gets a computer team mate, two ca
     assert.equal(s.racers.filter((r) => r.isBot).length, cats - people);
   }
 });
+
+test("Tug-of-Brew: the wall does not believe an early finish or impossible taps", () => {
+  let t = 1_000;
+  const wall = createTugOfBrewEngine({ now: () => t, rand: () => 0.2, idGen: () => "race" });
+  for (const n of [1, 2]) wall.join({ customerId: `p${n}`, name: "Cat", look: { coat: "ginger" } });
+  t += 3_100; wall.tick();
+  t += 1_000;
+  const frame = { raceId: "race", phase: "podium", rope: -20, racers: [{ id: "p1", taps: 300 }] };
+  assert.equal(wall.applyHostFrame({ ...frame, raceId: undefined }).finished, false);
+  assert.equal(wall.applyHostFrame(frame).finished, false);
+  const end = wall.applyHostFrame({ ...frame, rope: -100 });
+  assert.equal(end.finished, true);
+  assert.ok(end.payload.entries.find((e) => e.customerId === "p1").tapCount <= 21);
+});

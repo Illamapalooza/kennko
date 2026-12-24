@@ -279,7 +279,7 @@ export function createTugOfBrewEngine(opts = {}) {
 
   function applyHostFrame(frame) {
     if (!frame || (phase !== "racing" && phase !== "countdown")) return { finished: false };
-    if (frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    if (frame.raceId !== raceId) return { finished: false };
     const t = now();
     hostSyncedUntil = t + 5000;
     if (phase === "countdown" && frame.phase === "racing") {
@@ -294,12 +294,15 @@ export function createTugOfBrewEngine(opts = {}) {
         if (!p) continue;
         if (typeof fr.score === "number") p.score = fr.score;
         if (typeof fr.rank === "number") p.rank = fr.rank;
-        if (Number.isInteger(fr.taps) && fr.taps >= 0) p.tapCount = Math.min(300, fr.taps); // without it, nobody would earn points
+        // Without it nobody would earn points. Never more than the ten taps a second a phone may make.
+        if (Number.isInteger(fr.taps) && fr.taps >= 0) p.tapCount = Math.min(300, fr.taps, Math.ceil((t - startedAt) / 100) + 10);
         if (fr.boosted) p.boostUntil = Math.max(p.boostUntil, t + 260);
         if (fr.usedBoost) p.usedBoost = true;
       }
     }
-    if (frame.phase === "podium" && phase === "racing") {
+    // The wall saves the result, so it checks for itself that the match can be over.
+    const over = Math.abs(rope) >= 100 || t - startedAt >= TUG_DURATION_MS - 3_000;
+    if (frame.phase === "podium" && phase === "racing" && over) {
       const payload = finalize(t);
       return { finished: true, payload, winner: lastWinner };
     }

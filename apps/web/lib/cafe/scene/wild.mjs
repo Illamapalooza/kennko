@@ -14,6 +14,7 @@ export const WILD_AWAY_TURN_S = 5; // for a cat whose last two turns ran out
 export const WILD_MATCH_S = 240;
 export const WILD_HP = 100;
 export const WILD_TOP = 25; // the strip along the top that holds the health bars on phones
+const END_SLACK_MS = 3_000; // the wall hears about the start a moment after the referee
 const BOOM_S = 1.6;
 const GRAVITY = 150;
 const SPEED_MIN = 60;
@@ -353,7 +354,7 @@ export function createWildEngine(opts = {}) {
 
   const isLane = (n) => Number.isInteger(n) && n >= 0 && n < players.length;
   const isCrater = (c) => Array.isArray(c) && c.length === 3 && c.every(isNum) && c[2] > 0 && c[2] <= 60;
-  const isRow = (r) => Array.isArray(r) && r.length === 10 && r.every(isNum);
+  const isRow = (r) => Array.isArray(r) && r.length === 10 && r.every(isNum) && Number.isInteger(r[5]) && r[5] >= 0 && r[5] <= 100; // [5]: throws
 
   function applyHostFrame(frame) {
     if (!frame || !hills || (phase !== "racing" && phase !== "countdown")) return { finished: false };
@@ -392,7 +393,9 @@ export function createWildEngine(opts = {}) {
       // This phone's own aim is always ahead of what the referee has heard.
       if (!(mirror && p.id === selfId)) { p.angle = angle; p.power = clamp(power, 0, 1); }
     });
-    if (!mirror && phase === "racing" && frame.phase === "podium") return { finished: true, ...finalize(t, ranked()) };
+    // The wall saves the result, so it checks for itself that the match can be over.
+    const over = alive().length <= 1 || t - startedAt > WILD_MATCH_S * 1000 - END_SLACK_MS;
+    if (!mirror && phase === "racing" && frame.phase === "podium" && over) return { finished: true, ...finalize(t, ranked()) };
     return { finished: false };
   }
 

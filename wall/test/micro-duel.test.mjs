@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MICRO_IDS, MICRO_AUTOSTART_MS, MICRO_HOST_LOST_MS, createMicroDuelEngine, microBotInput } from "../public/scene/micro-duel.mjs";
-import { isTeamGame, microMax } from "../public/scene/micro-games.mjs";
+import { MICRO_GAMES, createMicroMatch, isTeamGame, microMax } from "../public/scene/micro-games.mjs";
 import { createBotDriver } from "../public/scene/arcade-bots.mjs";
 import { createCatTanksEngine } from "../public/scene/tanks.mjs";
 import { createTugOfBrewEngine, createAirHockeyEngine } from "../public/scene/duel-games.mjs";
@@ -279,5 +279,37 @@ test("pickleball doubles: a third cat gets a computer team mate, two cats play s
     assert.equal(s.phase, "countdown");
     assert.equal(s.racers.length, cats);
     assert.equal(s.racers.filter((r) => r.isBot).length, cats - people);
+  }
+});
+
+test("a match frame with a damaged list item is ignored", () => {
+  for (const [id, list, bad] of [
+    ["planes", "bubbles", null], ["planes", "balls", {}], ["planes", "beans", { o: 7, x: 1, y: 1, a: 0, l: 1 }],
+    ["shootout", "beans", { o: 0.5, x: 1, y: 1 }], ["toss", "shots", 3], ["rockets", "rocks", { x: 1, y: 1, r: "5", v: 1 }],
+  ]) {
+    const t = table(id, 4);
+    t.clock.t += 3_100; t.host.tick(DT); t.guest.tick(DT);
+    const s = JSON.parse(JSON.stringify(t.host.snapshot()));
+    s.micro.score = [1, 0];
+    s.micro.state[list] = [bad];
+    t.guest.applyHostFrame(s);
+    for (let i = 0; i < 5; i++) { t.clock.t += DT; t.guest.tick(DT); }
+    assert.deepEqual(t.guest.snapshot().micro.score, [0, 0], `${id} ${list}`);
+  }
+});
+
+test("every item a game puts in its lists passes its own check", () => {
+  for (const g of MICRO_GAMES.filter((x) => x.lists)) {
+    const { match, step } = createMicroMatch(g.id, seededRandom(6));
+    const rand = seededRandom(7);
+    const seen = new Set();
+    for (let i = 0; i < 60 * 60 && match.winner === null; i++) {
+      step(1 / 60, [0, 1].map((k) => match.pause === 0 && g.bot(match.state, k, rand)));
+      for (const [list, keys] of Object.entries(g.lists)) for (const it of match.state[list]) {
+        seen.add(list);
+        assert.deepEqual(Object.keys(it).sort(), [...keys].sort(), `${g.id} ${list}`);
+      }
+    }
+    assert.ok(seen.size > 0, g.id);
   }
 });
