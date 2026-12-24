@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 126,
-    "versionName": "0.1.26",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-154021/kennko-pos.apk",
-    "notes": "feat(arcade): new Arcade with Cat Tanks and 11 duels (pos 0.1.26, wall 0.0.15)"
+    "versionCode": 127,
+    "versionName": "0.1.27",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-183754/kennko-pos.apk",
+    "notes": "feat(arcade): Wild Paws, Paw Pickleball, party versions and power-ups (pos 0.1.27, wall 0.0.16)"
   },
   "wall": {
-    "versionCode": 15,
-    "versionName": "0.0.15",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-154021/kennko-wall.apk",
-    "notes": "feat(arcade): new Arcade with Cat Tanks and 11 duels (pos 0.1.26, wall 0.0.15)"
+    "versionCode": 16,
+    "versionName": "0.0.16",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-183754/kennko-wall.apk",
+    "notes": "feat(arcade): Wild Paws, Paw Pickleball, party versions and power-ups (pos 0.1.27, wall 0.0.16)"
   }
 }
