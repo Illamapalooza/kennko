@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildMaze, createCatTanksEngine, hitsWall, tankBotInput, tanksView,
-  TANK_RADIUS, TANKS_AUTOSTART_MS, TANKS_HOST_LOST_MS, TANKS_MATCH_MS, TANKS_OVERTIME_MS,
-} from "../public/scene/tanks.mjs";
+  TANK_RADIUS, TANKS_AUTOSTART_MS, TANKS_HOST_LOST_MS, TANKS_MATCH_MS, TANKS_OVERTIME_MS, POWER, POWER_ODDS, pickPower, CHARGE_MS, SHOT } from "../public/scene/tanks.mjs";
 import { createBotDriver } from "../public/scene/arcade-bots.mjs";
 import { seededRandom } from "../public/scene/arcade-render.mjs";
 
@@ -107,7 +106,7 @@ test("cats and beans never end up inside a wall, and matches always finish", () 
         if (s.phase !== "racing") return;
         maze = buildMaze(s.tanks.seed, count);
         for (const r of s.racers) assert.equal(hitsWall(maze, r.x, r.y, TANK_RADIUS / 2), false);
-        for (const b of s.tanks.beans) assert.equal(hitsWall(maze, b[2], b[3], 0.5), false);
+        for (const b of s.tanks.beans) if (b[6] !== SHOT.star) assert.equal(hitsWall(maze, b[2], b[3], 0.5), false);
         if (n++ % 6 === 0) memos.forEach((m, i) => eng.input(tankBotInput(s, `p${i + 1}`, m)));
       });
       const done = evs.filter((e) => e.type === "raceFinished");
@@ -235,4 +234,85 @@ test("with 3 cats, every cat gets a fair share of the wins", () => {
     wins[done.payload.winnerCustomerId] += 1;
   }
   assert.ok(Object.values(wins).every((n) => n >= 9), JSON.stringify(wins));
+});
+
+test("crates appear, are picked up, and every power-up gets used in real matches", () => {
+  const carried = new Set();
+  const flying = new Set();
+  const beams = new Set();
+  let crates = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { clock, eng } = setup(4, "party", seed);
+    const driver = createBotDriver("tanks", ["p1", "p2", "p3", "p4"], seededRandom(seed));
+    run(clock, eng, 90_000, (s) => {
+      driver.step(eng, 16);
+      if (!s.tanks) return;
+      crates = Math.max(crates, s.tanks.items.length);
+      for (const g of s.tanks.guns) if (g[1]) carried.add(g[1]);
+      for (const b of s.tanks.beans) flying.add(b[6]);
+      for (const b of s.tanks.beams) beams.add(b[1]);
+      assert.ok(JSON.stringify(s).length < 9_000, "frames stay small");
+    });
+  }
+  assert.ok(crates >= 1 && crates <= 3);
+  assert.deepEqual([...carried].sort(), [1, 2, 3, 4]);
+  assert.deepEqual([...flying].sort(), [SHOT.bean, SHOT.pellet, SHOT.star]);
+  assert.deepEqual([...beams].sort(), [POWER.laser, POWER.cannon]);
+});
+
+test("the barrel shows a bean only while the cat can shoot", () => {
+  const { clock, eng } = setup(2, "duel");
+  run(clock, eng, 3_100);
+  const ready = () => eng.snapshot().tanks.guns[0][0];
+  assert.equal(ready(), 1);
+  eng.input({ customerId: "p1", shots: 1 });
+  assert.equal(ready(), 0, "reloading");
+  run(clock, eng, 400);
+  assert.equal(ready(), 1);
+});
+
+test("damaged power-up data from a phone is dropped, not drawn", () => {
+  const { clock, eng } = setup(2, "duel");
+  run(clock, eng, 3_100);
+  const good = JSON.parse(JSON.stringify(eng.snapshot()));
+  eng.applyHostFrame({ ...good, tanks: { ...good.tanks, items: [[1, "x", 2, 1], null, 5], beams: [[1, 2], [1, 2, 0, 1e9, 1, 1, 9e9, 1]], guns: [[1, 77, 0], "x"], beans: [[1, 0, 50, 50, 1e9, 0, 42]] } });
+  run(clock, eng, 50);
+  const { items, beams, guns, beans } = eng.snapshot().tanks;
+  assert.deepEqual(items, []);
+  assert.ok(beams.every((b) => b[3] <= 1 && b.slice(4).every((n) => Math.abs(n) <= 500)));
+  assert.equal(guns[0][1], 0);
+  assert.ok(beans.every((b) => Math.abs(b[4]) <= 200 && b[6] === SHOT.bean));
+});
+
+test("shurikens are the rarest crate, then the cannon", () => {
+  const seen = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (let i = 0; i < 1000; i++) seen[pickPower(i / 1000)] += 1;
+  assert.equal(POWER_ODDS.reduce((n, [, odds]) => n + odds, 0), 100);
+  assert.deepEqual(seen, { [POWER.gun]: 400, [POWER.laser]: 350, [POWER.cannon]: 170, [POWER.stars]: 80 });
+});
+
+test("the laser charges first: the cat stands still, shows it, then fires", () => {
+  // Play real matches until a cat starts charging a laser, then follow it.
+  for (let seed = 1; seed <= 20; seed++) {
+    const { clock, eng } = setup(4, "party", seed);
+    const driver = createBotDriver("tanks", ["p1", "p2", "p3", "p4"], seededRandom(seed));
+    let from = null;
+    for (let i = 0; i < 60 * 90; i++) {
+      driver.step(eng, 16); clock.t += 16; eng.tick(16);
+      const s = eng.snapshot();
+      if (!s.tanks) break;
+      if (!from) {
+        const lane = s.tanks.guns.findIndex((g) => g[2] === POWER.laser);
+        if (lane >= 0) from = { lane, t: clock.t, x: s.racers[lane].x, y: s.racers[lane].y };
+        continue;
+      }
+      const me = s.racers[from.lane];
+      const beam = s.tanks.beams.find((b) => b[1] === POWER.laser && b[2] === from.lane);
+      if (me.out || s.tanks.state !== "fight" && !beam) { from = null; continue; }
+      if (!beam) { assert.deepEqual([me.x, me.y], [from.x, from.y]); continue; }
+      assert.ok(clock.t - from.t >= CHARGE_MS[POWER.laser] - 17 && clock.t - from.t <= CHARGE_MS[POWER.laser] + 40, `${clock.t - from.t}ms`);
+      return;
+    }
+  }
+  assert.fail("no laser was ever fired");
 });

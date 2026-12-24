@@ -5,9 +5,9 @@ import { MICRO_GAMES } from "./micro-games.mjs";
 export const WALL_GAMES = {
   derby: "Cat Derby",
   tanks: "Cat Tanks",
+  wild: "Wild Paws",
   tug: "Tug-of-Brew",
   hockey: "Cafe Air Hockey",
-  twin: "Twin Baristas",
   ...Object.fromEntries(MICRO_GAMES.map((g) => [g.id, g.title])),
 };
 export const isWallGame = (id) => typeof id === "string" && Object.hasOwn(WALL_GAMES, id);

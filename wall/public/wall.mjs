@@ -176,6 +176,7 @@ function initDerby(force = false) {
     boardEl: $("derby-board"),
     getCafeCats: () => scene.cats(),
     onCatAction: (payload) => scene.triggerCatAction(payload),
+    onLive: setInGame,
     sfx: { play: (k) => sfx.play(k), playArcade: (k) => sfx.playArcade(k) },
     config: boot.derby ?? null,
     theme: activeTheme,
@@ -330,6 +331,29 @@ const DELIVERY_STAGE = {
   out_for_delivery: "Out for delivery",
 };
 
+let inGame = false;
+/** A match has the screen: the order strip moves out of its way, and the check-in QR would cover a corner of it. */
+function setInGame(on) {
+  inGame = on;
+  placeDeliveries();
+  renderQr();
+}
+
+/** During a match the strip moves up beside the logo, because the game's own title bar takes its usual place. */
+function placeDeliveries() {
+  const box = $("deliveries");
+  if (inGame) document.querySelector(".bar").insertBefore(box, $("sim-controls"));
+  else $("stage").prepend(box);
+  countHiddenDeliveries();
+}
+
+/** Up there is one row only: say how many orders did not fit. */
+function countHiddenDeliveries() {
+  const chips = [...$("b-deliveries").children];
+  const hidden = chips.filter((li) => li.offsetTop > chips[0].offsetTop).length;
+  $("m-deliveries").textContent = inGame && hidden ? `+${hidden} more` : "";
+}
+
 function renderDeliveries(orders) {
   const box = $("deliveries");
   const list = deliveryView(orders);
@@ -348,6 +372,7 @@ function renderDeliveries(orders) {
       return li;
     }),
   );
+  countHiddenDeliveries();
 }
 
 function renderBoard(state, freshIds) {
@@ -371,9 +396,10 @@ let known = null; // order id -> status, from the previous snapshot
 let qrModules = null;
 function renderQr() {
   const card = $("checkin-card");
-  card.hidden = !qrModules;
-  document.body.classList.toggle("has-qr", Boolean(qrModules));
-  if (!qrModules) return;
+  const show = Boolean(qrModules) && !inGame;
+  card.hidden = !show;
+  document.body.classList.toggle("has-qr", show);
+  if (!show) return;
   const n = qrModules.length;
   const cell = qrCell(n, Math.min(innerHeight * 0.14, innerWidth * 0.1));
   const size = (n + 8) * cell; // 4-module quiet zone on every side, whole pixels per module

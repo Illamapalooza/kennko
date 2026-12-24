@@ -1,11 +1,14 @@
-// Pixel art for the one-button duels (288x152), shared by the wall and the phones. Zero DOM access.
+// Pixel art for the one-button games (288x152, or larger: see microView), shared by the wall and the phones. Zero DOM access.
 import { drawFatCat, BLUE, AMBER, INK } from "./cats.mjs";
-import { MICRO_POINTS_TO_WIN, LONG_COLS, LONG_ROWS, RUG, inCorner } from "./micro-games.mjs";
+import { BALL_ARMS_S, ITEM, longGrid, microView, pointsToWin, ROCKET_X, isTeamGame, rugFor } from "./micro-games.mjs";
+import { COURT, WHY, shotFor, teamOf } from "./pickleball.mjs";
+import { TOP_PACE, trackOf } from "./tracks.mjs";
 
-const W = 288;
+const W = 288; // the usual picture; games with a larger one read theirs from microView()
 const H = 152;
 const TOP = 25;
-const COLORS = [BLUE, AMBER];
+export const MICRO_COLORS = [BLUE, AMBER, "#ff6f91", "#3fae5a"];
+const COLORS = MICRO_COLORS;
 const CREAM = "#fbf5ea";
 const TILE = "#f3e9d8";
 
@@ -24,8 +27,8 @@ function disc(ctx, cx, cy, r, fill, squash = 1) {
     ctx.fillRect(Math.round(cx) - half, Math.round(cy) + y, half * 2 + 1, 1);
   }
 }
-function floor(ctx, a = CREAM, b = TILE) {
-  for (let y = TOP; y < H; y += 16) for (let x = 0; x < W; x += 16) rect(ctx, x, y, 16, 16, ((x + (y - TOP)) / 16) % 2 ? a : b);
+function floor(ctx, a = CREAM, b = TILE, w = W, h = H) {
+  for (let y = TOP; y < h; y += 16) for (let x = 0; x < w; x += 16) rect(ctx, x, y, 16, 16, ((x + (y - TOP)) / 16) % 2 ? a : b);
 }
 function bean(ctx, x, y, color) { box(ctx, x - 3, y - 2, 6, 5, color); }
 function dots(ctx, x, y, a, from, n, color) {
@@ -65,21 +68,39 @@ const DRAW = {
     }
     for (const b of s.shots) crescent(ctx, b.x, b.y);
   },
-  planes(ctx, s, cat) {
-    rect(ctx, 0, TOP, W, H, "#d9e8ff");
-    for (const [x, y] of [[50, 50], [160, 90], [230, 46], [90, 126]]) { rect(ctx, x, y, 34, 7, "#ffffff"); rect(ctx, x + 7, y - 4, 18, 5, "#ffffff"); }
+  planes(ctx, s, cat, t) {
+    const { w, h } = microView("planes", s.p.length);
+    rect(ctx, 0, TOP, w, h, "#d9e8ff");
+    for (const [x, y] of [[0.14, 0.24], [0.52, 0.55], [0.8, 0.22], [0.3, 0.86], [0.86, 0.8]]) {
+      rect(ctx, x * w, y * h + 8, 34, 7, "#ffffff"); rect(ctx, x * w + 7, y * h + 4, 18, 5, "#ffffff");
+    }
+    for (const b of s.bubbles) {
+      const y = b.y + Math.sin(t * 2 + b.x) * 1.5;
+      disc(ctx, b.x, y, 10, INK); disc(ctx, b.x, y, 9, "#ffffff"); disc(ctx, b.x, y, 8, "#bfe3ff");
+      item(ctx, b.x, y, b.k);
+      rect(ctx, b.x - 5, y - 6, 3, 2, "#ffffff");
+    }
+    for (const b of s.balls) {
+      // It blinks while it still cannot hurt the cat that threw it.
+      const soon = b.t < BALL_ARMS_S && Math.floor(b.t * 8) % 2 === 0;
+      disc(ctx, b.x, b.y, 9, soon ? COLORS[b.o] : INK); disc(ctx, b.x, b.y, 8, "#ffffff");
+      const r = b.t * 3;
+      for (let k = 0; k < 4; k++) rect(ctx, b.x + Math.cos(r + k * 1.7) * 4 - 1, b.y + Math.sin(r + k * 1.7) * 4 - 1, 4, 2, "#c4cde0");
+    }
     s.p.forEach((p, i) => {
+      if (s.out[i]) return;
       const dx = Math.cos(p.a);
       const dy = Math.sin(p.a);
       const pts = [];
       for (let k = -9; k <= 12; k++) pts.push([k, Math.max(1, Math.round((12 - k) * 0.42))]);
       for (const grow of [1, 0]) {
         ctx.fillStyle = grow ? INK : "#ffffff";
-        for (const [k, w] of pts) for (let n = -w; n <= w; n++) ctx.fillRect(Math.round(p.x + dx * k - dy * n) - grow, Math.round(p.y + dy * k + dx * n) - grow, 1 + grow * 2, 1 + grow * 2);
+        for (const [k, w2] of pts) for (let n = -w2; n <= w2; n++) ctx.fillRect(Math.round(p.x + dx * k - dy * n) - grow, Math.round(p.y + dy * k + dx * n) - grow, 1 + grow * 2, 1 + grow * 2);
       }
       ctx.fillStyle = COLORS[i];
       for (let k = -9; k <= 11; k++) ctx.fillRect(Math.round(p.x + dx * k) - 1, Math.round(p.y + dy * k) - 1, 3, 3);
       cat(i, p.x, p.y + 5, { flip: dx < 0 });
+      for (let k = 0; k < p.ammo; k++) bean(ctx, p.x - 7 + k * 7, p.y + 15, COLORS[i]);
     });
     for (const b of s.beans) bean(ctx, b.x, b.y, COLORS[b.o]);
   },
@@ -92,120 +113,114 @@ const DRAW = {
     disc(ctx, s.b.x, s.b.y, 5, INK); disc(ctx, s.b.x, s.b.y, 4, "#ffffff"); rect(ctx, s.b.x - 1, s.b.y - 1, 3, 3, INK);
   },
   rockets(ctx, s, cat, t) {
+    const rock = (x, y, r) => { disc(ctx, x, y, r + 1, INK); disc(ctx, x, y, r, "#9c6434"); rect(ctx, x - 2, y - 2, 3, 2, "#6b3e26"); };
+    const ship = (i, x, y) => {
+      if (!s.out[i] && s.v[i] < 0) { rect(ctx, x - 2, y + 9, 5, 5, "#ff5964"); rect(ctx, x - 1, y + 13, 3, 4, AMBER); }
+      cat(i, x, y + 7, { flip: false });
+      box(ctx, x - 10, y + 4, 21, 7, COLORS[i]);
+    };
+    const stars = (y0, h) => { for (let k = 0; k < h / 4.4; k++) rect(ctx, (((k * 53 - t * 20) % W) + W) % W, y0 + 4 + ((k * 17) % (h - 8)), 2, 2, "#ffffff"); };
+    if (s.y.length > 2) {
+      rect(ctx, 0, TOP, W, H, "#dbe6ff");
+      stars(TOP, 126);
+      for (const r of s.rocks) rock(r.x, TOP + 1 + r.y, r.r);
+      s.y.forEach((y, i) => { if (!s.out[i]) ship(i, ROCKET_X, TOP + 1 + y); });
+      return;
+    }
     for (const i of [0, 1]) {
       const y0 = TOP + 1 + i * 63;
       rect(ctx, 0, y0, W, 62, i ? "#ffedc7" : "#dbe6ff");
-      for (let k = 0; k < 14; k++) rect(ctx, (((k * 53 - t * 20) % W) + W) % W, y0 + 4 + ((k * 17) % 54), 2, 2, "#ffffff");
-      for (const r of s.rocks) {
-        disc(ctx, r.x, y0 + 1 + r.y, r.r + 1, INK); disc(ctx, r.x, y0 + 1 + r.y, r.r, "#9c6434");
-        rect(ctx, r.x - 2, y0 - 1 + r.y, 3, 2, "#6b3e26");
-      }
-      const y = y0 + 1 + s.y[i];
-      if (s.v[i] < 0) { rect(ctx, 58, y + 9, 5, 5, "#ff5964"); rect(ctx, 59, y + 13, 3, 4, AMBER); }
-      cat(i, 60, y + 7, { flip: false });
-      box(ctx, 50, y + 4, 21, 7, COLORS[i]);
+      stars(y0, 62);
+      for (const r of s.rocks) rock(r.x, y0 + 1 + r.y, r.r);
+      ship(i, ROCKET_X, y0 + 1 + s.y[i]);
     }
     rect(ctx, 0, TOP + 63, W, 2, INK);
   },
-  snatch(ctx, s, cat) {
-    floor(ctx);
-    box(ctx, 128, TOP - 1, 33, 10, "#ffffff");
-    rect(ctx, 0, 138, W, 14, INK); rect(ctx, 0, 139, W, 13, "#c78c52");
-    rect(ctx, 134, 111, 21, 2, "#d8c9ac");
-    for (const i of [0, 1]) {
-      const x = i ? 194 : 94;
-      cat(i, x, 139);
-      const out = s.swipe[i] > 0.46 ? 36 : s.swipe[i] > 0 ? Math.round(s.swipe[i] * 40) : 0;
-      if (out > 0) { box(ctx, i ? x - 8 - out : x + 8, 109, out + 1, 6, COLORS[i]); box(ctx, i ? x - 13 - out : x + 7 + out, 107, 9, 10, "#ffffff"); }
-    }
-    if (s.item) (s.item.bad ? cactus : fish)(ctx, 144, s.item.y);
-    if (s.got) (s.got.bad ? cactus : fish)(ctx, s.got.by ? 194 : 94, 108);
-  },
-  plank(ctx, s, cat, t) {
-    rect(ctx, 0, TOP, W, H, "#cfe3ff");
-    for (let y = 122; y < H; y += 8) for (let x = -8; x < W; x += 16) rect(ctx, x + ((y + Math.floor(t * 8)) % 16), y, 10, 3, "#ffffff");
-    rect(ctx, 0, 132, W, 20, BLUE);
-    for (let x = -16; x < W; x += 24) rect(ctx, x + (Math.floor(t * 10) % 24), 137, 12, 2, "#4d94ff");
-    box(ctx, 76, 104, 137, 8, "#c78c52");
-    for (let x = 96; x < 210; x += 24) rect(ctx, x, 105, 1, 6, "#9c6434");
-    for (const x of [92, 190]) box(ctx, x, 111, 7, 24, "#9c6434");
-    for (const i of [0, 1]) {
-      const f = i ? -1 : 1;
-      const reach = s.lunge[i] > 0 ? 9 : 0;
-      cat(i, s.x[i], 105);
-      const x = s.x[i] + f * (9 + reach);
-      box(ctx, i ? x - 15 : x, 94, 16, 4, "#ffffff");
-      box(ctx, x - 1, 92, 4, 8, COLORS[i]);
-      if (s.stun[i] > 0) for (let k = 0; k < 3; k++) rect(ctx, s.x[i] - 6 + k * 6, 82 + ((k + Math.floor(t * 8)) % 2) * 2, 2, 2, AMBER);
-    }
-    if (s.clash > 0) { const x = (s.x[0] + s.x[1]) / 2; box(ctx, x - 5, 88, 11, 11, AMBER); }
-  },
   longcats(ctx, s, cat) {
+    const { w, h } = microView("longcats", s.body.length);
+    const { cols, rows } = longGrid(s.body.length);
     const at = (c) => 8 + c * 8;
     const down = (r) => 32 + r * 8;
-    rect(ctx, 0, TOP, W, H, "#dfe8ff");
-    box(ctx, 6, 30, LONG_COLS * 8 + 4, LONG_ROWS * 8 + 4, CREAM);
-    for (let r = 0; r < LONG_ROWS; r++) for (let c = r % 2; c < LONG_COLS; c += 2) rect(ctx, at(c), down(r), 8, 8, TILE);
-    const furs = [["#f39a3d", "#d97a1e"], ["#3a4362", "#ffffff"]];
+    rect(ctx, 0, TOP, w, h, "#dfe8ff");
+    box(ctx, 6, 30, cols * 8 + 4, rows * 8 + 4, CREAM);
+    for (let r = 0; r < rows; r++) for (let c = r % 2; c < cols; c += 2) rect(ctx, at(c), down(r), 8, 8, TILE);
+    // With more than two cats, fur in the player's colour is the only way to tell who is who.
+    const furs = s.body.length > 2 ? COLORS.map((c) => [c, "#ffffff"]) : [["#f39a3d", "#d97a1e"], ["#3a4362", "#ffffff"]];
     s.body.forEach((b, i) => {
       for (const [c, r] of b) rect(ctx, at(c) - 1, down(r) - 1, 10, 10, INK);
       b.forEach(([c, r], k) => { rect(ctx, at(c), down(r), 8, 8, furs[i][0]); if (k % 2) rect(ctx, at(c) + 2, down(r) + 2, 4, 4, furs[i][1]); });
     });
-    s.body.forEach((b, i) => { const [c, r] = b[b.length - 1]; cat(i, at(c) + 4, down(r) + 12, { flip: s.d[i] === 2 }); });
+    s.body.forEach((b, i) => { const [c, r] = b[b.length - 1]; cat(i, at(c) + 4, down(r) + 12, { flip: s.d[i] === 2, ...(s.out[i] ? { state: "sleep_loaf" } : {}) }); });
   },
   zoomies(ctx, s, cat) {
-    rect(ctx, 0, TOP, W, H, "#a8dcb0");
-    const pos = (u, r) => {
-      const f = u - Math.floor(u);
-      if (f <= 0.3) return [84 + (f / 0.3) * 120, 89 + r];
-      if (f <= 0.5) { const a = Math.PI / 2 - ((f - 0.3) / 0.2) * Math.PI; return [204 + Math.cos(a) * r, 89 + Math.sin(a) * r]; }
-      if (f <= 0.8) return [204 - ((f - 0.5) / 0.3) * 120, 89 - r];
-      const a = -Math.PI / 2 - ((f - 0.8) / 0.2) * Math.PI;
-      return [84 + Math.cos(a) * r, 89 + Math.sin(a) * r];
-    };
-    for (const [w, col] of [[18, INK], [17, "#fbf5ea"]]) for (let u = 0; u < 1; u += 0.004) { const [x, y] = pos(u, 38); disc(ctx, x, y, w, col); }
-    for (let u = 0; u < 1; u += 0.02) { const [x, y] = pos(u, 38); rect(ctx, x - 1, y - 1, 3, 2, inCorner(u) ? "#ff5964" : "#d8c9ac"); }
-    for (let k = 0; k < 9; k++) for (let n = 0; n < 2; n++) rect(ctx, 84 + n * 4, 109 + k * 4, 4, 4, (k + n) % 2 ? INK : "#ffffff");
-    for (const i of [1, 0]) {
-      const [x, y] = pos(s.u[i], i ? 45 : 31);
-      const f = s.u[i] - Math.floor(s.u[i]);
+    const cats = s.u.length;
+    const { w, h } = microView("zoomies", cats);
+    const track = trackOf(s.map);
+    const [ground, tuft] = track.ground;
+    rect(ctx, 0, TOP, w, h, ground);
+    for (let k = 0; k < 90; k++) rect(ctx, (k * 73) % w, TOP + 4 + ((k * 47) % (h - TOP - 8)), 3, 2, tuft);
+    const half = 16;
+    for (const [size, col] of [[half + 1, INK], [half, CREAM]]) for (const p of track.points) disc(ctx, p.x, p.y, size, col);
+    // The middle line: red where you have to slow down, darker red for the tightest bends.
+    track.points.forEach((p, k) => { if (k % 3 === 0) rect(ctx, p.x - 1, p.y - 1, 3, 3, p.pace < 0.2 ? "#d92f45" : p.pace < TOP_PACE - 0.06 ? "#ff8a93" : "#d8c9ac"); });
+    const at = track.points[0];
+    for (let k = -half; k < half; k += 4) for (let n = 0; n < 2; n++) rect(ctx, at.x - at.dy * k + at.dx * n * 4 - 2, at.y + at.dx * k + at.dy * n * 4 - 2, 4, 4, (k / 4 + n) % 2 ? INK : "#ffffff");
+    const [bx, by] = track.board;
+    const [bw, bh] = [track.laps * 8 + 5, cats * 8 + 5];
+    box(ctx, bx - bw / 2, by - bh / 2, bw, bh, "#ffffff");
+    s.u.forEach((u, i) => { for (let k = 0; k < track.laps; k++) box(ctx, Math.round(bx - bw / 2) + 3 + k * 8, Math.round(by - bh / 2) + 3 + i * 8, 7, 7, Math.floor(u) > k ? COLORS[i] : "#ffffff"); });
+    // Nearest the camera last, so a cat in front is never hidden.
+    const cars = s.u.map((u, i) => ({ i, p: track.at(u, (i - (cats - 1) / 2) * (cats > 2 ? 7 : 12)) })).sort((a, b) => a.p.y - b.p.y);
+    for (const { i, p } of cars) {
       const spin = s.spin[i] > 0;
-      disc(ctx, x, y + 5, 10, COLORS[i], 0.4);
-      cat(i, x + (s.slip[i] > 0.3 ? Math.round(Math.sin(s.slip[i] * 60)) : 0), y + 6, { flip: spin ? Math.floor(s.spin[i] * 10) % 2 === 0 : f > 0.4 && f < 0.9, state: s.v[i] > 0.02 && !spin ? "walk" : "idle" });
+      disc(ctx, p.x, p.y + 5, 10, INK, 0.45); disc(ctx, p.x, p.y + 5, 9, COLORS[i], 0.4);
+      cat(i, p.x + (s.slip[i] > 0.3 ? Math.round(Math.sin(s.slip[i] * 60)) : 0), p.y + 6, { flip: spin ? Math.floor(s.spin[i] * 10) % 2 === 0 : p.dx < 0, state: s.v[i] > 0.02 && !spin ? "walk" : "idle" });
     }
-    s.u.forEach((u, i) => { for (let k = 0; k < 3; k++) box(ctx, 126 + k * 12, 80 + i * 11, 9, 8, Math.floor(u) > k ? COLORS[i] : "#ffffff"); });
   },
   sumo(ctx, s, cat) {
-    floor(ctx, "#d3b48c", "#caa97e");
-    disc(ctx, RUG.x, RUG.y + 3, s.r + 2, "rgba(26,35,64,.25)");
-    disc(ctx, RUG.x, RUG.y, s.r + 2, INK); disc(ctx, RUG.x, RUG.y, s.r, BLUE); disc(ctx, RUG.x, RUG.y, s.r - 5, "#eef4ff"); disc(ctx, RUG.x, RUG.y, 20, "#cddcff");
+    const rug = rugFor(s.p.length);
+    const { w, h } = microView("sumo", s.p.length);
+    floor(ctx, "#d3b48c", "#caa97e", w, h);
+    disc(ctx, rug.x, rug.y + 3, s.r + 2, "rgba(26,35,64,.25)");
+    disc(ctx, rug.x, rug.y, s.r + 2, INK); disc(ctx, rug.x, rug.y, s.r, BLUE); disc(ctx, rug.x, rug.y, s.r - 5, "#eef4ff"); disc(ctx, rug.x, rug.y, 20, "#cddcff");
     s.p.forEach((p, i) => {
-      dots(ctx, p.x, p.y + 2, p.a, 14, 2, COLORS[i]);
+      if (!s.out[i]) dots(ctx, p.x, p.y + 2, p.a, 14, 2, COLORS[i]);
       disc(ctx, p.x, p.y + 4, 11, INK, 0.75); disc(ctx, p.x, p.y + 3, 10, COLORS[i], 0.75);
-      cat(i, p.x, p.y + 4, { flip: Math.cos(p.a) < 0 });
+      cat(i, p.x, p.y + 4, { flip: Math.cos(p.a) < 0, ...(s.out[i] ? { state: "sleep_loaf" } : {}) });
     });
-    if (s.bump > 0) box(ctx, (s.p[0].x + s.p[1].x) / 2 - 4, (s.p[0].y + s.p[1].y) / 2 - 12, 9, 9, AMBER);
+    if (s.hit.l > 0) box(ctx, s.hit.x - 4, s.hit.y - 12, 9, 9, AMBER);
   },
-  quickpaw(ctx, s, cat, t) {
-    rect(ctx, 0, TOP, W, H, "#ffe6df");
-    disc(ctx, 144, 74, 34, "#ff8f7a");
-    rect(ctx, 0, 128, W, 24, INK); rect(ctx, 0, 129, W, 23, "#9bcf8f");
-    for (const x of [10, 22, 266, 278]) { rect(ctx, x, TOP, 5, 104, INK); rect(ctx, x + 1, TOP, 3, 104, "#5fae6b"); }
-    const ring = s.t >= s.bell && !s.early;
-    const fake = !ring && s.t > s.fake && s.t < s.fake + 0.4;
-    const shake = ring && s.struck === null ? Math.round(Math.sin(t * 50) * 2) : 0;
-    if (ring) box(ctx, 118, 34, 53, 48, AMBER);
-    if (fake) { box(ctx, 134, 48, 21, 19, "#ffffff"); fish(ctx, 144, 57); } else {
-      box(ctx, 136 + shake, 46, 17, 18, ring ? "#ffffff" : "#d8c9ac");
-      box(ctx, 131 + shake, 62, 27, 5, ring ? "#ffffff" : "#d8c9ac");
-      box(ctx, 142 + shake, 66, 5, 5, INK);
-    }
-    for (const i of [0, 1]) {
-      const x = s.struck === i ? (i ? 116 : 172) : i ? 214 : 74;
-      cat(i, x, 131);
-      box(ctx, i ? x - 24 : x + 9, 119, 16, 3, "#ffffff");
-    }
-    if (s.struck !== null) for (let k = 0; k < 90; k++) rect(ctx, 99 + k, 124 - Math.round(k * 0.18), 1, 2, "#ffffff");
+  pickleball(ctx, s, cat) {
+    const { left, right, net, ground, tape, kitchen } = COURT;
+    rect(ctx, 0, TOP, W, H, "#cfe3ff");
+    for (let x = 0; x < W; x += 12) { rect(ctx, x, 62, 1, 50, "#a9c3ee"); rect(ctx, x, 62 + (x % 48), 12, 1, "#a9c3ee"); }
+    rect(ctx, 0, 61, W, 2, "#7f9fd6");
+    rect(ctx, 0, 112, W, 40, "#7fce8b");
+    rect(ctx, left - 6, 122, right - left + 12, 25, INK);
+    rect(ctx, left - 5, 123, right - left + 10, 23, BLUE);
+    // The kitchen turns pink when someone volleys in it.
+    rect(ctx, net - kitchen, 123, kitchen * 2, 23, s.why === WHY.kitchen ? "#ff8fa8" : AMBER);
+    for (const x of [left, net - kitchen, net + kitchen - 1, right]) rect(ctx, x, 123, 2, 23, "#ffffff");
+    rect(ctx, left, 134, net - kitchen - left, 1, "#ffffff"); rect(ctx, net + kitchen, 134, right - net - kitchen, 1, "#ffffff");
+
+    const b = s.b;
+    rect(ctx, b.x - 4, ground + 2, 9, 2, "rgba(26,35,64,.35)");
+    s.x.forEach((x, i) => {
+      const team = teamOf(i);
+      const face = team === 0 ? 1 : -1;
+      cat(i, x, ground + 3, { flip: team === 1 });
+      const swing = s.live[i] > 0 || (s.swing[i] > 0.22 && s.swing[i] <= 0.4);
+      const [px, py] = swing ? [x + face * 15, ground - 15] : [x + face * 11, ground - 7];
+      rect(ctx, px - face * 4 - 1, py + 3, 3, 4, INK);
+      box(ctx, px - 4, py - 5, 9, 10, COLORS[team]);
+    });
+    box(ctx, net - 1, tape, 3, ground - tape + 8, "#ffffff");
+    rect(ctx, net - 2, tape - 1, 5, 3, INK); rect(ctx, net - 1, tape, 3, 1, "#ffffff");
+    // The ball gets a white ring while a tap would be a good shot.
+    const good = s.x.some((_, i) => ["drop", "drive", "smash"].includes(shotFor(s, i)));
+    if (good) disc(ctx, b.x, b.y - 3, 6, "#ffffff");
+    disc(ctx, b.x, b.y - 3, 4, INK); disc(ctx, b.x, b.y - 3, 3, "#d8f24a");
+    rect(ctx, b.x - 1, b.y - 4, 1, 1, INK); rect(ctx, b.x + 1, b.y - 2, 1, 1, INK);
   },
 };
 
@@ -214,25 +229,30 @@ function crescent(ctx, x, y) {
   rect(ctx, x - 2, y + 1, 5, 2, INK);
   rect(ctx, x - 2, y - 2, 1, 3, "#b97325"); rect(ctx, x + 2, y - 2, 1, 3, "#b97325");
 }
+/** What a Paper Planes bubble holds. */
+function item(ctx, x, y, kind) {
+  if (kind === ITEM.shots) for (let k = -1; k < 2; k++) bean(ctx, x + k * 5, y + k * k * 2, AMBER);
+  else if (kind === ITEM.ball) { disc(ctx, x, y, 5, INK); disc(ctx, x, y, 4, "#ffffff"); rect(ctx, x - 2, y - 1, 3, 1, "#9fabc4"); rect(ctx, x, y + 1, 3, 1, "#9fabc4"); }
+  else for (let k = 0; k < 8; k++) rect(ctx, x + Math.cos((k * Math.PI) / 4) * 5 - 1, y + Math.sin((k * Math.PI) / 4) * 5 - 1, 3, 3, "#ff5964");
+}
 function fish(ctx, x, y) {
   box(ctx, x - 8, y - 4, 13, 9, "#4d94ff"); box(ctx, x + 4, y - 6, 5, 13, "#4d94ff");
   rect(ctx, x - 6, y - 2, 2, 2, "#ffffff");
 }
-function cactus(ctx, x, y) {
-  box(ctx, x - 3, y - 9, 8, 15, "#3fae5a"); box(ctx, x - 8, y - 5, 6, 7, "#3fae5a"); box(ctx, x + 4, y - 6, 6, 7, "#3fae5a");
-  box(ctx, x - 5, y + 4, 12, 6, "#ff5964");
-}
-
 /**
- * m is a match from createMicroMatch(); looks are the two cats' coats and cosmetics. selfLane marks this phone's cat.
+ * Sizes the canvas for the game. m is a match from createMicroMatch(); looks are the cats' coats and cosmetics. selfLane marks this phone's cat.
  * The wall shows the score in its own title bar, so there the strip along the top stays plain.
  */
 export function drawMicroFrame(ctx, m, looks, tSec, { selfLane = -1, wall = false } = {}) {
+  const cats = m.score.length;
+  const view = microView(m.id, cats);
+  if (ctx.canvas && ctx.canvas.width !== view.w) { ctx.canvas.width = view.w; ctx.canvas.height = view.h; }
   ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, view.w, view.h);
+  const teams = isTeamGame(m.id, cats);
   const cat = (i, x, y, o = {}) => {
     const settled = m.winner !== null ? m.winner : m.point;
-    const mood = settled === null ? null : settled === i ? "happy" : settled === "draw" ? null : "sleep_loaf";
+    const mood = settled === null ? null : settled === i || (teams && settled % 2 === i % 2) ? "happy" : settled === "draw" ? null : "sleep_loaf";
     drawFatCat(ctx, x, y, looks[i], { t: tSec, seed: i * 5, flip: i === 1, state: "idle", ...o, ...(mood ? { state: mood } : {}) });
     if (i === selfLane) {
       const top = Math.max(TOP + 1, Math.round(y) - 23);
@@ -240,15 +260,17 @@ export function drawMicroFrame(ctx, m, looks, tSec, { selfLane = -1, wall = fals
     }
   };
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, TOP, W, H - TOP); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, TOP, view.w, view.h - TOP); ctx.clip();
   DRAW[m.id](ctx, m.state, cat, tSec);
   ctx.restore();
-  rect(ctx, 0, 0, W, TOP - 1, "#dfe8ff");
-  rect(ctx, 0, TOP - 1, W, 1, INK);
+  rect(ctx, 0, 0, view.w, TOP - 1, "#dfe8ff");
+  rect(ctx, 0, TOP - 1, view.w, 1, INK);
   if (wall) return;
-  for (const i of [0, 1]) {
-    for (let k = 0; k < MICRO_POINTS_TO_WIN; k++) {
-      const x = i ? 271 - k * 13 : 7 + k * 13;
+  const goal = pointsToWin(m.id, cats);
+  const rows = teams ? 2 : cats;
+  for (let i = 0; i < rows; i++) {
+    for (let k = 0; k < goal; k++) {
+      const x = rows === 2 ? (i ? view.w - 17 - k * 13 : 7 + k * 13) : ((i + 0.5) * view.w) / cats - (goal * 13) / 2 + k * 13;
       box(ctx, x, 7, 10, 10, COLORS[i]);
       if (k >= m.score[i]) rect(ctx, x + 3, 10, 4, 4, "#ffffff");
     }

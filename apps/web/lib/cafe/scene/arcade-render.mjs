@@ -2,8 +2,9 @@
 // AND players' mobile phone screens (zero DOM access; byte-identical copy in apps/web/lib/cafe/scene/arcade-render.mjs).
 import { drawFatCat, BLUE, AMBER, INK } from "./cats.mjs";
 import { drawMicroFrame } from "./micro-render.mjs";
+import { drawWildFrame } from "./wild-render.mjs";
 import { TRACK_LENGTH } from "./derby.mjs";
-import { buildMaze, tanksView, TANKS_WINS_TO_FINISH } from "./tanks.mjs";
+import { buildMaze, laserPath, tanksView, TANKS_WINS_TO_FINISH, POWER, SHOT } from "./tanks.mjs";
 
 export const ARCADE_W = 288;
 export const ARCADE_H = 152;
@@ -292,30 +293,24 @@ export function drawTugCanvas(ctx, snap, tSec, opts = {}) {
 
   const pulling = snap.phase === "racing";
   const racers = snap.racers ?? [];
-  const p0 = racers[0];
-  const p1 = racers[1];
-  if (p0) {
-    const p0x = Math.max(16, centerX - 74);
-    ctx.fillStyle = "rgba(26, 35, 64, 0.20)"; ctx.fillRect(p0x - 7, 113, 14, 2);
-    drawFatCat(ctx, p0x, 115, p0.look ?? { coat: "ginger" }, {
-      state: pulling ? "walk" : p0.rank === 1 ? "happy" : "idle",
+  // Even lanes pull left, odd lanes pull right. In a team game the second pair stands behind the first.
+  racers.forEach((p, i) => {
+    const left = p.lane % 2 === 0;
+    const back = p.lane > 1 ? 24 : 0;
+    const x = left ? Math.max(racers.length > 2 ? 34 : 16, centerX - 74) - back : Math.min(W - (racers.length > 2 ? 34 : 16), centerX + 74) + back;
+    ctx.fillStyle = "rgba(26, 35, 64, 0.20)"; ctx.fillRect(x - 7, 113, 14, 2);
+    if (racers.length > 2) {
+      ctx.fillStyle = INK; ctx.fillRect(x - 10, 117, 21, 5);
+      ctx.fillStyle = left ? BLUE : AMBER; ctx.fillRect(x - 9, 118, 19, 3);
+    }
+    drawFatCat(ctx, x, 115, p.look ?? { coat: left ? "ginger" : "tuxedo" }, {
+      state: pulling ? "walk" : p.rank === 1 ? "happy" : "idle",
       t: tSec * 1.8,
-      seed: 1,
-      flip: true,
+      seed: i + 1,
+      flip: left,
     });
-    if (highlightId && p0.id === highlightId) drawSelfMarker(ctx, p0x, 95);
-  }
-  if (p1) {
-    const p1x = Math.min(W - 16, centerX + 74);
-    ctx.fillStyle = "rgba(26, 35, 64, 0.20)"; ctx.fillRect(p1x - 7, 113, 14, 2);
-    drawFatCat(ctx, p1x, 115, p1.look ?? { coat: "tuxedo" }, {
-      state: pulling ? "walk" : p1.rank === 1 ? "happy" : "idle",
-      t: tSec * 1.8,
-      seed: 2,
-      flip: false,
-    });
-    if (highlightId && p1.id === highlightId) drawSelfMarker(ctx, p1x, 95);
-  }
+    if (highlightId && p.id === highlightId) drawSelfMarker(ctx, x, 95);
+  });
 }
 
 export function drawHockeyCanvas(ctx, snap, tSec, opts = {}) {
@@ -378,61 +373,6 @@ export function drawHockeyCanvas(ctx, snap, tSec, opts = {}) {
   }
 }
 
-export function drawTwinCanvas(ctx, snap, tSec, opts = {}) {
-  const doom = Boolean(opts.doom);
-  const highlightId = opts.highlightId ?? null;
-  drawBrickWall(ctx, 0, 0, W, 56, doom);
-  ctx.fillStyle = doom ? "#0d2219" : "#f7f1e7";
-  ctx.fillRect(0, 56, W, 46);
-  ctx.fillStyle = INK; ctx.fillRect(114, 24, 60, 26);
-  ctx.fillStyle = doom ? "#082015" : "#252b3b"; ctx.fillRect(116, 26, 56, 22);
-  ctx.fillStyle = doom ? "#4ade80" : "#fff5e0";
-  ctx.fillRect(122, 31, 20, 2); ctx.fillRect(122, 36, 36, 1); ctx.fillRect(122, 40, 28, 1); ctx.fillRect(122, 44, 32, 1);
-  for (const lx of [68, 220]) drawPendantLamp(ctx, lx, 0, doom);
-
-  ctx.fillStyle = INK; ctx.fillRect(18, 76, 26, 25);
-  ctx.fillStyle = "#8d97b3"; ctx.fillRect(19, 77, 24, 23);
-  ctx.fillStyle = "#cfd8eb"; ctx.fillRect(21, 79, 20, 7);
-  ctx.fillStyle = AMBER; ctx.fillRect(28, 81, 4, 2);
-  for (const [sx, col] of [[246, AMBER], [256, BLUE], [266, "#ff6f91"]]) {
-    ctx.fillStyle = INK; ctx.fillRect(sx, 85, 6, 16);
-    ctx.fillStyle = doom ? "#22c55e" : col; ctx.fillRect(sx + 1, 88, 4, 12);
-    ctx.fillStyle = "#ffffff"; ctx.fillRect(sx + 2, 86, 2, 2);
-  }
-
-  const racers = snap.racers ?? [];
-  const p0 = racers[0];
-  const p1 = racers[1];
-  if (p0) {
-    drawFatCat(ctx, 72, 102, p0.look ?? { coat: "ginger" }, {
-      state: snap.step === "brew" ? "barista_pour" : "barista_idle",
-      apron: true,
-      t: tSec,
-      seed: 1,
-      flip: false,
-    });
-    if (highlightId && p0.id === highlightId) drawSelfMarker(ctx, 72, 82);
-  }
-  if (p1) {
-    drawFatCat(ctx, 214, 102, p1.look ?? { coat: "tuxedo" }, {
-      state: snap.step === "finish" ? "barista_pour" : "barista_idle",
-      apron: true,
-      t: tSec,
-      seed: 2,
-      flip: true,
-    });
-    if (highlightId && p1.id === highlightId) drawSelfMarker(ctx, 214, 82);
-  }
-
-  drawOakCounter(ctx, 101, doom);
-
-  const cupX = snap.step === "brew" ? 96 : 182;
-  ctx.fillStyle = INK; ctx.fillRect(cupX, 88, 12, 14);
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(cupX + 1, 89, 10, 12);
-  ctx.fillStyle = snap.step === "finish" ? (doom ? "#22c55e" : AMBER) : "#8a572a";
-  ctx.fillRect(cupX + 2, 93, 8, 7);
-}
-
 /** One colour per cat, by lane: tank, beans and score pips all share it. */
 export const TANK_COLORS = [BLUE, AMBER, "#ff6f91", "#3fae5a"];
 
@@ -449,6 +389,33 @@ function drawBarrel(ctx, x, y, aim, color) {
   for (let d = 5; d <= 13; d++) ctx.fillRect(Math.round(x + dx * d) - 2, Math.round(y + dy * d) - 2, 5, 5);
   ctx.fillStyle = color;
   for (let d = 5; d <= 12; d++) ctx.fillRect(Math.round(x + dx * d) - 1, Math.round(y + dy * d) - 1, 3, 3);
+}
+
+/** What a crate holds, also shown at the end of the barrel once a cat has picked it up. */
+function drawPower(ctx, x, y, power, color, tSec) {
+  const dot = (dx, dy, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x + dx, y + dy, w, h); };
+  if (power === POWER.gun) for (const [dx, dy] of [[-3, -2], [1, -2], [-1, 1]]) { dot(dx - 1, dy - 1, 4, 4, INK); dot(dx, dy, 2, 2, AMBER); }
+  else if (power === POWER.laser) { dot(-4, -1, 9, 3, INK); dot(-3, 0, 7, 1, "#ff3b4e"); dot(-1, -3, 3, 7, INK); dot(0, -2, 1, 5, "#ff3b4e"); }
+  else if (power === POWER.stars) drawStar(ctx, x, y, color, tSec);
+  else { dot(-3, -4, 7, 9, INK); dot(-4, -3, 9, 7, INK); dot(-3, -3, 7, 7, color); dot(-2, -2, 2, 2, "#ffffff"); }
+}
+
+function drawStar(ctx, x, y, color, tSec) {
+  const spin = Math.floor(tSec * 12) % 2 === 0;
+  const arms = spin ? [[-4, -1, 9, 3], [-1, -4, 3, 9]] : [[-3, -3, 3, 3], [1, -3, 3, 3], [-3, 1, 3, 3], [1, 1, 3, 3], [-1, -1, 3, 3]];
+  ctx.fillStyle = INK;
+  for (const [dx, dy, w, h] of arms) ctx.fillRect(x + dx - 1, y + dy - 1, w + 2, h + 2);
+  ctx.fillStyle = color;
+  for (const [dx, dy, w, h] of arms) ctx.fillRect(x + dx, y + dy, w, h);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, 1, 1);
+}
+
+function drawBeam(ctx, x1, y1, x2, y2, layers) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+  for (const [size, fill] of layers) {
+    ctx.fillStyle = fill;
+    for (let k = 0; k <= n; k++) ctx.fillRect(Math.round(x1 + ((x2 - x1) * k) / n - size / 2), Math.round(y1 + ((y2 - y1) * k) / n - size / 2), size, size);
+  }
 }
 
 export function drawTanksCanvas(ctx, snap, tSec, opts = {}) {
@@ -499,6 +466,14 @@ export function drawTanksCanvas(ctx, snap, tSec, opts = {}) {
   ctx.fillStyle = doom ? "#22c55e" : INK;
   for (const w of maze.walls) ctx.fillRect(w.x, w.y, w.w, w.h);
 
+  for (const [id, ix, iy, power] of arena.items ?? []) {
+    const y = Math.round(iy + Math.sin(tSec * 4 + id));
+    ctx.fillStyle = "rgba(26, 35, 64, 0.2)"; ctx.fillRect(Math.round(ix) - 6, Math.round(iy) + 8, 13, 2);
+    ctx.fillStyle = INK; ctx.fillRect(Math.round(ix) - 8, y - 8, 17, 17);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(Math.round(ix) - 7, y - 7, 15, 15);
+    drawPower(ctx, Math.round(ix), y, power, BLUE, 0);
+  }
+
   for (const p of [...racers].sort((a, b) => (a.y ?? 0) - (b.y ?? 0))) {
     if (typeof p.x !== "number" || typeof p.y !== "number") continue;
     const x = Math.round(p.x);
@@ -522,20 +497,54 @@ export function drawTanksCanvas(ctx, snap, tSec, opts = {}) {
     ctx.fillRect(x - 8, y + 4, 17, 5);
     ctx.fillStyle = INK;
     for (let k = 0; k < 4; k++) ctx.fillRect(x - 6 + k * 4, y + 7, 2, 2);
-    if (awayFromUs) drawBarrel(ctx, x, y, aim, color);
+    const [ready, power, charging] = arena.guns?.[p.lane] ?? [];
+    const gun = () => {
+      const by = awayFromUs ? y : y + 1;
+      drawBarrel(ctx, x, by, aim, color);
+      // A bean waiting at the end of the barrel means this cat can shoot right now.
+      if (!ready || snap.phase === "podium") return;
+      const [mx, my] = [Math.round(x + Math.cos(aim) * 17), Math.round(by + Math.sin(aim) * 17)];
+      if (power) drawPower(ctx, mx, my, power, color, tSec);
+      else {
+        ctx.fillStyle = INK; ctx.fillRect(mx - 2, my - 2, 5, 5);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(mx - 1, my - 1, 3, 3);
+        ctx.fillStyle = color; ctx.fillRect(mx, my, 1, 1);
+      }
+    };
+    if (charging === POWER.laser) {
+      // A dotted line along the way the beam will go, bounces included.
+      const path = laserPath(maze, x + Math.cos(aim) * 10, y + Math.sin(aim) * 10, aim);
+      ctx.fillStyle = "#ff3b4e";
+      for (let k = 0; k + 3 < path.length; k += 2) {
+        const len = Math.hypot(path[k + 2] - path[k], path[k + 3] - path[k + 1]);
+        for (let d = (tSec * 60) % 6; d < len; d += 6) ctx.fillRect(Math.round(path[k] + ((path[k + 2] - path[k]) * d) / len), Math.round(path[k + 1] + ((path[k + 3] - path[k + 1]) * d) / len), 2, 2);
+      }
+    } else if (charging && Math.floor(tSec * 20) % 2) drawBeam(ctx, x, y, x + Math.cos(aim) * 500, y + Math.sin(aim) * 500, [[1, color]]);
+    if (awayFromUs) gun();
     drawFatCat(ctx, x, y + 6, p.look ?? { coat: "ginger" }, {
       state: snap.phase === "podium" && p.rank === 1 ? "happy" : "idle",
       t: tSec,
       seed: p.lane * 7,
       flip: Math.cos(aim) < 0,
     });
-    if (!awayFromUs) drawBarrel(ctx, x, y + 1, aim, color);
+    if (!awayFromUs) gun();
     if (highlightId && p.id === highlightId) drawSelfMarker(ctx, x, y - 13);
   }
 
-  for (const [, lane, bx, by] of arena.beans ?? []) {
+  for (const [, kind, lane, , ...pts] of arena.beams ?? []) {
+    const layers = kind === POWER.cannon ? [[13, INK], [11, TANK_COLORS[lane] ?? BLUE], [5, "#ffffff"]] : [[3, "#ff3b4e"], [1, "#ffffff"]];
+    for (let k = 0; k + 3 < pts.length; k += 2) drawBeam(ctx, pts[k], pts[k + 1], pts[k + 2], pts[k + 3], layers);
+  }
+
+  for (const [, lane, bx, by, , , kind] of arena.beans ?? []) {
     const x = Math.round(bx);
     const y = Math.round(by);
+    if (kind === SHOT.star) { drawStar(ctx, x, y, TANK_COLORS[lane] ?? BLUE, tSec); continue; }
+    if (kind === SHOT.pellet) {
+      ctx.fillStyle = INK; ctx.fillRect(x - 1, y - 1, 3, 3);
+      ctx.fillStyle = AMBER; ctx.fillRect(x, y, 1, 1);
+      continue;
+    }
     ctx.fillStyle = INK;
     ctx.fillRect(x - 2, y - 2, 5, 5);
     ctx.fillStyle = TANK_COLORS[lane] ?? "#6b4226";
@@ -543,17 +552,19 @@ export function drawTanksCanvas(ctx, snap, tSec, opts = {}) {
   }
 }
 
-/** Draws any Arcade game, sizing the canvas for it: 288x152, or larger for Cat Tanks with 3 or 4 cats. */
+/** Draws any Arcade game, sizing the canvas for it: 288x152, or larger where more cats need more room. */
 export function drawArcadeFrame(ctx, game, snap, tSec, opts = {}) {
-  const view = game === "tanks" ? tanksView(snap.racers?.length) : { w: W, h: H };
-  if (ctx.canvas && ctx.canvas.width !== view.w) { ctx.canvas.width = view.w; ctx.canvas.height = view.h; }
-  ctx.imageSmoothingEnabled = false;
   if (snap.micro) {
     const self = (snap.racers ?? []).findIndex((r) => opts.highlightId && r.id === opts.highlightId);
     drawMicroFrame(ctx, snap.micro, (snap.racers ?? []).map((r) => r.look), tSec, { selfLane: self, wall: opts.wall });
-  } else if (game === "tug") drawTugCanvas(ctx, snap, tSec, opts);
+    return;
+  }
+  if (snap.wild) { drawWildFrame(ctx, snap, tSec, opts); return; }
+  const view = game === "tanks" ? tanksView(snap.racers?.length) : { w: W, h: H };
+  if (ctx.canvas && ctx.canvas.width !== view.w) { ctx.canvas.width = view.w; ctx.canvas.height = view.h; }
+  ctx.imageSmoothingEnabled = false;
+  if (game === "tug") drawTugCanvas(ctx, snap, tSec, opts);
   else if (game === "hockey") drawHockeyCanvas(ctx, snap, tSec, opts);
-  else if (game === "twin") drawTwinCanvas(ctx, snap, tSec, opts);
   else if (game === "tanks") drawTanksCanvas(ctx, snap, tSec, opts);
   else drawDerbyCanvas(ctx, snap, tSec, opts);
 }

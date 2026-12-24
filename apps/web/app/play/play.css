@@ -338,13 +338,6 @@
 .pg-side-left { grid-area: left; }
 .pg-side-right { grid-area: right; }
 
-.pg-right-stack,
-.pg-choice-stack {
-  display: grid;
-  gap: 8px;
-  height: 100%;
-}
-
 .pg-btn {
   width: 100%;
   min-height: 112px;
@@ -362,10 +355,6 @@
   transition: transform 50ms ease, box-shadow 50ms ease;
 }
 
-.pg-btn-compact {
-  min-height: 52px;
-}
-
 .pg-btn-primary {
   background: #0055ff;
   color: #ffffff;
@@ -374,6 +363,56 @@
 .pg-btn-amber {
   background: #ffb830;
   color: #0d1b3d;
+}
+
+.pg-btn-pink {
+  background: #ff6f91;
+  color: #0d1b3d;
+}
+
+.pg-btn-green {
+  background: #3fae5a;
+  color: #0d1b3d;
+}
+
+.pg-btn-white {
+  background: #ffffff;
+  color: #0d1b3d;
+}
+
+/* Wild Paws: walking buttons and the stamina they use, above the throw button */
+.pg-wild {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+}
+
+.pg-walk {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pg-shell .pg-walk .pg-btn {
+  min-height: 56px;
+  height: auto;
+  touch-action: none;
+}
+
+.pg-stamina {
+  height: 14px;
+  border: 3px solid #0d1b3d;
+  border-radius: 999px;
+  background: #ffffff;
+  overflow: hidden;
+  flex: none;
+}
+
+.pg-stamina span {
+  display: block;
+  height: 100%;
+  background: #ffb830;
 }
 
 .pg-btn:active:not(:disabled),

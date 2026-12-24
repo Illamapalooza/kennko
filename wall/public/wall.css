@@ -92,6 +92,15 @@ main { position: fixed; inset: 0; display: grid; place-items: center; min-height
 }
 .delivery-chips li strong { color: var(--blue); font-variant-numeric: tabular-nums; }
 .delivery-chips li em { font-style: normal; background: var(--amber); color: var(--ink); border-radius: 999px; padding: .1vh .6vw; font-size: 1.5vh; text-transform: uppercase; letter-spacing: .04em; }
+.deliveries-more { flex: none; font-size: 1.7vh; font-weight: 800; white-space: nowrap; }
+.deliveries-more:empty { display: none; }
+/* During a match it sits in the top row, one line high; chips that do not fit wrap out of sight and are counted. */
+.bar .deliveries { position: static; transform: none; flex: 0 1 auto; min-width: 0; max-width: none; flex-wrap: nowrap; gap: .8vw; padding: .35vh .9vw; box-shadow: 0 .35vh 0 var(--ink); }
+.bar .deliveries[hidden] { display: none; }
+.bar .deliveries h2 { flex: none; font-size: 1.5vh; }
+.bar .delivery-chips { position: relative; min-width: 0; height: 3.3vh; overflow: hidden; }
+.bar .delivery-chips li { height: 3.3vh; padding-block: 0; font-size: 1.6vh; }
+.bar .delivery-chips li em { font-size: 1.3vh; }
 .frame { position: relative; width: calc(288 * var(--px)); height: calc(152 * var(--px)); box-shadow: 0 0 0 var(--px) var(--ink); }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 .tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }

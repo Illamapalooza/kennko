@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ONE_BUTTON_GAMES, type CatLook, type OneButtonGameId } from '@kennko/core'
-import { createMicroMatch } from '@/lib/cafe/scene/micro-games.mjs'
+import { createMicroMatch, pointsToWin } from '@/lib/cafe/scene/micro-games.mjs'
 import { microBotInput } from '@/lib/cafe/scene/micro-duel.mjs'
 import { drawMicroFrame } from '@/lib/cafe/scene/micro-render.mjs'
 import { HOUSE_CATS } from '@/lib/cafe/scene/derby.mjs'
@@ -97,7 +97,7 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
       ) : (
         <button type="button" className="play-pad is-docked" onClick={onStart}>
           <span className="play-pad-title">Play {info.title}</span>
-          <span className="play-pad-sub">You are the blue cat. First to 5.</span>
+          <span className="play-pad-sub">You are the blue cat. First to {pointsToWin(game, 2)}.</span>
         </button>
       )}
     </div>

@@ -1,19 +1,19 @@
-// Runs any one-button duel (./micro-games.mjs) between two phones, with the same lobby -> countdown -> racing ->
+// Runs any one-button game (./micro-games.mjs) between two to four phones, with the same lobby -> countdown -> racing ->
 // podium life as the other arcade games. Zero DOM/network dependencies.
 //
-// Player 1's phone referees and sends the whole match state about 15 times a second. Player 2's phone replays its own
-// recent taps on top of each frame, so its cat answers at once. The wall only watches.
-import { LOBBY_IDLE_TIMEOUT_MS, cleanLook, cleanName, defaultId, humansOnly, makeRoomCode, startEarly } from "./duel-games.mjs";
-import { MICRO_GAMES, MICRO_LIMIT_S, MICRO_POINTS_TO_WIN, createMicroMatch } from "./micro-games.mjs";
+// Player 1's phone referees and sends the whole match state about 15 times a second. The other phones replay their own
+// recent taps on top of each frame, so their cats answer at once. The wall only watches.
+import { LOBBY_IDLE_TIMEOUT_MS, cleanLook, cleanName, computerCat, defaultId, humansOnly, makeRoomCode, startEarly } from "./duel-games.mjs";
+import { MICRO_GAMES, MICRO_LIMIT_S, TEAM_NAMES, createMicroMatch, isTeamGame, microMax } from "./micro-games.mjs";
 
 export const MICRO_IDS = MICRO_GAMES.map((g) => g.id);
 export const isMicroGame = (id) => MICRO_IDS.includes(id);
 
 export const MICRO_COUNTDOWN_MS = 3_000;
+export const MICRO_AUTOSTART_MS = 25_000; // a party lobby with two cats waits this long for more
 export const MICRO_PODIUM_MS = 8_000;
 export const MICRO_HOST_LOST_MS = 6_000;
 const INPUT_STALE_MS = 1_500;
-const QUICK_GRACE_S = 0.25;
 const MAX_REPLAY_MS = 300;
 const STEP_S = 1 / 60;
 
@@ -33,7 +33,7 @@ const sameShape = (a, b) => {
   return Object.keys(b).every((k) => k in a && sameShape(a[k], b[k]));
 };
 
-/** Mulberry32 whose position can be sent on, so every screen drops the same fish and asteroids. */
+/** Mulberry32 whose position can be sent on, so every screen drops the same bubbles and asteroids. */
 function createRng(seed) {
   const rng = {
     a: seed >>> 0,
@@ -55,6 +55,8 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   const selfId = opts.selfId ?? null;
 
   let phase = "idle";
+  let mode = "duel";
+  let autoStart = false;
   let raceId = null;
   let roomCode = null;
   let hostCustomerId = null;
@@ -74,17 +76,25 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   let pending = [];
 
   const enter = (next, dur, t) => { phase = next; phaseEndsAt = dur > 0 ? t + dur : 0; };
+  const maxPlayers = () => (mode === "party" ? microMax(gameId) : 2);
   const watching = () => mirror || lastHostFrameAt > 0;
   const selfLane = () => (mirror ? players.findIndex((p) => p.id === selfId) : -1);
 
   function startCountdownNow(t) {
     rng = createRng(Math.floor(rand() * 4294967296));
-    run = createMicroMatch(gameId, rng.next, QUICK_GRACE_S);
+    run = createMicroMatch(gameId, rng.next, players.length);
+    autoStart = false;
     settled = false;
     taps = [];
     lastHostFrameAt = 0;
     lastCountdownNum = 3;
     enter("countdown", MICRO_COUNTDOWN_MS, t);
+  }
+
+  /** Doubles needs four, so a third cat gets a computer cat for a team mate. */
+  function begin(t) {
+    if (players.length === 3 && isTeamGame(gameId, 3)) join(computerCat(players)); // the fourth cat starts the countdown
+    else startCountdownNow(t);
   }
 
   function join(player) {
@@ -97,28 +107,30 @@ export function createMicroDuelEngine(gameId, opts = {}) {
       return { ok: false, reason: "WRONG_ROOM" };
     }
     if (phase === "idle") {
+      mode = player.mode === "party" && microMax(gameId) > 2 ? "party" : "duel";
       raceId = idGen();
       hostCustomerId = player.customerId;
-      roomCode = player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
+      roomCode = mode === "party" ? null : player.roomCode ? String(player.roomCode).toUpperCase().slice(0, 4) : makeRoomCode(rand);
       players = [];
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
     }
-    if (players.length >= 2) return { ok: false, reason: "FULL" };
+    if (players.length >= maxPlayers()) return { ok: false, reason: "FULL" };
     const lane = players.length;
     players.push({
       id: player.customerId, name: cleanName(player.name), look: cleanLook(player.look), lane, rank: lane + 1, isBot: player.isBot === true,
-      down: false, presses: 0, queued: 0, fed: false, at: undefined, inputs: 0, seq: 0, inputAt: 0,
+      down: false, presses: 0, queued: 0, fed: false, inputs: 0, seq: 0, inputAt: 0,
     });
-    const autoStarted = players.length === 2;
+    const autoStarted = players.length === maxPlayers();
     if (autoStarted) startCountdownNow(t);
+    else if (players.length === 2) { autoStart = true; phaseEndsAt = t + MICRO_AUTOSTART_MS; }
     return { ok: true, raceId, roomCode, lane, alreadyJoined: false, lobbyStarted: lane === 0, autoStarted };
   }
 
   /**
    * down: is the button held. presses: how many times it was pressed in total, so a lost or repeated packet never adds
-   * or drops a tap. at: the game clock this phone was showing (Quick Paw compares them).
+   * or drops a tap.
    */
-  function input({ customerId, down, presses, at, seq: inSeq } = {}) {
+  function input({ customerId, down, presses, seq: inSeq } = {}) {
     if (phase !== "racing") return;
     const p = players.find((x) => x.id === customerId);
     if (!p) return;
@@ -131,8 +143,6 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     } else {
       p.queued = Math.min(3, p.queued + fresh);
       p.inputs += fresh;
-      const clock = run?.match.state.t;
-      if (fresh && isNum(at) && isNum(clock)) p.at = Math.max(clock - 0.6, Math.min(clock + 0.4, at));
       if (Number.isInteger(inSeq)) p.seq = inSeq;
     }
     p.down = held;
@@ -144,7 +154,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     seq += 1;
     sent.set(seq, now());
     if (sent.size > 40) sent.delete(sent.keys().next().value);
-    return { ...cmd, seq, at: isNum(run?.match.state.t) ? run.match.state.t : undefined };
+    return { ...cmd, seq };
   }
 
   /** A queued tap becomes one released-to-pressed edge, even if the finger was up again before the next step. */
@@ -158,14 +168,21 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   }
 
   function finalize(t, winnerLane) {
-    const winner = players[winnerLane] ?? players[0];
-    for (const p of players) p.rank = p === winner ? 1 : 2;
+    const teams = isTeamGame(gameId, players.length);
+    const won = (p) => p.lane % 2 === winnerLane % 2;
+    // A team has one name on the result: its busiest person, or a computer cat only if there is nobody else.
+    const winner = teams
+      ? players.filter(won).sort((a, b) => Number(a.isBot) - Number(b.isBot) || b.inputs - a.inputs)[0]
+      : players[winnerLane] ?? players[0];
     const elapsed = Math.max(5_000, Math.min(120_000, Math.round(t - startedAt)));
-    const score = run?.match.score ?? [0, 0];
-    lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: winner.isBot, score: score[winner.lane] } : null;
+    const score = run?.match.score ?? [];
+    [...players]
+      .sort((a, b) => Number(b === winner) - Number(a === winner) || (score[b.lane] ?? 0) - (score[a.lane] ?? 0) || a.lane - b.lane)
+      .forEach((p, i) => { p.rank = teams ? (won(p) ? 1 : 2) : i + 1; }); // a whole team shares its place
+    lastWinner = winner ? { id: winner.id, name: teams ? TEAM_NAMES[winnerLane % 2] : winner.name, look: winner.look, isBot: winner.isBot, score: score[winner.lane] ?? 0 } : null;
     enter("podium", MICRO_PODIUM_MS, t);
     const payload = {
-      raceId, game: gameId, mode: "duel",
+      raceId, game: gameId, mode,
       startedAt: new Date(t - elapsed).toISOString(), endedAt: new Date(t).toISOString(),
       totalRacers: players.length,
       winnerName: winner?.name ?? "Cat", winnerTimeMs: elapsed, winnerCustomerId: winner?.id ?? null,
@@ -180,10 +197,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
 
   function referee(t, dt, events) {
     const m = run.match;
-    const before = m.score[0] + m.score[1];
-    run.step(dt, players.map((p) => feed(p, t)), players.map((p) => p.at));
-    for (const p of players) if (!p.fed) p.at = undefined;
-    if (m.score[0] + m.score[1] > before) events.push({ type: "sfx", kind: "microPoint" });
+    const before = m.score.join();
+    run.step(dt, players.map((p) => feed(p, t)));
+    if (m.score.join() !== before) events.push({ type: "sfx", kind: "microPoint" });
     if (m.winner !== null) events.push({ type: "raceFinished", ...finalize(t, m.winner) });
   }
 
@@ -191,10 +207,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   function advance(dt, self) {
     const m = run.match;
     if (settled || m.pause > 0 || m.winner !== null) return;
-    if (run.game.glide) { run.game.glide(m.state, dt); return; }
     const inp = players.map((p, i) => (i === selfLane() ? self : { down: p.fed, pressed: false }));
     const res = run.game.step(m.state, Math.min(dt, 0.04), inp, rng.next);
-    if (res !== null && !run.game.keepsGoing) settled = true;
+    if (res !== null) settled = true;
   }
 
   const ownInput = (from, to) => {
@@ -220,7 +235,8 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     const events = pending;
     pending = [];
     if (phase === "lobby") {
-      if (phaseEndsAt > 0 && t >= phaseEndsAt) { reset(); events.push({ type: "lobbyTimeout" }, { type: "idle" }); }
+      if (autoStart && t >= phaseEndsAt) begin(t);
+      else if (phaseEndsAt > 0 && t >= phaseEndsAt) { reset(); events.push({ type: "lobbyTimeout" }, { type: "idle" }); }
       return events;
     }
     if (phase === "countdown") {
@@ -241,28 +257,31 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   }
 
   function lostHost(t, events) {
-    const host = players.findIndex((p) => p.id === (hostCustomerId ?? players[0]?.id));
-    events.push({ type: "raceFinished", ...finalize(t, host === 0 ? 1 : 0) });
+    // The referee's phone is gone, so the best of the others wins.
+    const host = players.find((p) => p.id === hostCustomerId) ?? players[0];
+    const next = players.filter((p) => p !== host).sort((a, b) => run.match.score[b.lane] - run.match.score[a.lane])[0];
+    events.push({ type: "raceFinished", ...finalize(t, next?.lane ?? 0) });
   }
 
   function applyHostFrame(frame) {
     if (!frame || !run || (phase !== "racing" && phase !== "countdown")) return { finished: false };
     if (!mirror && frame.raceId !== raceId) return { finished: false };
     const f = frame.micro;
-    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5)) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
-    if (!Array.isArray(f.score) || f.score.length !== 2 || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= MICRO_POINTS_TO_WIN)) return { finished: false };
+    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5, players.length)) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
+    if (!Array.isArray(f.score) || f.score.length !== players.length || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= run.goal)) return { finished: false };
+    const isLane = (n) => Number.isInteger(n) && n >= 0 && n < players.length;
     const t = now();
     lastHostFrameAt = t;
     if (phase === "countdown" && frame.phase === "racing") { startedAt = t; enter("racing", 0, t); }
 
     const m = run.match;
-    if (f.score[0] + f.score[1] > m.score[0] + m.score[1]) pending.push({ type: "sfx", kind: "microPoint" });
+    if (f.score.join() !== m.score.join()) pending.push({ type: "sfx", kind: "microPoint" });
     m.state = structuredClone(f.state);
-    m.score = [f.score[0], f.score[1]];
+    m.score = [...f.score];
     m.pause = isNum(f.pause) ? Math.max(0, Math.min(5, f.pause)) : 0;
-    m.point = f.point === 0 || f.point === 1 || f.point === "draw" ? f.point : null;
+    m.point = isLane(f.point) || f.point === "draw" ? f.point : null;
     m.left = isNum(f.left) ? Math.max(0, Math.min(MICRO_LIMIT_S, f.left)) : m.left;
-    m.winner = f.winner === 0 || f.winner === 1 ? f.winner : null;
+    m.winner = isLane(f.winner) ? f.winner : null;
     if (isNum(f.rng)) rng.a = f.rng >>> 0;
     settled = false;
     shownAt = t;
@@ -293,7 +312,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     const t = now();
     for (const r of state.racers ?? []) {
       const p = players.find((x) => x.id === r.id);
-      if (p && Number.isInteger(r.score)) run.match.score[p.lane] = Math.max(0, Math.min(MICRO_POINTS_TO_WIN - 1, r.score));
+      if (p && Number.isInteger(r.score)) run.match.score[p.lane] = Math.max(0, Math.min(run.goal - 1, r.score));
     }
     if (isNum(state.remainingMs)) run.match.left = Math.max(1, Math.min(MICRO_LIMIT_S, state.remainingMs / 1000));
     startedAt = t - (MICRO_LIMIT_S - run.match.left) * 1000;
@@ -302,29 +321,30 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   }
 
   function reset() {
-    phase = "idle"; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; players = []; run = null;
+    phase = "idle"; mode = "duel"; autoStart = false; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; players = []; run = null;
     lastHostFrameAt = 0; pending = []; taps = []; sent = new Map(); replayMs = 0; settled = false;
   }
 
   function snapshot() {
     const t = now();
     const m = run?.match;
-    const lead = m ? Number(m.score[1] > m.score[0]) : 0;
+    const scoreOf = (p) => m?.score[p.lane] ?? 0;
+    const place = (p) => 1 + players.filter((o) => scoreOf(o) > scoreOf(p) || (scoreOf(o) === scoreOf(p) && o.lane < p.lane)).length;
     return {
-      phase, mode: "duel", maxPlayers: 2, raceId, roomCode, hostId: hostCustomerId,
+      phase, mode, maxPlayers: maxPlayers(), raceId, roomCode, hostId: hostCustomerId, autoStart,
       remainingMs: phase === "racing" && m ? Math.round(m.left * 1000) : phaseEndsAt > 0 ? Math.max(0, phaseEndsAt - t) : 0,
       winner: lastWinner,
       micro: m
         ? {
-            id: gameId, state: compact(m.state), score: [...m.score], pause: compact(m.pause), point: m.point, left: compact(m.left),
+            id: gameId, goal: run.goal, state: compact(m.state), score: [...m.score], pause: compact(m.pause), point: m.point, left: compact(m.left),
             winner: m.winner, rng: rng.a, down: players.map((p) => p.fed), inputs: players.map((p) => p.inputs),
             ack: players.map((p) => p.seq), age: players.map((p) => Math.round(t - p.inputAt)),
           }
         : null,
       racers: players.map((p) => ({
         id: p.id, name: p.name, look: p.look, isBot: p.isBot, lane: p.lane,
-        progress: Math.round(((m?.score[p.lane] ?? 0) / MICRO_POINTS_TO_WIN) * 100), score: m?.score[p.lane] ?? 0,
-        rank: phase === "podium" ? p.rank : p.lane === lead ? 1 : 2,
+        progress: run ? Math.round((scoreOf(p) / run.goal) * 100) : 0, score: scoreOf(p),
+        rank: phase === "podium" ? p.rank : place(p),
         boosted: false, usedBoost: false, finishedMs: null,
       })),
     };
@@ -337,8 +357,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
       if (phase === "countdown" || phase === "racing" || phase === "podium") return { ok: false, reason: "IN_PROGRESS" };
       if (phase === "lobby") return { ok: true, raceId, roomCode, alreadyOpen: true };
       reset();
+      mode = microMax(gameId) > 2 ? "party" : "duel";
       raceId = idGen();
-      roomCode = makeRoomCode(rand);
+      roomCode = mode === "party" ? null : makeRoomCode(rand);
       enter("lobby", LOBBY_IDLE_TIMEOUT_MS, t);
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
@@ -349,7 +370,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
       return { ok: true };
     },
     startRace() {
-      return startEarly({ phase, players, join, raceId });
+      const res = startEarly({ phase, players, join, raceId });
+      if (res.ok && phase === "lobby") begin(now()); // fewer than four cats in a party lobby
+      return res;
     },
     input, outgoing, applyHostFrame, resume, tick, snapshot, reset,
   };
@@ -358,7 +381,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
 /** A computer player's button, for the wall's demo, the solo games and the tests. Call it about 60 times a second. */
 export function microBotInput(match, lane, memo, rand = Math.random) {
   const game = MICRO_GAMES.find((g) => g.id === match.id);
-  const down = match.pause === 0 && match.winner === null && Boolean(game.bot(match.state, lane, rand));
+  const down = match.pause === 0 && match.winner === null && !match.state.out?.[lane] && Boolean(game.bot(match.state, lane, rand));
   if (down && !memo.down) memo.presses = (memo.presses ?? 0) + 1;
   memo.down = down;
   return { down, presses: memo.presses ?? 0 };

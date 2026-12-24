@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { isOneButtonGame, ONE_BUTTON_GAMES, wallGameTitle, type CatLook, type WallGameId } from '@kennko/core'
 import { createDerbyEngine } from '@/lib/cafe/scene/derby.mjs'
-import { createTugOfBrewEngine, createAirHockeyEngine, createTwinBaristasEngine } from '@/lib/cafe/scene/duel-games.mjs'
-import { createCatTanksEngine } from '@/lib/cafe/scene/tanks.mjs'
+import { createTugOfBrewEngine, createAirHockeyEngine } from '@/lib/cafe/scene/duel-games.mjs'
+import { createCatTanksEngine, POWER_NAMES } from '@/lib/cafe/scene/tanks.mjs'
+import { WHY_TEXT } from '@/lib/cafe/scene/pickleball.mjs'
+import { isTeamGame, TEAM_NAMES } from '@/lib/cafe/scene/micro-games.mjs'
 import { createMicroDuelEngine } from '@/lib/cafe/scene/micro-duel.mjs'
+import { createWildEngine, wildNews } from '@/lib/cafe/scene/wild.mjs'
 import { createBotDriver } from '@/lib/cafe/scene/arcade-bots.mjs'
+import { AimPad, type Aim } from './AimPad'
 import { TankStick, type TankStickValue } from './TankStick'
 import {
   ARCADE_W,
@@ -28,6 +32,8 @@ export type SyncedRacer = {
   aim?: number
   out?: boolean
   hits?: number
+  taps?: number
+  stamina?: number
   dir?: number
   facing?: number
   fill?: number
@@ -61,11 +67,6 @@ export type WallGameState = {
   drink?: { name: string; color?: string; foam?: string; targetMin: number; targetMax: number } | null
   rope?: number | null
   puck?: { x: number; y: number } | null
-  ticket?: { name: string; base: string; finish: string } | null
-  step?: 'brew' | 'finish' | null
-  teamScore?: number | null
-  combo?: number | null
-  ordersDone?: number | null
   winner: { id: string; name: string; finishTimeMs?: number; score?: number; isBot: boolean } | null
   racers: SyncedRacer[]
 }
@@ -100,7 +101,14 @@ type PhoneGameStageProps = {
 // One phone referees every game except Cat Derby, where each phone runs its own cat.
 const isRefereed = (g: ArcadeGame) => g !== 'derby'
 // In these, the other phones run the game too and are corrected by the referee, so their own cat answers at once.
-const isMirrored = (g: ArcadeGame) => g === 'tanks' || isOneButtonGame(g)
+const isMirrored = (g: ArcadeGame) => g === 'tanks' || g === 'wild' || isOneButtonGame(g)
+
+const LANE_COLORS = [
+  { name: 'blue', button: 'pg-btn-primary' },
+  { name: 'yellow', button: 'pg-btn-amber' },
+  { name: 'pink', button: 'pg-btn-pink' },
+  { name: 'green', button: 'pg-btn-green' },
+]
 
 function ordinal(n: number): string {
   if (n === 1) return '1st'
@@ -112,10 +120,10 @@ function ordinal(n: number): string {
 function makeEngine(game: ArcadeGame, seed: number, mirror: boolean, selfId: string): LocalEngine {
   const rand = seededRandom(seed)
   if (game === 'tanks') return createCatTanksEngine({ rand, mirror, selfId }) as unknown as LocalEngine
+  if (game === 'wild') return createWildEngine({ rand, mirror, selfId }) as unknown as LocalEngine
   if (isOneButtonGame(game)) return createMicroDuelEngine(game, { rand, mirror, selfId }) as unknown as LocalEngine
   if (game === 'tug') return createTugOfBrewEngine({ rand }) as unknown as LocalEngine
   if (game === 'hockey') return createAirHockeyEngine({ rand }) as unknown as LocalEngine
-  if (game === 'twin') return createTwinBaristasEngine({ rand }) as unknown as LocalEngine
   return createDerbyEngine() as unknown as LocalEngine
 }
 
@@ -149,17 +157,17 @@ export function PhoneGameStage({
     round: number | null
     totalRounds: number | null
     drinkName: string | null
-    ticketName: string | null
-    ticketBase: string | null
-    ticketFinish: string | null
-    step: 'brew' | 'finish' | null
-    teamScore: number
-    combo: number
     remainingSec: number
     countdownNum: number
     p0Score: number
     p1Score: number
+    cats: number
+    goal: number
     out: boolean
+    myTurn: boolean
+    turnName: string
+    stamina: number
+    gun: string
     banner: string | null
   }>({
     rank: 1,
@@ -172,21 +180,24 @@ export function PhoneGameStage({
     round: null,
     totalRounds: null,
     drinkName: null,
-    ticketName: null,
-    ticketBase: null,
-    ticketFinish: null,
-    step: null,
-    teamScore: 0,
-    combo: 0,
     remainingSec: 0,
     countdownNum: 3,
     p0Score: 0,
     p1Score: 0,
+    cats: 2,
+    goal: 5,
     out: false,
+    myTurn: false,
+    turnName: '',
+    stamina: 100,
+    gun: '',
     banner: null,
   })
   const stickRef = useRef<TankStickValue>(null)
   const shotsRef = useRef(0)
+  const aimRef = useRef<Aim | null>(null)
+  const walkRef = useRef<-1 | 0 | 1>(0)
+  const [firstAim, setFirstAim] = useState<Aim>({ angle: -Math.PI / 4, power: 0.6 })
   const buttonRef = useRef({ down: false, presses: 0 })
   const lastSendRef = useRef({ key: '', at: 0 })
   const botsRef = useRef<ReturnType<typeof createBotDriver> | null>(null)
@@ -229,6 +240,8 @@ export function PhoneGameStage({
 
     stickRef.current = null
     shotsRef.current = 0
+    aimRef.current = null
+    walkRef.current = 0
     buttonRef.current = { down: false, presses: 0 }
     const eng = makeEngine(game, wallState.seed ?? 1, isDuel && !isDuelHost, cat.customerId)
     // Cat Derby adds its own computer cats; everywhere else they take a seat like anyone else.
@@ -255,6 +268,10 @@ export function PhoneGameStage({
       eng.tick(3500)
     }
     engineRef.current = eng
+    if (game === 'wild') {
+      const mine = (eng.snapshot().racers as { id: string; aim: number; power: number }[]).find((r) => r.id === cat.customerId)
+      if (mine) setFirstAim({ angle: mine.aim, power: mine.power })
+    }
   }, [wallState.raceId, wallState.phase, wallState.seed, wallState.mode, wallState.roomCode, wallState.racers, game, isDuel, isDuelHost, cat.customerId, cat.look])
 
   // Main 60fps local physics + pixel-art render + 10–15Hz Wall projection stream!
@@ -308,6 +325,21 @@ export function PhoneGameStage({
           const key = `${cmd.angle}|${cmd.drive}|${cmd.shots}`
           const gap = now - last.at
           if ((key !== last.key && gap >= 80) || gap >= (stick ? 300 : 1000)) {
+            lastSendRef.current = { key, at: now }
+            realtime.send('duel_input', { raceId: ws.raceId, customerId: cat.customerId, ...cmd })
+          }
+        }
+      }
+
+      // Wild Paws: the same again, with an aim, a walking direction and a count of throws.
+      if (game === 'wild' && eng && ws.phase === 'racing') {
+        const cmd = { ...aimRef.current, walk: walkRef.current, shots: shotsRef.current }
+        eng.input({ customerId: cat.customerId, ...cmd })
+        if (!isDuelHost) {
+          const last = lastSendRef.current
+          const key = `${aimRef.current?.angle}|${aimRef.current?.power}|${cmd.walk}|${cmd.shots}`
+          const gap = now - last.at
+          if ((key !== last.key && gap >= 80) || gap >= (cmd.walk ? 300 : 1000)) {
             lastSendRef.current = { key, at: now }
             realtime.send('duel_input', { raceId: ws.raceId, customerId: cat.customerId, ...cmd })
           }
@@ -377,13 +409,9 @@ export function PhoneGameStage({
             remainingMs: localSnap.remainingMs,
             rope: localSnap.rope ?? null,
             puck: localSnap.puck ?? null,
-            ticket: localSnap.ticket ?? null,
-            step: localSnap.step ?? null,
-            teamScore: localSnap.teamScore ?? null,
-            combo: localSnap.combo ?? null,
-            ordersDone: localSnap.ordersDone ?? null,
             tanks: localSnap.tanks ?? null,
             micro: localSnap.micro ?? null,
+            wild: localSnap.wild ?? null,
             winner: localSnap.winner ?? null,
             racers: localRacers.map((r) => ({
               id: r.id,
@@ -397,6 +425,7 @@ export function PhoneGameStage({
               hits: r.hits,
               progress: r.progress,
               score: r.score ?? 0,
+              taps: r.taps,
               rank: r.rank,
               boosted: Boolean(r.boosted),
               usedBoost: Boolean(r.usedBoost),
@@ -435,7 +464,7 @@ export function PhoneGameStage({
         const smoothSnap =
           isMirrored(game) ? renderSnap : smootherRef.current.smooth(renderSnap, dtMs / 1000, { skipId: cat.customerId })
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-        drawArcadeFrame(ctx, game, smoothSnap, tSec, { highlightId: cat.customerId })
+        drawArcadeFrame(ctx, game, smoothSnap, tSec, { highlightId: cat.customerId, closeUp: true })
       }
 
       // 4) Refresh React HUD badges at ~10Hz (lightweight, zero re-render jank!)
@@ -444,11 +473,15 @@ export function PhoneGameStage({
         const racers = (renderSnap.racers as SyncedRacer[]) ?? []
         const mine = racers.find((r) => r.id === cat.customerId)
         const drink = renderSnap.drink as { name?: string } | null | undefined
-        const ticket = renderSnap.ticket as { name?: string; base?: string; finish?: string } | null | undefined
-        const arena = renderSnap.tanks as { state?: string; winnerLane?: number | null } | null | undefined
-        const micro = renderSnap.micro as { pause: number; point: 0 | 1 | 'draw' | null } | null | undefined
+        const arena = renderSnap.tanks as { state?: string; winnerLane?: number | null; guns?: number[][] } | null | undefined
+        const micro = renderSnap.micro as { pause: number; point: number | 'draw' | null; goal: number; state?: { why?: number } } | null | undefined
         const roundOver = arena ? arena.state === 'over' : Boolean(micro && micro.pause > 0 && micro.point !== null)
+        const teams = isTeamGame(game, racers.length)
+        const why = game === 'pickleball' ? WHY_TEXT[micro?.state?.why ?? 0] ?? '' : ''
         const roundWinner = racers.find((r) => r.lane === (arena ? arena.winnerLane : micro?.point))
+        const wild = renderSnap.wild as { stage: string; turn: number } | null | undefined
+        // A walking button that gets disabled under the thumb never reports its release.
+        if (wild?.stage !== 'aim' || wild.turn !== mine?.lane || mine?.stamina === 0) walkRef.current = 0
         const remMs = Number(renderSnap.remainingMs ?? ws.remainingMs ?? 0)
         setHud({
           rank: mine?.rank ?? 1,
@@ -461,20 +494,25 @@ export function PhoneGameStage({
           round: typeof renderSnap.round === 'number' ? renderSnap.round : ws.round ?? null,
           totalRounds: typeof renderSnap.totalRounds === 'number' ? renderSnap.totalRounds : ws.totalRounds ?? null,
           drinkName: drink?.name ?? ws.drink?.name ?? null,
-          ticketName: ticket?.name ?? ws.ticket?.name ?? null,
-          ticketBase: ticket?.base ?? ws.ticket?.base ?? null,
-          ticketFinish: ticket?.finish ?? ws.ticket?.finish ?? null,
-          step: (renderSnap.step as 'brew' | 'finish' | null) ?? ws.step ?? null,
-          teamScore: Number(renderSnap.teamScore ?? ws.teamScore ?? 0),
-          combo: Number(renderSnap.combo ?? ws.combo ?? 0),
           remainingSec: Math.max(0, Math.ceil(remMs / 1000)),
           countdownNum: Math.max(1, Math.ceil(remMs / 1000)),
           p0Score: racers[0]?.score ?? 0,
           p1Score: racers[1]?.score ?? 0,
+          cats: racers.length,
+          goal: micro?.goal ?? 5,
           out: Boolean(mine?.out),
-          banner:
-            roundOver
-              ? roundWinner
+          myTurn: wild?.stage === 'aim' && wild.turn === mine?.lane,
+          turnName: racers.find((r) => r.lane === wild?.turn)?.name ?? '',
+          stamina: Math.round((mine?.stamina ?? 1) * 100),
+          gun: POWER_NAMES[arena?.guns?.[mine?.lane ?? -1]?.[1] ?? 0] ?? '',
+          banner: wild
+            ? wildNews(renderSnap)?.text ?? null
+            : roundOver
+              ? teams && typeof micro?.point === 'number'
+                ? `${why} ${mine && micro.point % 2 === mine.lane % 2 ? 'Your team’s point!' : `Point to ${TEAM_NAMES[micro.point % 2]}`}`.trim()
+              : roundWinner && why
+                ? `${why} ${roundWinner.id === cat.customerId ? 'Your point!' : `Point to ${roundWinner.name}`}`
+              : roundWinner
                 ? roundWinner.id === cat.customerId
                   ? arena ? 'You win the round!' : 'Your point!'
                   : arena ? `${roundWinner.name} wins the round` : `Point to ${roundWinner.name}`
@@ -533,17 +571,17 @@ export function PhoneGameStage({
     shotsRef.current += 1
   }
 
+  function handleWalk(dir: -1 | 0 | 1) {
+    if (dir !== 0 && (wallState.phase !== 'racing' || !hud.myTurn)) return
+    if (dir !== 0) vibrate(8)
+    walkRef.current = dir
+  }
+
   function holdButton(down: boolean) {
     if (down === buttonRef.current.down || (down && wallState.phase !== 'racing')) return
     buttonRef.current = { down, presses: buttonRef.current.presses + Number(down) }
     setHeld(down)
     if (down) vibrate(10)
-  }
-
-  function handleTwinChoice(choice: string) {
-    if (wallState.phase !== 'racing') return
-    vibrate(12)
-    applyLocalOrDuelInput({ choice })
   }
 
   const oneButton = ONE_BUTTON_GAMES.find((g) => g.id === game)
@@ -556,22 +594,24 @@ export function PhoneGameStage({
   let leftControls: React.ReactNode = null
   let rightControls: React.ReactNode = null
 
+  const inTeam = isTeamGame(game, hud.cats)
   if (game === 'derby' || game === 'tug') {
+    const yellowTeam = game === 'tug' && myLane % 2 === 1
     leftControls = (
       <button
         type="button"
-        className={`pg-btn pg-btn-primary${tapFlash ? ' is-pressed' : ''}`}
+        className={`pg-btn ${yellowTeam ? 'pg-btn-amber' : 'pg-btn-primary'}${tapFlash ? ' is-pressed' : ''}`}
         disabled={!isRacing}
         onPointerDown={handleTap}
       >
         <span className="pg-btn-title">{game === 'tug' ? 'PULL!' : 'TAP!'}</span>
-        <span className="pg-btn-sub">{tapCount} taps</span>
+        <span className="pg-btn-sub">{game === 'tug' && hud.cats > 2 ? `${myLane % 2 ? 'Yellow' : 'Blue'} team · ` : ''}{tapCount} taps</span>
       </button>
     )
     rightControls = (
       <button
         type="button"
-        className="pg-btn pg-btn-amber"
+        className={`pg-btn ${yellowTeam ? 'pg-btn-white' : 'pg-btn-amber'}`}
         disabled={!isRacing || hud.usedBoost}
         onPointerDown={handleBoost}
       >
@@ -608,42 +648,6 @@ export function PhoneGameStage({
         <span className="pg-btn-sub">DOWN</span>
       </button>
     )
-  } else if (game === 'twin') {
-    const isBrewer = myLane === 0
-    const myTurn = isRacing && ((isBrewer && hud.step === 'brew') || (!isBrewer && hud.step === 'finish'))
-    const options = isBrewer
-      ? [
-          { id: 'espresso', label: '☕ Espresso' },
-          { id: 'matcha', label: '🍵 Matcha' },
-          { id: 'choco', label: '🍫 Choco' },
-        ]
-      : [
-          { id: 'milk', label: '🥛 Milk' },
-          { id: 'ice', label: '🧊 Ice' },
-          { id: 'foam', label: '☁️ Foam' },
-        ]
-    leftControls = (
-      <div className="pg-info-card">
-        <strong>{hud.ticketName ?? 'Order'}</strong>
-        <span>{isBrewer ? 'Your role: Brewer (Base)' : 'Your role: Finisher (Top)'}</span>
-        <em>{myTurn ? 'YOUR TURN!' : 'Partner working…'}</em>
-      </div>
-    )
-    rightControls = (
-      <div className="pg-choice-stack">
-        {options.map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            className="pg-btn pg-btn-primary pg-btn-compact"
-            disabled={!myTurn}
-            onPointerDown={() => handleTwinChoice(opt.id)}
-          >
-            <span className="pg-btn-title" style={{ fontSize: '0.95rem' }}>{opt.label}</span>
-          </button>
-        ))}
-      </div>
-    )
   }
 
   if (game === 'tanks') {
@@ -651,23 +655,63 @@ export function PhoneGameStage({
     rightControls = (
       <button type="button" className="pg-btn pg-btn-amber" disabled={!isRacing || hud.out} onPointerDown={handleFire}>
         <span className="pg-btn-title">{hud.out ? 'Dizzy!' : 'Fire'}</span>
-        <span className="pg-btn-sub">{hud.out ? 'Back next round' : 'Beans bounce, watch out'}</span>
+        <span className="pg-btn-sub">{hud.out ? 'Back next round' : hud.gun || 'Beans bounce, watch out'}</span>
       </button>
+    )
+  }
+
+  if (game === 'wild') {
+    leftControls = <AimPad disabled={!isRacing || hud.out} start={firstAim} onChange={(aim) => { aimRef.current = aim }} />
+    rightControls = (
+      <div className="pg-wild">
+        <div className="pg-walk">
+          {([[-1, '◀', 'Walk left'], [1, '▶', 'Walk right']] as const).map(([dir, arrow, label]) => (
+            <button
+              key={dir}
+              type="button"
+              className="pg-btn pg-btn-white"
+              aria-label={label}
+              disabled={!isRacing || !hud.myTurn || hud.stamina === 0}
+              onContextMenu={(e) => e.preventDefault()}
+              onPointerDown={() => handleWalk(dir)}
+              onPointerUp={() => handleWalk(0)}
+              onPointerLeave={() => handleWalk(0)}
+              onPointerCancel={() => handleWalk(0)}
+            >
+              <span className="pg-btn-title">{arrow}</span>
+            </button>
+          ))}
+        </div>
+        <div className="pg-stamina" role="meter" aria-label="Stamina" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>
+          <span style={{ width: `${hud.stamina}%` }} />
+        </div>
+        <button
+          type="button"
+          className={`pg-btn ${LANE_COLORS[myLane]?.button ?? 'pg-btn-primary'}`}
+          disabled={!isRacing || !hud.myTurn}
+          onPointerDown={handleFire}
+        >
+          <span className="pg-btn-title">{hud.out ? 'Knocked out' : hud.myTurn ? 'Throw!' : 'Wait'}</span>
+          <span className="pg-btn-sub">
+            {hud.out ? 'Watch the rest' : hud.myTurn ? `${hud.remainingSec}s left` : `${hud.turnName}’s turn. Line up your aim`}
+          </span>
+        </button>
+      </div>
     )
   }
 
   if (oneButton) {
     leftControls = (
       <div className="pg-info-card">
-        <strong>You are {myLane === 0 ? 'blue' : 'amber'}</strong>
+        <strong>{inTeam ? `You are on the ${TEAM_NAMES[myLane % 2]!.toLowerCase()}` : `You are ${LANE_COLORS[myLane]?.name ?? 'blue'}`}</strong>
         <span>{oneButton.how}</span>
-        <span>First to 5</span>
+        <span>First to {hud.goal}</span>
       </div>
     )
     rightControls = (
       <button
         type="button"
-        className={`pg-btn pg-btn-hold ${myLane === 0 ? 'pg-btn-primary' : 'pg-btn-amber'}${held ? ' is-pressed' : ''}`}
+        className={`pg-btn pg-btn-hold ${LANE_COLORS[inTeam ? myLane % 2 : myLane]?.button ?? 'pg-btn-primary'}${held ? ' is-pressed' : ''}`}
         disabled={!isRacing}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={() => holdButton(true)}
@@ -681,12 +725,16 @@ export function PhoneGameStage({
   }
 
   const statBadge =
-    game === 'hockey' || oneButton
+    oneButton && hud.cats > 2 && !inTeam
+      ? `${hud.score} of ${hud.goal}`
+      : game === 'hockey' || oneButton
       ? `${hud.p0Score} – ${hud.p1Score}`
-      : game === 'twin'
-        ? `Team ${hud.teamScore} pts`
+      : game === 'tug'
+        ? `${hud.progress}%`
         : game === 'derby'
           ? `${ordinal(hud.rank)} · ${hud.progress}%`
+          : game === 'wild'
+            ? `${hud.progress} health`
           : game === 'tanks'
             ? `${hud.score} of 3 wins`
             : `${ordinal(hud.rank)} · ${hud.score} pts`
@@ -703,7 +751,9 @@ export function PhoneGameStage({
             ? `Starts in ${hud.countdownNum}`
             : isPodium
               ? `${wallState.winner?.name ?? 'Cat'} Wins!`
-              : `${hud.remainingSec}s`}
+              : game === 'wild'
+                ? hud.myTurn ? `Your turn, ${hud.remainingSec}s` : `${hud.turnName}’s turn`
+                : `${hud.remainingSec}s`}
         </span>
       </div>
 
@@ -739,7 +789,7 @@ export function PhoneGameStage({
       </div>
 
       <div className="pg-mirror-note">
-        Everyone can watch this match on the Kennko Wall
+        {game === 'wild' ? 'Look at the big screen to judge the distance' : 'Everyone can watch this match on the Kennko Wall'}
       </div>
     </div>
   )

@@ -2,6 +2,7 @@
 // with an empty seat, or the wall itself in its demo. Cat Derby's own computer cats live in ./derby.mjs.
 import { isMicroGame, microBotInput } from "./micro-duel.mjs";
 import { tankBotInput } from "./tanks.mjs";
+import { wildBotInput } from "./wild.mjs";
 
 /** Call step(engine, dtMs) once per frame, before the engine's own tick. */
 export function createBotDriver(game, ids, rand = Math.random) {
@@ -14,6 +15,7 @@ export function createBotDriver(game, ids, rand = Math.random) {
       return 0;
     }
     if (game === "tanks") { eng.input(tankBotInput(snap, cat.id, cat.memo, rand)); return 90 + rand() * 160; }
+    if (game === "wild") { eng.input(wildBotInput(snap, cat.id, cat.memo, rand)); return 150; }
     if (game === "tug" || game === "derby") {
       eng.input({ customerId: cat.id, taps: 1, boost: snap.remainingMs < 14_000 });
       return 120 + rand() * 70;
@@ -26,14 +28,6 @@ export function createBotDriver(game, ids, rand = Math.random) {
       const gap = (mine ? snap.puck.y + cat.aim : 50) - me.y;
       eng.input({ customerId: cat.id, dir: Math.abs(gap) < 5 ? 0 : Math.sign(gap) });
       return 90;
-    }
-    if (game === "twin") {
-      const me = snap.racers.find((r) => r.id === cat.id);
-      const turn = snap.step === (me?.lane === 0 ? "brew" : "finish");
-      if (!turn) { cat.memo.ready = false; return 60; }
-      if (!cat.memo.ready) { cat.memo.ready = true; return 550 + rand() * 600; }
-      cat.memo.ready = false;
-      eng.input({ customerId: cat.id, choice: me.lane === 0 ? snap.ticket.base : snap.ticket.finish });
     }
     return 60;
   }

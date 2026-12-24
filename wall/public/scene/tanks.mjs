@@ -30,6 +30,33 @@ const BEAN_RADIUS = 1.5;
 const BEAN_LIFE_S = 5.5;
 const BEAN_SAFE_S = 0.25; // a fresh bean cannot hit the cat that fired it
 const RELOAD_MS = 380;
+
+/** What a crate can hold. A cat carries one at a time, and its next shot uses it. */
+export const POWER = { gun: 1, laser: 2, stars: 3, cannon: 4 };
+export const POWER_NAMES = ["", "Machine gun", "Laser", "Shurikens", "Cannon"];
+/** Out of 100 crates, how many hold each one: the harder it is to dodge, the rarer. */
+export const POWER_ODDS = [[POWER.gun, 40], [POWER.laser, 35], [POWER.cannon, 17], [POWER.stars, 8]];
+/** Which power-up a crate holds, for a random number from 0 to 1. */
+export function pickPower(roll) {
+  let left = roll * 100;
+  for (const [power, odds] of POWER_ODDS) if ((left -= odds) < 0) return power;
+  return POWER.gun;
+}
+/** Beans bounce for a while; pellets are small, quick and soon gone; stars fly slowly through walls. */
+export const SHOT = { bean: 0, pellet: 1, star: 2 };
+const SHOT_LIFE_S = [BEAN_LIFE_S, 0.75, 4.5];
+const FIRST_CRATE_MS = 1_500;
+const CRATE_EVERY_MS = 4_500;
+const PELLETS = 14;
+const PELLET_MS = 85;
+const PELLET_SPEED = 150;
+const STARS = 8;
+const STAR_SPEED = 52;
+const LASER_RANGE = 250;
+// While charging, the cat stands still and shows its line, so others can jump aside.
+export const CHARGE_MS = { [POWER.laser]: 300, [POWER.cannon]: 450 };
+const CANNON_HALF = 5;
+const BEAM_S = 0.35;
 const ROUND_READY_MS = 1_100;
 const ROUND_OVER_MS = 1_800;
 const INPUT_STALE_MS = 1_200; // a held stick repeats itself, so silence means the thumb (or phone) has gone
@@ -143,7 +170,13 @@ function stepTank(maze, p, dt) {
 }
 
 function stepBean(maze, b, dt) {
-  const steps = Math.max(1, Math.ceil((BEAN_SPEED * dt) / 1.2));
+  if (b.kind === SHOT.star) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.age += dt;
+    return;
+  }
+  const steps = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 1.2));
   const sdt = dt / steps;
   for (let i = 0; i < steps; i++) {
     const nx = b.x + b.vx * sdt;
@@ -154,6 +187,29 @@ function stepBean(maze, b, dt) {
     else b.y = ny;
   }
   b.age += dt;
+}
+
+/** The path of a thin beam that bounces off walls until it has gone LASER_RANGE pixels. */
+export function laserPath(maze, x, y, a) {
+  let dx = Math.cos(a);
+  let dy = Math.sin(a);
+  const pts = [x, y];
+  for (let far = 0; far < LASER_RANGE; far += 1) {
+    const flipX = hitsWall(maze, x + dx, y, 0.5);
+    if (flipX) dx = -dx; else x += dx;
+    const flipY = hitsWall(maze, x, y + dy, 0.5);
+    if (flipY) dy = -dy; else y += dy;
+    if (flipX || flipY) pts.push(x, y);
+  }
+  pts.push(x, y);
+  return pts;
+}
+
+/** How far a spot is from the line between two others. */
+function lineGap(px, py, x1, y1, x2, y2) {
+  const len = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1;
+  const k = Math.max(0, Math.min(1, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / len));
+  return Math.hypot(px - x1 - k * (x2 - x1), py - y1 - k * (y2 - y1));
 }
 
 /**
@@ -188,6 +244,9 @@ export function createCatTanksEngine(opts = {}) {
   let roundStateEndsAt = 0;
   let roundWinner = null; // lane, or null for a draw
   let beans = [];
+  let items = []; // crates: { id, x, y, power }
+  let beams = []; // what a laser or cannon leaves on screen for a moment: { id, power, lane, l, pts }
+  let nextCrateAt = 0;
   let nextBeanId = 1;
   let pending = [];
 
@@ -205,6 +264,9 @@ export function createCatTanksEngine(opts = {}) {
     round += 1;
     setMaze(Math.floor(rand() * 1e9) + 1);
     beans = [];
+    items = [];
+    beams = [];
+    nextCrateAt = 0;
     roundWinner = null;
     roundState = ready ? "ready" : "fight";
     roundStateEndsAt = ready ? t + ROUND_READY_MS : 0;
@@ -220,7 +282,7 @@ export function createCatTanksEngine(opts = {}) {
     }
     for (const p of players) {
       const at = corners[deal[p.lane]];
-      Object.assign(p, { x: at.x, y: at.y, tx: at.x, ty: at.y, aim: at.x < maze.left + maze.width / 2 ? 0 : Math.PI, out: false, want: null, drive: false, reloadAt: 0 });
+      Object.assign(p, { x: at.x, y: at.y, tx: at.x, ty: at.y, aim: at.x < maze.left + maze.width / 2 ? 0 : Math.PI, out: false, want: null, drive: false, reloadAt: 0, power: 0, burst: 0, fireAt: 0, charging: 0, ready: true });
     }
   }
 
@@ -258,7 +320,7 @@ export function createCatTanksEngine(opts = {}) {
     const lane = players.length;
     players.push({
       id: player.customerId, name: cleanName(player.name), look: cleanLook(player.look), lane, isBot: player.isBot === true,
-      x: 0, y: 0, tx: 0, ty: 0, aim: 0, want: null, drive: false, shots: 0, reloadAt: 0, lastInputAt: 0,
+      x: 0, y: 0, tx: 0, ty: 0, aim: 0, want: null, drive: false, shots: 0, reloadAt: 0, lastInputAt: 0, power: 0, burst: 0, fireAt: 0, charging: 0, ready: false,
       out: false, score: 0, hits: 0, rank: lane + 1, inputCount: 0, tie: rand(),
     });
 
@@ -294,23 +356,106 @@ export function createCatTanksEngine(opts = {}) {
     }
   }
 
-  function fire(p, t) {
-    if (p.out || roundState !== "fight" || t < p.reloadAt) return;
-    const max = mode === "duel" ? 4 : 3;
-    if (beans.filter((b) => b.lane === p.lane).length >= max) return;
-    p.reloadAt = t + RELOAD_MS;
+  /** Can this cat shoot right now? Its barrel shows it. */
+  function loaded(p, t) {
+    if (p.out || p.burst > 0 || p.fireAt > 0 || t < p.reloadAt) return false;
+    return p.power > 0 || beans.filter((b) => b.lane === p.lane && b.kind === SHOT.bean).length < (mode === "duel" ? 4 : 3);
+  }
+
+  /** The end of the barrel, walked out step by step so a cat pressed against a wall cannot shoot through it. */
+  function muzzle(p) {
     const dx = Math.cos(p.aim);
     const dy = Math.sin(p.aim);
-    // Walk out along the barrel so a cat pressed against a wall cannot shoot through it.
-    let x = p.x;
-    let y = p.y;
-    for (let d = 1; d <= 10; d++) {
-      if (hitsWall(maze, p.x + dx * d, p.y + dy * d, BEAN_RADIUS)) break;
-      x = p.x + dx * d;
-      y = p.y + dy * d;
+    let far = 0;
+    while (far < 10 && !hitsWall(maze, p.x + dx * (far + 1), p.y + dy * (far + 1), BEAN_RADIUS)) far += 1;
+    return { x: p.x + dx * far, y: p.y + dy * far };
+  }
+
+  function shoot(p, kind, a, speed, from = muzzle(p)) {
+    beans.push({ id: nextBeanId++, lane: p.lane, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, kind });
+  }
+
+  function knockOut(p, lane) {
+    if (p.out) return;
+    p.out = true;
+    p.want = null;
+    p.burst = 0;
+    p.fireAt = 0;
+    p.charging = 0;
+    const shooter = players[lane];
+    if (shooter && shooter !== p) shooter.hits += 1;
+    pending.push({ type: "sfx", kind: "catDizzy" });
+  }
+
+  function fire(p, t) {
+    if (roundState !== "fight" || !loaded(p, t)) return;
+    const power = p.power;
+    p.power = 0;
+    p.reloadAt = t + RELOAD_MS;
+    if (CHARGE_MS[power]) { p.charging = power; p.fireAt = t + CHARGE_MS[power]; return; }
+    if (power === POWER.gun) { p.burst = PELLETS; p.fireAt = t; return; }
+    if (power === POWER.stars) for (let k = 0; k < STARS; k++) shoot(p, SHOT.star, p.aim + (k * TAU) / STARS, STAR_SPEED, p);
+    else shoot(p, SHOT.bean, p.aim, BEAN_SPEED);
+    pending.push({ type: "sfx", kind: power ? "boost" : "beanShot" });
+  }
+
+  function fireLaser(p) {
+    const from = muzzle(p);
+    const pts = laserPath(maze, from.x, from.y, p.aim);
+    beams.push({ id: nextBeanId++, power: POWER.laser, lane: p.lane, l: BEAM_S, pts });
+    for (const o of players) {
+      for (let k = 0; k + 3 < pts.length; k += 2) {
+        // Its own cat is safe until the beam has bounced.
+        if ((o !== p || k > 0) && lineGap(o.x, o.y, pts[k], pts[k + 1], pts[k + 2], pts[k + 3]) < TANK_RADIUS + 1) { knockOut(o, p.lane); break; }
+      }
     }
-    beans.push({ id: nextBeanId++, lane: p.lane, x, y, vx: dx * BEAN_SPEED, vy: dy * BEAN_SPEED, age: 0 });
-    pending.push({ type: "sfx", kind: "beanShot" });
+  }
+
+  function fireCannon(p) {
+    let far = 0;
+    const inside = (d) => { const x = p.x + Math.cos(p.aim) * d; const y = p.y + Math.sin(p.aim) * d; return x > maze.left && x < maze.left + maze.width && y > maze.top && y < maze.top + maze.height; };
+    while (inside(far)) far += 2;
+    const pts = [p.x + Math.cos(p.aim) * 12, p.y + Math.sin(p.aim) * 12, p.x + Math.cos(p.aim) * far, p.y + Math.sin(p.aim) * far];
+    beams.push({ id: nextBeanId++, power: POWER.cannon, lane: p.lane, l: BEAM_S, pts });
+    for (const o of players) if (o !== p && lineGap(o.x, o.y, ...pts) < TANK_RADIUS + CANNON_HALF) knockOut(o, p.lane);
+  }
+
+  /** The rest of a machine-gun burst, and a laser or cannon that has finished charging. */
+  function keepFiring(p, t) {
+    if (p.out || p.fireAt === 0 || t < p.fireAt) return;
+    if (p.burst > 0) {
+      p.burst -= 1;
+      p.fireAt = p.burst > 0 ? p.fireAt + PELLET_MS : 0;
+      p.reloadAt = t + RELOAD_MS;
+      shoot(p, SHOT.pellet, p.aim + (p.burst % 3 - 1) * 0.07, PELLET_SPEED);
+      pending.push({ type: "sfx", kind: "beanShot" });
+      return;
+    }
+    const charged = p.charging;
+    p.fireAt = 0;
+    p.charging = 0;
+    p.reloadAt = t + RELOAD_MS;
+    if (charged === POWER.laser) fireLaser(p);
+    else fireCannon(p);
+    pending.push({ type: "sfx", kind: "boost" });
+  }
+
+  function stepCrates(t) {
+    if (nextCrateAt === 0) nextCrateAt = t + FIRST_CRATE_MS;
+    if (t >= nextCrateAt) {
+      nextCrateAt = t + CRATE_EVERY_MS;
+      const free = [];
+      for (let r = 0; r < maze.rows; r++) for (let c = 0; c < maze.cols; c++) {
+        const at = maze.centre(c, r);
+        if (players.every((p) => p.out || Math.hypot(p.x - at.x, p.y - at.y) > 45) && items.every((k) => Math.hypot(k.x - at.x, k.y - at.y) > 50)) free.push(at);
+      }
+      if (free.length && items.length < (players.length > 2 ? 3 : 2)) items.push({ id: nextBeanId++, ...free[Math.floor(rand() * free.length)], power: pickPower(rand()) });
+    }
+    items = items.filter((k) => {
+      const p = players.find((x) => !x.out && x.power === 0 && x.fireAt === 0 && Math.hypot(x.x - k.x, x.y - k.y) < TANK_RADIUS + 8);
+      if (p) { p.power = k.power; pending.push({ type: "sfx", kind: "catchGood" }); }
+      return !p;
+    });
   }
 
   function rankPlayers(lastId = null) {
@@ -326,6 +471,7 @@ export function createCatTanksEngine(opts = {}) {
     const elapsed = Math.max(5_000, Math.min(120_000, Math.round(t - startedAt)));
     lastWinner = winner ? { id: winner.id, name: winner.name, look: winner.look, isBot: winner.isBot, score: winner.score } : null;
     beans = [];
+    beams = [];
     enter("podium", TANKS_PODIUM_MS, t);
     const payload = {
       raceId,
@@ -357,9 +503,10 @@ export function createCatTanksEngine(opts = {}) {
   /** Between host frames: keep beans flying and cats gliding, but decide nothing. */
   function glide(dt) {
     if (roundState !== "ready") for (const b of beans) stepBean(maze, b, dt);
+    beams = beams.filter((b) => (b.l -= dt) > 0);
     const ease = Math.min(1, dt * 14);
     for (const p of players) {
-      if (mirror && p.id === selfId && !p.out && roundState !== "ready") {
+      if (mirror && p.id === selfId && !p.out && !p.charging && roundState !== "ready") {
         stepTank(maze, p, dt);
         continue;
       }
@@ -382,23 +529,22 @@ export function createCatTanksEngine(opts = {}) {
     for (const p of players) {
       if (p.out) continue;
       if (p.want !== null && t - p.lastInputAt > INPUT_STALE_MS) { p.want = null; p.drive = false; }
-      stepTank(maze, p, dt);
+      if (p.fireAt === 0 || p.burst > 0) stepTank(maze, p, dt);
+      if (roundState === "fight") keepFiring(p, t);
     }
+    beams = beams.filter((b) => (b.l -= dt) > 0);
+    if (roundState === "fight") stepCrates(t);
     for (const b of beans) {
       stepBean(maze, b, dt);
       for (const p of players) {
-        if (p.out || (p.lane === b.lane && b.age < BEAN_SAFE_S)) continue;
+        if (p.out || (p.lane === b.lane && (b.kind !== SHOT.bean || b.age < BEAN_SAFE_S))) continue;
         if (Math.hypot(p.x - b.x, p.y - b.y) > TANK_RADIUS + BEAN_RADIUS) continue;
-        p.out = true;
-        p.want = null;
+        knockOut(p, b.lane);
         b.age = Infinity;
-        const shooter = players[b.lane];
-        if (shooter && shooter !== p) shooter.hits += 1;
-        events.push({ type: "sfx", kind: "catDizzy" });
         break;
       }
     }
-    beans = beans.filter((b) => b.age < BEAN_LIFE_S);
+    beans = beans.filter((b) => b.age < SHOT_LIFE_S[b.kind] && b.x > maze.left && b.x < maze.left + maze.width && b.y > maze.top && b.y < maze.top + maze.height);
 
     if (roundState === "fight") {
       if (alive().length <= 1) {
@@ -474,10 +620,14 @@ export function createCatTanksEngine(opts = {}) {
         const known = new Set(beans.map((b) => b.id));
         beans = a.beans
           .filter((b) => Array.isArray(b) && b.length >= 6 && b.slice(0, 6).every(isNum))
-          .slice(0, 16)
-          .map(([id, lane, x, y, vx, vy]) => ({ id, lane, x, y, vx, vy, age: 0 }));
+          .slice(0, 80)
+          .map(([id, lane, x, y, vx, vy, kind]) => ({ id, lane, x, y, vx: Math.max(-200, Math.min(200, vx)), vy: Math.max(-200, Math.min(200, vy)), age: 0, kind: SHOT_LIFE_S[kind] ? kind : SHOT.bean }));
         if (beans.some((b) => !known.has(b.id))) pending.push({ type: "sfx", kind: "beanShot" });
       }
+      const rows = (list, least, most) => (Array.isArray(list) ? list.filter((r) => Array.isArray(r) && r.length >= least && r.length <= 200 && r.every(isNum)).slice(0, most) : []);
+      items = rows(a.items, 4, 4).map(([id, x, y, power]) => ({ id, x, y, power }));
+      beams = rows(a.beams, 8, 8).map(([id, power, lane, l, ...pts]) => ({ id, power, lane, l: Math.min(BEAM_S, l), pts: pts.map((n) => Math.max(-50, Math.min(500, n))) }));
+      rows(a.guns, 3, 4).forEach(([ready, power, charging], i) => { if (players[i]) Object.assign(players[i], { ready: ready === 1, power: POWER_NAMES[power] ? power : 0, charging: CHARGE_MS[charging] ? charging : 0 }); });
     }
     for (const fr of Array.isArray(frame.racers) ? frame.racers : []) {
       const p = players.find((x) => x.id === fr.id);
@@ -526,7 +676,7 @@ export function createCatTanksEngine(opts = {}) {
 
   function reset() {
     phase = "idle"; mode = "duel"; raceId = null; roomCode = null; hostCustomerId = null; phaseEndsAt = 0; autoStart = false;
-    overtime = false; players = []; beans = []; pending = []; maze = null; mazeSeed = 0; round = 0; lastHostFrameAt = 0;
+    overtime = false; players = []; beans = []; items = []; beams = []; pending = []; maze = null; mazeSeed = 0; round = 0; lastHostFrameAt = 0;
     roundState = "fight"; roundWinner = null;
   }
 
@@ -539,7 +689,14 @@ export function createCatTanksEngine(opts = {}) {
       tanks: maze
         ? {
             seed: mazeSeed, round, state: roundState, winnerLane: roundState === "over" ? roundWinner : null, overtime,
-            beans: beans.map((b) => [b.id, b.lane, round1(b.x), round1(b.y), round1(b.vx), round1(b.vy)]),
+            beans: beans.map((b) => [b.id, b.lane, round1(b.x), round1(b.y), round1(b.vx), round1(b.vy), b.kind]),
+            items: items.map((k) => [k.id, k.x, k.y, k.power]),
+            beams: beams.map((b) => [b.id, b.power, b.lane, round1(b.l), ...b.pts.map(round1)]),
+            // One row per cat: can it shoot, what it carries, and what it is charging.
+            guns: players.map((p) => {
+              const own = !mirror && lastHostFrameAt === 0;
+              return [Number(own ? loaded(p, t) : p.ready), p.power, p.charging];
+            }),
           }
         : null,
       racers: players.map((p) => ({
@@ -596,10 +753,12 @@ export function tankBotInput(snap, id, memo, rand = null) {
   if (!foe) return { customerId: id, angle: null };
 
   const dist = Math.hypot(foe.x - me.x, foe.y - me.y);
+  const power = snap.tanks.guns?.[me.lane]?.[1] ?? 0;
   let clear = true;
   for (let d = 0; d < dist && clear; d += 3) {
     clear = !hitsWall(maze, me.x + ((foe.x - me.x) * d) / dist, me.y + ((foe.y - me.y) * d) / dist, BEAN_RADIUS);
   }
+  if (!clear && dist < 110 && (power === POWER.cannon || power === POWER.stars)) clear = true; // these go through walls
   if (clear) {
     let angle = Math.atan2(foe.y - me.y, foe.x - me.x);
     if (rand) {
@@ -630,7 +789,9 @@ export function tankBotInput(snap, id, memo, rand = null) {
     Math.max(0, Math.min(maze.cols - 1, Math.floor((p.x - maze.left) / maze.cell)));
   // Search from the foe back to me, so the first step found is the way to go.
   const from = cellOf(me);
-  const goal = cellOf(foe);
+  // Nothing to shoot at: fetch a crate if one is closer than the other cat.
+  const crate = power ? null : (snap.tanks.items ?? []).map(([, x, y]) => ({ x, y, d: Math.hypot(x - me.x, y - me.y) })).filter((k) => k.d < dist).sort((a, b) => a.d - b.d)[0];
+  const goal = cellOf(crate ?? foe);
   const cameFrom = new Map([[goal, goal]]);
   const queue = [goal];
   while (queue.length && !cameFrom.has(from)) {
