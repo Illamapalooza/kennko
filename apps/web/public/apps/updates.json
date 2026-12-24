@@ -1,14 +1,14 @@
 {
   "pos": {
-    "versionCode": 125,
-    "versionName": "0.1.25",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261223-113922/kennko-pos.apk",
-    "notes": "feat(wall-tv): add saved YouTube playlist, auto-next queue, shuffle & prev/next controls (pos 0.1.25, wall 0.0.14)"
+    "versionCode": 126,
+    "versionName": "0.1.26",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-154021/kennko-pos.apk",
+    "notes": "feat(arcade): new Arcade with Cat Tanks and 11 duels (pos 0.1.26, wall 0.0.15)"
   },
   "wall": {
-    "versionCode": 14,
-    "versionName": "0.0.14",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261223-113922/kennko-wall.apk",
-    "notes": "feat(wall-tv): add saved YouTube playlist, auto-next queue, shuffle & prev/next controls (pos 0.1.25, wall 0.0.14)"
+    "versionCode": 15,
+    "versionName": "0.0.15",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-154021/kennko-wall.apk",
+    "notes": "feat(arcade): new Arcade with Cat Tanks and 11 duels (pos 0.1.26, wall 0.0.15)"
   }
 }
