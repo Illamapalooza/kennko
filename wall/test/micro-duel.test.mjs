@@ -38,7 +38,7 @@ function table(id, seed, lag = 90) {
           const s = JSON.stringify(host.snapshot());
           biggest = Math.max(biggest, s.length);
           send(() => { guest.applyHostFrame(JSON.parse(s)); });
-          send(() => { const r = wall.applyHostFrame({ ...JSON.parse(s), raceId: null }); if (r.finished) results.push(r.payload); });
+          send(() => { const r = wall.applyHostFrame({ ...JSON.parse(s), raceId: wall.snapshot().raceId }); if (r.finished) results.push(r.payload); });
         }
       }
       if (guestCmd) {
@@ -114,8 +114,20 @@ test("a broken frame is ignored, and a vanished host loses after a few seconds",
   const t = table("sumo", 4);
   for (let i = 0; i < 60 * 5; i++) t.step({ down: false, presses: 1 }, null);
   for (const micro of [null, { id: "sumo", state: { p: 1 }, score: [0, 0] }, { id: "toss", state: {}, score: [0, 0] }]) {
-    assert.deepEqual(t.wall.applyHostFrame({ phase: "racing", micro }), { finished: false });
+    assert.deepEqual(t.wall.applyHostFrame({ phase: "racing", raceId: t.wall.snapshot().raceId, micro }), { finished: false });
   }
+  // A deep field of the wrong type, a huge number, a missing race id and an early "I won" for another race.
+  const good = JSON.parse(JSON.stringify(t.host.snapshot()));
+  const raceId = t.wall.snapshot().raceId;
+  const before = JSON.stringify(t.wall.snapshot().micro.state);
+  const spoil = (fn) => { const f = structuredClone({ ...good, raceId }); fn(f); t.wall.applyHostFrame(f); };
+  const key = Object.keys(good.micro.state).find((k) => Array.isArray(good.micro.state[k]) && good.micro.state[k].length);
+  spoil((f) => { f.micro.state[key][0] = "x"; });
+  spoil((f) => { f.micro.state.t = 1e12; });
+  spoil((f) => { delete f.raceId; f.micro.state.t += 1; });
+  spoil((f) => { f.raceId = "other"; f.phase = "podium"; f.micro.winner = 0; });
+  assert.equal(JSON.stringify(t.wall.snapshot().micro.state), before);
+  assert.equal(t.wall.snapshot().phase, "racing");
   for (let i = 0; i < (MICRO_HOST_LOST_MS / 1000 + 1) * 60; i++) t.step(null, null, false);
   assert.equal(t.wall.snapshot().phase, "podium");
   assert.equal(t.results[0].winnerCustomerId, "b");

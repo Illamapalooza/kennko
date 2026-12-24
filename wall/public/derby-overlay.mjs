@@ -464,7 +464,21 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
     uiEl.replaceChildren(frag);
   }
 
+  /** One bad message must never leave the shop's wall frozen: drop that game and keep drawing. */
   function frame(now) {
+    try {
+      drawFrame(now);
+    } catch (err) {
+      console.error("[arcade] game stopped:", err);
+      demo = null;
+      currentEngine().reset();
+      smoother.reset();
+      canvas.hidden = true;
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function drawFrame(now) {
     const dtMs = Math.min(100, Math.max(0, now - lastTick));
     lastTick = now;
 
@@ -518,7 +532,6 @@ export function createDerbyHost({ canvas, uiEl, boardEl, getCafeCats, onCatActio
       // A sound alone (every shot in Cat Tanks) must not force an extra broadcast.
       broadcastState(events.some((ev) => ev.type !== "sfx"));
     }
-    raf = requestAnimationFrame(frame);
   }
 
   raf = requestAnimationFrame(frame);

@@ -350,4 +350,22 @@ describe('Cat Derby API (/v1/derby)', () => {
     for (let i = 0; i < 5; i++) alone.push(earned(await play('sumo', [loner.id]), loner.id))
     expect(alone).toEqual([15, 15, 15, 15, 0]) // 60 a day against computer cats
   })
+
+  it('scores a phone-sent duel as solo when the other cat is not in the shop', async () => {
+    now = new Date(T.getTime() + 3 * 24 * 60 * 60_000)
+    const me = await createCustomer('Doppio')
+    const friend = await createCustomer('Breve')
+    await checkinCustomer(me.token)
+    const send = () =>
+      call('POST', '/v1/derby/races/player', me.token, {
+        raceId: randomUUID(), game: 'sumo', mode: 'duel',
+        startedAt: new Date(now.getTime() - 60_000).toISOString(), endedAt: now.toISOString(),
+        totalRacers: 2, winnerName: 'Doppio', winnerTimeMs: 60_000, winnerCustomerId: me.id,
+        entries: [me.id, friend.id].map((customerId, i) => ({ customerId, rank: i + 1, finishTimeMs: 60_000, tapCount: 12, usedBoost: false })),
+      })
+    const points = (r: { body: Json }) => (r.body.rewards as Array<{ arcadePointsEarned: number }>).map((x) => x.arcadePointsEarned)
+    expect(points(await send())).toEqual([15])
+    await checkinCustomer(friend.token)
+    expect(points(await send()).sort((a, b) => b - a)[0]).toBe(100)
+  })
 })

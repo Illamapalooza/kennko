@@ -456,7 +456,7 @@ export function createCatTanksEngine(opts = {}) {
   function applyHostFrame(frame) {
     if (!frame || (phase !== "racing" && phase !== "countdown")) return { finished: false };
     // A mirroring phone made its own race id; its caller already matches frames to the wall's race.
-    if (!mirror && frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    if (!mirror && frame.raceId !== raceId) return { finished: false };
     const t = now();
     lastHostFrameAt = t;
     if (phase === "countdown" && frame.phase === "racing") { startedAt = t; enter("racing", TANKS_MATCH_MS, t); }

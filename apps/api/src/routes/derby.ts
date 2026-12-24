@@ -105,6 +105,14 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
     if (!visit) {
       throw apiError(403, 'NOT_CHECKED_IN', 'Check in at the cafe wall to record arcade results')
     }
+    // A phone's word is not enough for the 2-player rate: cats that are not in the shop (or left over 10 minutes ago)
+    // are dropped, and a result with one person left is scored as solo, which has a daily cap.
+    const present = await deps.sql<{ customer_id: string }[]>`
+      select customer_id from visits
+      where customer_id in ${deps.sql(data.entries.map((e) => e.customerId))}
+        and ends_at > ${new Date(now.getTime() - 10 * 60_000)}`
+    const here = new Set(present.map((v) => v.customer_id))
+    const entries = data.entries.filter((e) => here.has(e.customerId))
 
     const out = await recordDerbyRace(
       deps.sql,
@@ -117,8 +125,8 @@ export function derbyRoutes(deps: AppDeps): Hono<AppEnv> {
         totalRacers: data.totalRacers,
         winnerName: data.winnerName,
         winnerTimeMs: data.winnerTimeMs,
-        winnerCustomerId: data.winnerCustomerId,
-        entries: data.entries,
+        winnerCustomerId: data.winnerCustomerId && here.has(data.winnerCustomerId) ? data.winnerCustomerId : null,
+        entries,
       },
       now,
     )

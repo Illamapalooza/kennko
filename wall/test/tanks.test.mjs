@@ -201,7 +201,7 @@ test("the wall and another phone follow the host over JSON frames to the same re
 test("if the refereeing phone vanishes, the wall ends the match and ranks it last", () => {
   const { clock, eng } = setup(2, "duel");
   run(clock, eng, 3_100);
-  eng.applyHostFrame({ phase: "racing", remainingMs: 60_000, racers: [{ id: "p1", score: 2, rank: 1 }, { id: "p2", score: 1, rank: 2 }] });
+  eng.applyHostFrame({ phase: "racing", raceId: eng.snapshot().raceId, remainingMs: 60_000, racers: [{ id: "p1", score: 2, rank: 1 }, { id: "p2", score: 1, rank: 2 }] });
   const evs = run(clock, eng, TANKS_HOST_LOST_MS + 100);
   assert.equal(evs.find((e) => e.type === "raceFinished").payload.winnerCustomerId, "p2");
 });

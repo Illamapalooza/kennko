@@ -18,13 +18,20 @@ const MAX_REPLAY_MS = 300;
 const STEP_S = 1 / 60;
 
 const isNum = (n) => typeof n === "number" && Number.isFinite(n);
-const allFinite = (v) => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? Object.values(v).every(allFinite) : true);
+const MAX_NUM = 1e5; // no game gets near this; a wild value must not send a loop spinning
+const MAX_STATE_CHARS = 16_000;
+const allFinite = (v) => (typeof v === "number" ? Math.abs(v) <= MAX_NUM : v && typeof v === "object" ? Object.values(v).every(allFinite) : true);
 const compact = (v) =>
   typeof v === "number" ? Math.round(v * 1e4) / 1e4
     : Array.isArray(v) ? v.map(compact)
       : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, compact(x)])) : v;
-/** The same keys, list lengths aside: a frame from another version must never reach a game's step(). */
-const sameShape = (a, b) => Boolean(a) && typeof a === "object" && Object.keys(b).every((k) => k in a && Array.isArray(a[k]) === Array.isArray(b[k]));
+/** Same keys and types all the way down, so a broken or hostile frame never reaches a game's step(). Lists that start empty may hold anything finite. */
+const sameShape = (a, b) => {
+  if (b === null || typeof b !== "object") return b === null || a === null || typeof a === typeof b;
+  if (!a || typeof a !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(b)) return b.length === 0 || (a.length >= b.length && a.every((v, i) => sameShape(v, b[Math.min(i, b.length - 1)])));
+  return Object.keys(b).every((k) => k in a && sameShape(a[k], b[k]));
+};
 
 /** Mulberry32 whose position can be sent on, so every screen drops the same fish and asteroids. */
 function createRng(seed) {
@@ -240,10 +247,10 @@ export function createMicroDuelEngine(gameId, opts = {}) {
 
   function applyHostFrame(frame) {
     if (!frame || !run || (phase !== "racing" && phase !== "countdown")) return { finished: false };
-    if (!mirror && frame.raceId && raceId && frame.raceId !== raceId) return { finished: false };
+    if (!mirror && frame.raceId !== raceId) return { finished: false };
     const f = frame.micro;
-    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5)) || !allFinite(f.state)) return { finished: false };
-    if (!Array.isArray(f.score) || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= MICRO_POINTS_TO_WIN)) return { finished: false };
+    if (!f || f.id !== gameId || !sameShape(f.state, run.game.init(() => 0.5)) || !allFinite(f.state) || JSON.stringify(f.state).length > MAX_STATE_CHARS) return { finished: false };
+    if (!Array.isArray(f.score) || f.score.length !== 2 || !f.score.every((n) => Number.isInteger(n) && n >= 0 && n <= MICRO_POINTS_TO_WIN)) return { finished: false };
     const t = now();
     lastHostFrameAt = t;
     if (phase === "countdown" && frame.phase === "racing") { startedAt = t; enter("racing", 0, t); }
@@ -252,9 +259,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     if (f.score[0] + f.score[1] > m.score[0] + m.score[1]) pending.push({ type: "sfx", kind: "microPoint" });
     m.state = structuredClone(f.state);
     m.score = [f.score[0], f.score[1]];
-    m.pause = isNum(f.pause) ? f.pause : 0;
+    m.pause = isNum(f.pause) ? Math.max(0, Math.min(5, f.pause)) : 0;
     m.point = f.point === 0 || f.point === 1 || f.point === "draw" ? f.point : null;
-    m.left = isNum(f.left) ? f.left : m.left;
+    m.left = isNum(f.left) ? Math.max(0, Math.min(MICRO_LIMIT_S, f.left)) : m.left;
     m.winner = f.winner === 0 || f.winner === 1 ? f.winner : null;
     if (isNum(f.rng)) rng.a = f.rng >>> 0;
     settled = false;
