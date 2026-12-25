@@ -209,6 +209,37 @@ test("werewolf has no phase timer and waits for players or host", () => {
   }
 });
 
+test("don't say it cards each have a word and five banned words with no duplicates", () => {
+  const g = tableGame("taboo");
+  const seen = new Set();
+  for (const [cat, cards] of Object.entries(g.deck)) {
+    assert.ok(cards.length >= 15, `${cat} has enough cards`);
+    for (const card of cards) {
+      assert.equal(card.length, 6, `${cat}: ${card[0]} has 5 banned words`);
+      assert.ok(card.every((w) => typeof w === "string" && w.trim().length > 0));
+      const key = card[0].toLowerCase();
+      assert.ok(!seen.has(key), `duplicate taboo word: ${card[0]}`);
+      seen.add(key);
+    }
+  }
+  assert.ok(seen.size >= 250, `expected lots of taboo words, got ${seen.size}`);
+});
+
+test("charades has plenty of unique prompts across categories", () => {
+  const g = tableGame("charades");
+  const seen = new Set();
+  for (const [cat, words] of Object.entries(g.deck)) {
+    assert.ok(words.length >= 20, `${cat} has enough prompts`);
+    for (const w of words) {
+      assert.ok(typeof w === "string" && w.trim().length > 0);
+      const key = w.toLowerCase();
+      assert.ok(!seen.has(key), `duplicate charades prompt: ${w}`);
+      seen.add(key);
+    }
+  }
+  assert.ok(seen.size >= 240, `expected lots of charades prompts, got ${seen.size}`);
+});
+
 test("no holidays or celebrations in the word lists", async () => {
   const fs = await import("node:fs");
   const text = fs.readFileSync(new URL("../public/tables/party-games.mjs", import.meta.url), "utf8");
