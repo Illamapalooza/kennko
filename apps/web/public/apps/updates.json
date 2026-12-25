@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 127,
-    "versionName": "0.1.27",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261224-183754/kennko-pos.apk",
-    "notes": "feat(arcade): Wild Paws, Paw Pickleball, party versions and power-ups (pos 0.1.27, wall 0.0.16)"
+    "versionCode": 128,
+    "versionName": "0.1.28",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261225-164453/kennko-pos.apk",
+    "notes": "chore(release): pos 0.1.28, cats stay in the cafe until they are taken out"
   },
   "wall": {
     "versionCode": 16,
