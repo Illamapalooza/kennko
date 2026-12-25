@@ -29,10 +29,9 @@ export function cleanAction(raw) {
 
 const BW = { sea: "116cqh", memory: "96cqh" };
 const clockOf = (t) => {
-  const s = t.s, g = t.g; if (!s || s.over) return null;
+  const s = t.s, g = t.g; if (!s || s.over || !g.hosted) return null;
   if (s.guide !== undefined || s.setup || s.paused) return null;
-  if (g.hosted) return s.left > 0 && ["go", "talk", "night", "vote"].includes(s.ph) ? s.left : null;
-  return g.who(s).length ? Math.max(0, g.secs * 1000 - t.clock) : null;
+  return s.left > 0 && ["go", "talk", "night", "vote"].includes(s.ph) ? s.left : null;
 };
 /** What everyone in the shop may see. */
 export function wallHtml(t) {
@@ -62,7 +61,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     if (tables.length >= TABLES_MAX) return "Every table is taken. Try again in a few minutes.";
     if (g.hosted && (party() || !wallFree())) return "The wall is busy with another game. Try again when it ends.";
     const plays = !g.hosted || m.plays === true;
-    tables.push({ id: newId(), g, phase: "lobby", owner: who, plays, players: plays ? [who] : [], s: null, clock: 0, cool: 0, at: now(), seen: { [who.id]: now() }, acts: {} });
+    tables.push({ id: newId(), g, phase: "lobby", owner: who, plays, players: plays ? [who] : [], s: null, cool: 0, at: now(), seen: { [who.id]: now() }, acts: {} });
     onSound?.("join");
     return null;
   }
@@ -87,7 +86,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     const { g } = t;
     t.s = g.init(t.players.length, t.plays);
     Object.assign(t.s, { names: t.players.map((p) => p.name), boss: g.hosted ? "H" : t.players.findIndex((p) => p.id === t.owner.id) });
-    Object.assign(t, { phase: "play", clock: 0, cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null });
+    Object.assign(t, { phase: "play", cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null });
     onSound?.("go");
   }
   function act(t, seat, raw) {
@@ -107,7 +106,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     if (!a.g && seat !== "H" && !t.players[seat].robot && !t.players[seat].left) t.acts[seat] = (t.acts[seat] ?? 0) + 1;
     if (before.setup && !next.setup) { t.began = null; t.saved = false; t.acts = {}; t.phase = "play"; }
     if (next.setup) t.phase = "play";
-    t.s = next; t.clock = 0; t.cool = t.g.pace?.(next) ?? 700 + Math.random() * 500; t.at = now();
+    t.s = next; t.cool = t.g.pace?.(next) ?? 700 + Math.random() * 500; t.at = now();
   }
   function leave(t, id) {
     const seat = seatOf(t, id), own = isOwner(t, id);
@@ -175,11 +174,8 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
           if (t.began === null && s.guide === undefined && !s.setup) t.began = at;
           const who = s.over ? [] : g.who(s);
           if (!s.over && who.length) {
-            if (!g.hosted && s.guide === undefined && (t.clock += dt) > g.secs * 1000) { s.sel = null; const p = who[0]; apply(t, p, g.bot(s, p)); if (t.acts[p]) t.acts[p]--; }
-            else {
-              const auto = who.filter((p) => { const x = t.players[p]; return x.robot || x.left || (g.hosted && at - (t.seen[x.id] ?? 0) > AWAY_MS); });
-              if (auto.length && (t.cool -= dt) <= 0) { const p = auto[0], n = t.acts[p]; apply(t, p, g.bot(s, p)); if (n === undefined) delete t.acts[p]; else t.acts[p] = n; }
-            }
+            const auto = who.filter((p) => { const x = t.players[p]; return x.robot || x.left || (g.hosted && at - (t.seen[x.id] ?? 0) > AWAY_MS); });
+            if (auto.length && (t.cool -= dt) <= 0) { const p = auto[0], n = t.acts[p]; apply(t, p, g.bot(s, p)); if (n === undefined) delete t.acts[p]; else t.acts[p] = n; }
           }
         } catch (err) { console.error("[tables] game stopped", g.id, err); drop(t); continue; }
         if (t.s.over && !t.saved) { t.hadRobot = t.players.some((p) => p.robot); t.phase = "over"; t.at = at; save(t); }

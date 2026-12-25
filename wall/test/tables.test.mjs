@@ -186,6 +186,17 @@ test("a table nobody touches goes away, and one person alone plays the computer"
   assert.equal(x.tables.list().length, 0);
 });
 
+test("board games have no turn timer and never auto-move for human players", () => {
+  for (const id of ["dama", "chess", "sea", "memory"]) {
+    const x = shop(id, 2); x.say(0, { t: "start" }); x.say(0, { t: "act", a: { g: "skip" } }); x.tick(200);
+    const before = JSON.stringify(x.t().s);
+    assert.equal(x.tables.clock(x.t()), null, `${id} should have no clock`);
+    for (let i = 0; i < 180; i++) x.tick(1000);
+    assert.equal(x.tables.clock(x.t()), null, `${id} clock stays null`);
+    assert.equal(JSON.stringify(x.t().s), before, `${id} never auto-moves a human`);
+  }
+});
+
 test("no holidays or celebrations in the word lists", async () => {
   const fs = await import("node:fs");
   const text = fs.readFileSync(new URL("../public/tables/party-games.mjs", import.meta.url), "utf8");

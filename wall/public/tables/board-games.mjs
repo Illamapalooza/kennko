@@ -60,7 +60,7 @@ const tapMove = (s, sq, moves, own) => { // tap a piece, then where it goes
   return moves.find((m) => m.from === s.sel && m.path.at(-1) === sq) ?? null;
 };
 const dama = {
-  id: "dama", title: "Dama", n: [2], time: "5 to 10 min", secs: 40, how: "Move diagonally and jump to capture. You must take the longest capture. Reach the far side to become a flying king.",
+  id: "dama", title: "Dama", n: [2], time: "5 to 10 min", how: "Move diagonally and jump to capture. You must take the longest capture. Reach the far side to become a flying king.",
   init: () => ({ t: 0, sel: null, last: [], quiet: 0, b: range(64).map((i) => { const r = Math.floor(i / 8), c = i % 8; return (r + c) % 2 ? null : r < 3 ? { o: 1 } : r > 4 ? { o: 0 } : null; }) }),
   who: (s) => [s.t],
   act(s, p, a) {
@@ -132,7 +132,7 @@ const chessBest = (g, d, a, z) => {
 const GLYPH = { K: "♚\uFE0E", Q: "♛\uFE0E", R: "♜\uFE0E", B: "♝\uFE0E", N: "♞\uFE0E", P: "♟\uFE0E" }; // FE0E: a drawn piece, never the emoji
 export const CHESS0 = () => ({ b: [..."rnbqkbnrpppppppp"].concat(Array(32).fill(null), [..."PPPPPPPPRNBQKBNR"]), cr: "KQkq", t: 0, ep: -1, half: 0 });
 const chess = {
-  id: "chess", title: "Chess", n: [2], time: "10 min or more", secs: 60, how: "The full rules, with castling and en passant. Pawns become queens.",
+  id: "chess", title: "Chess", n: [2], time: "10 min or more", how: "The full rules, with castling and en passant. Pawns become queens.",
   init: () => ({ ...CHESS0(), sel: null, last: [], seen: {} }),
   who: (s) => [s.t],
   act(s, p, a) {
@@ -162,7 +162,7 @@ export function placeFleet() {
 }
 const sunk = (s, q, id) => s.sea[q].every((x, i) => x !== id || s.shot[1 - q][i]);
 const sea = {
-  id: "sea", title: "Sea Battle", n: [2], time: "5 to 8 min", secs: 25, how: "Hide your boats on your phone, then guess where the other fleet is. A hit shoots again.",
+  id: "sea", title: "Sea Battle", n: [2], time: "5 to 8 min", how: "Hide your boats on your phone, then guess where the other fleet is. A hit shoots again.",
   init: () => ({ t: 0, ready: [false, false], sea: [placeFleet(), placeFleet()], shot: [Array(64).fill(0), Array(64).fill(0)], last: -1, note: "" }),
   who: (s) => (s.ready.every(Boolean) ? [s.t] : [0, 1].filter((p) => !s.ready[p])),
   act(s, p, a) {
@@ -190,7 +190,7 @@ const sea = {
 
 // ---------- Memory Match ----------
 const memory = {
-  id: "memory", title: "Memory Match", n: [2, 3, 4], def: 3, time: "3 to 4 min", secs: 20, how: "Flip two cards. Find a pair to keep it and go again.",
+  id: "memory", title: "Memory Match", n: [2, 3, 4], def: 3, time: "3 to 4 min", how: "Flip two cards. Find a pair to keep it and go again.",
   init: (n) => ({ n, t: 0, c: shuffle(range(20).map((i) => i >> 1)), got: Array(20).fill(-1), up: [], wait: 0, known: {}, note: "" }),
   who: (s) => (s.wait > 0 ? [] : [s.t]),
   act(s, p, a) {
