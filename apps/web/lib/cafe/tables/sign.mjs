@@ -3,7 +3,7 @@
 // Same file on the wall and on the website.
 const ALGO = { name: "ECDSA", namedCurve: "P-256" }, HASH = { name: "ECDSA", hash: "SHA-256" };
 /** Events in which a phone speaks for one cat. */
-export const SIGNED = new Set(["derby_start", "derby_close_lobby", "derby_input", "player_state", "duel_frame"]);
+export const SIGNED = new Set(["derby_start", "derby_close_lobby", "derby_quit", "derby_input", "player_state", "duel_frame"]);
 const enc = new TextEncoder();
 const toB64 = (buf) => { let s = ""; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s); };
 const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

@@ -471,6 +471,15 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
     }
   }
 
+  function quitSolo() {
+    runTokenRef.current += 1
+    hopStateRef.current.finished = true
+    rushMetaRef.current.finished = true
+    setRunning(false)
+    setFinished(null)
+    setSubmitting(false)
+  }
+
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
@@ -621,6 +630,25 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
             void submitSoloResult(r.game, r.score, r.won, r.startedAt, r.presses > 0 ? Math.max(10, r.presses) : 0, runTokenRef.current)
           }}
         />
+      ) : null}
+
+      {running ? (
+        <button
+          type="button"
+          onClick={quitSolo}
+          style={{
+            minHeight: 44,
+            borderRadius: 14,
+            border: '2px solid #dc2626',
+            background: '#fff5f5',
+            color: '#b91c1c',
+            fontWeight: 900,
+            fontSize: '0.88rem',
+            cursor: 'pointer',
+          }}
+        >
+          ✕ Quit game
+        </button>
       ) : null}
 
       {finished ? (

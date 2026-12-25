@@ -116,6 +116,17 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
       const res = currentEngine().closeLobby?.(payload?.customerId);
       if (res?.ok) {
         smoother.reset();
+        renderLeaderboardCard();
+        broadcastState(true);
+      }
+    } else if (event === "derby_quit") {
+      const res = currentEngine().quit?.(payload?.customerId);
+      if (res?.ok) {
+        if (res.ended) {
+          confetti = [];
+          smoother.reset();
+          renderLeaderboardCard();
+        }
         broadcastState(true);
       }
     }

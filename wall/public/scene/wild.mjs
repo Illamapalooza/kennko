@@ -461,6 +461,23 @@ export function createWildEngine(opts = {}) {
       reset();
       return { ok: true };
     },
+    quit(customerId) {
+      if (phase === "idle" || !customerId) return { ok: false, reason: "IDLE" };
+      const idx = players.findIndex((p) => !p.isBot && p.id === customerId);
+      if (idx === -1) return { ok: false, reason: "NOT_IN_GAME" };
+      const isHost = hostCustomerId === customerId;
+      if (phase === "lobby") {
+        if (isHost) { reset(); return { ok: true, ended: true }; }
+        players.splice(idx, 1);
+        players.forEach((p, i) => { p.lane = i; p.rank = i + 1; });
+        if (!players.some((p) => !p.isBot)) { reset(); return { ok: true, ended: true }; }
+        return { ok: true, ended: false };
+      }
+      const otherHumans = players.filter((p) => !p.isBot && p.id !== customerId);
+      if (isHost || otherHumans.length === 0) { reset(); return { ok: true, ended: true }; }
+      players[idx].isBot = true;
+      return { ok: true, ended: false };
+    },
     startRace() {
       const res = startEarly({ phase, players, join, raceId });
       if (res.ok && phase === "lobby") startCountdownNow(now()); // 2 or 3 cats in a 4-cat lobby

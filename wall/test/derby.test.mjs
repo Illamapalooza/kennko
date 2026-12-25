@@ -10,6 +10,11 @@ import {
   MIN_RACERS,
   PODIUM_MS,
 } from "../public/scene/derby.mjs";
+import { createTugOfBrewEngine, createAirHockeyEngine } from "../public/scene/duel-games.mjs";
+import { createCatTanksEngine } from "../public/scene/tanks.mjs";
+import { createWildEngine } from "../public/scene/wild.mjs";
+import { createMicroDuelEngine } from "../public/scene/micro-duel.mjs";
+import { SIGNED } from "../public/tables/sign.mjs";
 
 test("lobby waits indefinitely until explicitly started (or full 6/6), pads bots to 4, and lets human win", () => {
   let clock = 1_000_000;
@@ -191,4 +196,43 @@ test("only the player who opened a Cat Derby lobby can close it while in lobby",
   // Once started, nobody can close it
   eng.startRace();
   assert.deepEqual(eng.closeLobby("host-1"), { ok: false, reason: "NOT_IN_LOBBY" });
+});
+
+test("quit lets a guest leave a lobby or active game, and ends the match when host or last human quits across all engines", () => {
+  assert.ok(SIGNED.has("derby_quit"), "derby_quit must be signed");
+
+  let clock = 9_000_000;
+  const engines = [
+    createDerbyEngine({ now: () => clock }),
+    createTugOfBrewEngine({ now: () => clock }),
+    createAirHockeyEngine({ now: () => clock }),
+    createCatTanksEngine({ now: () => clock }),
+    createWildEngine({ now: () => clock }),
+    createMicroDuelEngine("shootout", { now: () => clock }),
+  ];
+
+  for (const eng of engines) {
+    // 1. Guest can leave a 2-human active match (becomes a bot) without ending it for host
+    eng.join({ customerId: "h1", name: "Mochi", look: { coat: "ginger" }, mode: "duel" });
+    eng.join({ customerId: "g2", name: "Biko", look: { coat: "tuxedo" }, mode: "duel" });
+    if (eng.snapshot().phase === "lobby") eng.startRace();
+    assert.ok(eng.snapshot().phase === "countdown" || eng.snapshot().phase === "racing");
+
+    const guestQuit = eng.quit("g2");
+    assert.deepEqual(guestQuit, { ok: true, ended: false });
+    assert.equal(eng.snapshot().racers.find((r) => r.id === "g2")?.isBot, true);
+    assert.notEqual(eng.snapshot().phase, "idle");
+
+    // 2. Host quitting immediately ends the match back to idle
+    const hostQuit = eng.quit("h1");
+    assert.deepEqual(hostQuit, { ok: true, ended: true });
+    assert.equal(eng.snapshot().phase, "idle");
+    assert.equal(eng.snapshot().racers.length, 0);
+
+    // 3. Unknown player cannot quit
+    eng.join({ customerId: "h1", name: "Mochi", look: { coat: "ginger" }, mode: "party" });
+    assert.deepEqual(eng.quit("stranger"), { ok: false, reason: "NOT_IN_GAME" });
+    assert.deepEqual(eng.quit("h1"), { ok: true, ended: true });
+    assert.equal(eng.snapshot().phase, "idle");
+  }
 });

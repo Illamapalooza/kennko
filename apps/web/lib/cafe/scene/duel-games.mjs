@@ -256,6 +256,24 @@ export function createTugOfBrewEngine(opts = {}) {
     return { ok: true };
   }
 
+  function quit(customerId) {
+    if (phase === "idle" || !customerId) return { ok: false, reason: "IDLE" };
+    const idx = players.findIndex((p) => !p.isBot && p.id === customerId);
+    if (idx === -1) return { ok: false, reason: "NOT_IN_GAME" };
+    const isHost = hostCustomerId === customerId;
+    if (phase === "lobby") {
+      if (isHost) { reset(); return { ok: true, ended: true }; }
+      players.splice(idx, 1);
+      players.forEach((p, i) => { p.lane = i; p.rank = i + 1; });
+      if (!players.some((p) => !p.isBot)) { reset(); return { ok: true, ended: true }; }
+      return { ok: true, ended: false };
+    }
+    const otherHumans = players.filter((p) => !p.isBot && p.id !== customerId);
+    if (isHost || otherHumans.length === 0) { reset(); return { ok: true, ended: true }; }
+    players[idx].isBot = true;
+    return { ok: true, ended: false };
+  }
+
   function snapshot() {
     const t = now();
     return {
@@ -324,6 +342,7 @@ export function createTugOfBrewEngine(opts = {}) {
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
     closeLobby,
+    quit,
     /** The lobby's host may start early: a computer cat evens out the teams. */
     startRace() {
       if (phase !== "lobby" || !players.some((p) => !p.isBot)) return { ok: false };
@@ -521,6 +540,24 @@ export function createAirHockeyEngine(opts = {}) {
     return { ok: true };
   }
 
+  function quit(customerId) {
+    if (phase === "idle" || !customerId) return { ok: false, reason: "IDLE" };
+    const idx = players.findIndex((p) => !p.isBot && p.id === customerId);
+    if (idx === -1) return { ok: false, reason: "NOT_IN_GAME" };
+    const isHost = hostCustomerId === customerId;
+    if (phase === "lobby") {
+      if (isHost) { reset(); return { ok: true, ended: true }; }
+      players.splice(idx, 1);
+      players.forEach((p, i) => { p.lane = i; p.rank = i + 1; });
+      if (!players.some((p) => !p.isBot)) { reset(); return { ok: true, ended: true }; }
+      return { ok: true, ended: false };
+    }
+    const otherHumans = players.filter((p) => !p.isBot && p.id !== customerId);
+    if (isHost || otherHumans.length === 0) { reset(); return { ok: true, ended: true }; }
+    players[idx].isBot = true;
+    return { ok: true, ended: false };
+  }
+
   function snapshot() {
     const t = now();
     return {
@@ -580,6 +617,7 @@ export function createAirHockeyEngine(opts = {}) {
       return { ok: true, raceId, roomCode, alreadyOpen: false };
     },
     closeLobby,
+    quit,
     /** The lobby's host may start early: a computer cat takes the empty seat. */
     startRace() { return startEarly({ phase, players, join, raceId }); },
     input, applyHostFrame, tick, snapshot, reset,

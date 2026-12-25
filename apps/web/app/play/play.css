@@ -269,6 +269,37 @@
 .pg-pill-blue { background: #0055ff; color: #ffffff; }
 .pg-pill-amber { background: #ffb830; color: #0d1b3d; }
 .pg-pill-ink { background: #ffffff; color: #0d1b3d; }
+.pg-pill-quit {
+  background: #fff5f5;
+  color: #b91c1c;
+  border-color: #dc2626;
+  cursor: pointer;
+}
+.pg-pill-quit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pg-quit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #fff5f5;
+  border: 2px solid #dc2626;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #991b1b;
+}
+
+.pg-quit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 
 /* Portrait default: crisp pixel canvas on top, two ergonomic thumb controls below */
 .pg-console {

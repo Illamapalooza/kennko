@@ -96,6 +96,8 @@ type PhoneGameStageProps = {
   remotePlayerPacketsRef: React.MutableRefObject<Array<Record<string, unknown>>>
   remoteDuelFramesRef: React.MutableRefObject<Array<Record<string, unknown>>>
   remoteDuelInputsRef: React.MutableRefObject<Array<Record<string, unknown>>>
+  onQuit?: () => void
+  quitting?: boolean
 }
 
 // One phone referees every game except Cat Derby, where each phone runs its own cat.
@@ -135,6 +137,8 @@ export function PhoneGameStage({
   remotePlayerPacketsRef,
   remoteDuelFramesRef,
   remoteDuelInputsRef,
+  onQuit,
+  quitting = false,
 }: PhoneGameStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const engineRef = useRef<LocalEngine | null>(null)
@@ -204,11 +208,24 @@ export function PhoneGameStage({
   const [held, setHeld] = useState(false)
   const [tapCount, setTapCount] = useState(0)
   const [tapFlash, setTapFlash] = useState(false)
+  const [confirmQuit, setConfirmQuit] = useState(false)
 
   const meWall = wallState.racers.find((r) => !r.isBot && r.id === cat.customerId) ?? null
   const isDuel = isRefereed(game)
   const isDuelHost = isDuel && ((wallState.hostId && wallState.hostId === cat.customerId) || meWall?.lane === 0)
   const isParty = !isDuel
+  const isMatchHost = Boolean(wallState.hostId && wallState.hostId === cat.customerId) || wallState.racers.filter((r) => !r.isBot).length <= 1
+  const botKey = wallState.racers.filter((r) => r.isBot).map((r) => r.id).join(',')
+
+  useEffect(() => {
+    setConfirmQuit(false)
+  }, [wallState.raceId, wallState.phase])
+
+  useEffect(() => {
+    if (!isDuelHost || !engineRef.current) return
+    const ids = botKey ? botKey.split(',') : []
+    botsRef.current = ids.length > 0 ? createBotDriver(game, ids) : null
+  }, [botKey, game, isDuelHost])
 
   // Boot the deterministic local 60fps engine once per raceId!
   useEffect(() => {
@@ -766,7 +783,31 @@ export function PhoneGameStage({
                 ? hud.myTurn ? `Your turn, ${hud.remainingSec}s` : `${hud.turnName}’s turn`
                 : `${hud.remainingSec}s`}
         </span>
+        {onQuit ? (
+          <button
+            type="button"
+            className="pg-pill pg-pill-quit"
+            disabled={quitting}
+            onClick={() => (isPodium ? onQuit() : setConfirmQuit((v) => !v))}
+          >
+            {quitting ? 'Quitting…' : isPodium ? '✕ Done' : '✕ Quit'}
+          </button>
+        ) : null}
       </div>
+
+      {onQuit && confirmQuit && !isPodium ? (
+        <div className="pg-quit-bar" role="group" aria-label={isMatchHost ? 'End this game?' : 'Leave this game?'}>
+          <span>{isMatchHost ? 'End game for everyone?' : 'Leave this game?'}</span>
+          <div className="pg-quit-actions">
+            <button type="button" className="pg-pill pg-pill-quit" disabled={quitting} onClick={onQuit}>
+              {quitting ? 'Quitting…' : isMatchHost ? 'End game' : 'Leave'}
+            </button>
+            <button type="button" className="pg-pill pg-pill-ink" onClick={() => setConfirmQuit(false)}>
+              Keep playing
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="pg-console">
         <div className="pg-side pg-side-left">{leftControls}</div>

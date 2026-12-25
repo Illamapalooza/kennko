@@ -368,6 +368,29 @@ export function createDerbyEngine(opts = {}) {
     return { ok: true };
   }
 
+  function quit(customerId) {
+    if (phase === "idle" || !customerId) return { ok: false, reason: "IDLE" };
+    const idx = racers.findIndex((r) => !r.isBot && r.id === customerId);
+    if (idx === -1) return { ok: false, reason: "NOT_IN_GAME" };
+    const isHost = hostCustomerId === customerId;
+    if (phase === "lobby") {
+      if (isHost) { reset(); return { ok: true, ended: true }; }
+      racers.splice(idx, 1);
+      racers.forEach((r, i) => { r.lane = i; r.rank = i + 1; });
+      if (!racers.some((r) => !r.isBot)) { reset(); return { ok: true, ended: true }; }
+      return { ok: true, ended: false };
+    }
+    const otherHumans = racers.filter((r) => !r.isBot && r.id !== customerId);
+    if (isHost || otherHumans.length === 0) {
+      reset();
+      return { ok: true, ended: true };
+    }
+    racers[idx].isBot = true;
+    racers[idx].phoneControlled = false;
+    racers[idx].pace = 5.1;
+    return { ok: true, ended: false };
+  }
+
   function startRace() {
     const t = now();
     if (phase === "countdown" || phase === "racing" || phase === "podium") {
@@ -417,5 +440,5 @@ export function createDerbyEngine(opts = {}) {
     return true;
   }
 
-  return { join, openLobby, closeLobby, startRace, input, applyRemoteState, tick, snapshot, reset };
+  return { join, openLobby, closeLobby, quit, startRace, input, applyRemoteState, tick, snapshot, reset };
 }

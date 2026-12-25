@@ -86,6 +86,7 @@ export function DerbyController({
   const [lastAward, setLastAward] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
   const [closingLobby, setClosingLobby] = useState(false)
+  const [quitting, setQuitting] = useState(false)
   const [starting, setStarting] = useState(false)
   const [playMode, setPlayMode] = useState<PlayMode>('duel')
   const [selectedGame, setSelectedGame] = useState<ArcadeGame>('tanks')
@@ -116,6 +117,7 @@ export function DerbyController({
   }, [inRace])
 
   useEffect(() => {
+    if (!inRace) setQuitting(false)
     if (wallState.phase === 'lobby') {
       setLastAward(null)
       setJustUnlocked(false)
@@ -123,7 +125,7 @@ export function DerbyController({
       setClosingLobby(false)
       setStarting(false)
     }
-  }, [wallState.phase, wallState.raceId])
+  }, [wallState.phase, wallState.raceId, inRace])
 
   const takeReward = useCallback((mine: RewardPayload) => {
     setTodayPoints(mine.todayPointsEarned)
@@ -313,6 +315,21 @@ export function DerbyController({
     setTimeout(() => {
       setClosingLobby((still) => {
         if (still) sendClose()
+        return still
+      })
+    }, 1200)
+  }
+
+  function handleQuitGame() {
+    if (!connected || !inRace) return
+    setQuitting(true)
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12)
+    const sendQuit = () =>
+      void signer.send('derby_quit', { customerId: cat.customerId, raceId: wallState.raceId })
+    sendQuit()
+    setTimeout(() => {
+      setQuitting((still) => {
+        if (still) sendQuit()
         return still
       })
     }, 1200)
@@ -537,6 +554,8 @@ export function DerbyController({
           remotePlayerPacketsRef={remotePlayerPacketsRef}
           remoteDuelFramesRef={remoteDuelFramesRef}
           remoteDuelInputsRef={remoteDuelInputsRef}
+          onQuit={handleQuitGame}
+          quitting={quitting}
         />
       ) : !quick || (wallState.phase === 'idle' && playMode === 'solo') ? null : (
         <div className={wallState.phase === 'idle' ? 'play-dock' : undefined} style={{ display: 'grid', gap: 8 }}>
@@ -574,6 +593,25 @@ export function DerbyController({
               }}
             >
               {closingLobby ? 'Closing Lobby…' : '✕ Close Lobby'}
+            </button>
+          ) : wallState.phase === 'lobby' && inRace ? (
+            <button
+              type="button"
+              disabled={!connected || quitting}
+              onClick={handleQuitGame}
+              style={{
+                minHeight: 46,
+                borderRadius: 14,
+                border: '2px solid #dc2626',
+                background: '#fff5f5',
+                color: '#b91c1c',
+                fontWeight: 900,
+                fontSize: '0.9rem',
+                cursor: connected && !quitting ? 'pointer' : 'not-allowed',
+                opacity: connected && !quitting ? 1 : 0.65,
+              }}
+            >
+              {quitting ? 'Leaving Lobby…' : '✕ Leave Lobby'}
             </button>
           ) : null}
         </div>
