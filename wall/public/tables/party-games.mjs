@@ -40,15 +40,15 @@ const wolf = {
     s.did[p] = v; if (s.ph === "night" && s.role[p] === "seer" && a.v >= 0) s.seen[a.v] = s.role[a.v] === "wolf"; if (!wolf.who(s).length) wolf.end(s); },
   end(s) {
     const lone = (r) => range(s.n).find((p) => s.role[p] === r && s.live[p]);
-    if (s.ph === "role") return wolf.go(s, "night", 40e3);
+    if (s.ph === "role") return wolf.go(s, "night");
     if (s.ph === "night") {
       const bites = range(s.n).filter((p) => s.role[p] === "wolf" && s.live[p] && s.did[p] >= 0).map((p) => s.did[p]), hit = bites.length ? (top(bites) >= 0 ? top(bites) : pick(bites)) : -1, safe = s.did[lone("doc")];
       s.day++; if (hit >= 0 && hit !== safe) { s.live[hit] = false; s.msg = `${s.names[hit]} was taken in the night.`; } else s.msg = "Everyone made it through the night.";
-      if (!wolf.done(s)) wolf.go(s, "talk", 90e3); return;
+      if (!wolf.done(s)) wolf.go(s, "talk"); return;
     }
-    if (s.ph === "talk") return wolf.go(s, "vote", 40e3);
+    if (s.ph === "talk") return wolf.go(s, "vote");
     if (s.ph === "vote") { const out = top(Object.values(s.did)); if (out >= 0) { s.live[out] = false; s.msg = `${s.names[out]} was voted out. ${s.role[out] === "wolf" ? "Guilty!" : "Innocent."}`; } else s.msg = "The vote was tied. Nobody leaves."; if (!wolf.done(s)) wolf.go(s, "out", 4500); return; }
-    if (s.ph === "out") wolf.go(s, "night", 40e3);
+    if (s.ph === "out") wolf.go(s, "night");
   },
   done(s) { const a = wolf.alive(s), w = a.filter((p) => s.role[p] === "wolf").length; if (w && w < a.length - w) return false; s.side = w ? "wolf" : "home"; s.over = w ? `The ${TALES[s.tale].wolf.toLowerCase()} wins!` : `The ${TALES[s.tale].home} wins!`; s.ph = "end"; return true; },
   tick(s, dt) { if (s.left > 0 && !s.over && (s.left -= dt) <= 0) { s.left = 0; wolf.end(s); } },

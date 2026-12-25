@@ -197,6 +197,18 @@ test("board games have no turn timer and never auto-move for human players", () 
   }
 });
 
+test("werewolf has no phase timer and waits for players or host", () => {
+  const x = shop("werewolf", 5, { plays: true });
+  x.say(0, { t: "start" }); x.say(0, { t: "act", host: true, a: { h: "begin" } }); x.say(0, { t: "act", host: true, a: { g: "skip" } });
+  for (const ph of ["role", "night", "talk", "vote"]) {
+    assert.equal(x.t().s.ph, ph);
+    assert.equal(x.tables.clock(x.t()), null, `werewolf ${ph} should have no clock`);
+    for (let i = 0; i < 180; i++) x.tick(1000);
+    assert.equal(x.t().s.ph, ph, `werewolf ${ph} never auto-advances on a timer`);
+    x.say(0, { t: "act", host: true, a: { h: "skip" } });
+  }
+});
+
 test("no holidays or celebrations in the word lists", async () => {
   const fs = await import("node:fs");
   const text = fs.readFileSync(new URL("../public/tables/party-games.mjs", import.meta.url), "utf8");
