@@ -63,7 +63,7 @@ for (const g of TABLE_GAMES) test(`${g.title}: people can play it to the end wit
     const r = x.results[0];
     assert.equal(r.game, g.id);
     assert.deepEqual(r.entries.map((e) => e.customerId).sort(), x.people.map((i) => `c${i}`).sort(), "everyone who played, and never a host who did not");
-    assert.ok(r.entries.every((e) => e.rank >= 1 && e.rank <= n && e.tapCount >= 0 && e.tapCount <= 300 && e.finishTimeMs <= 60_000));
+    assert.ok(r.entries.every((e) => e.rank >= 1 && e.rank <= r.totalRacers && e.tapCount >= 0 && e.tapCount <= 300 && e.finishTimeMs <= 60_000));
     assert.ok(r.winnerTimeMs >= 5000 && r.winnerTimeMs <= 120_000);
   }
 });
@@ -142,7 +142,7 @@ test("a buzz never lets a cat move out of turn", () => {
 });
 
 test("the host can switch between hosting only and hosting and playing", () => {
-  const x = shop("bomb", 4, { plays: false });
+  const x = shop("impostor", 4, { plays: false });
   assert.equal(x.t().players.length, 4);
   x.say(99, { t: "plays" }); assert.equal(x.t().players.length, 5); assert.equal(x.view(99).plays, true);
   x.say(99, { t: "plays" }); assert.equal(x.t().players.length, 4);
@@ -154,7 +154,7 @@ test("leaving: a duel is won by who stayed, a host closes the party, one player 
   for (let i = 0; i < 120; i++) d.tick(1000);
   const gone = Number(d.t().players[0].id.slice(1)); d.say(gone, { t: "leave" }); d.tick();
   assert.equal(d.results.length, 1); assert.equal(d.results[0].winnerCustomerId, `c${1 - gone}`); assert.equal(d.results[0].mode, "solo");
-  const p = shop("bomb", 5, { plays: false }); p.say(99, { t: "start" }); p.say(1, { t: "leave" });
+  const p = shop("impostor", 5, { plays: false }); p.say(99, { t: "start" }); p.say(1, { t: "leave" });
   assert.equal(p.t().phase, "play"); assert.equal(p.tables.members().length, 5);
   p.say(99, { t: "leave" }); assert.equal(p.tables.list().length, 0);
 });
@@ -173,7 +173,7 @@ test("one party at a time, board tables side by side, and the wall shows a board
   assert.equal(x.tables.onWall(), null);
   x.say(1, { t: "show" }); assert.equal(x.tables.onWall(), null, "only whoever opened it");
   x.say(0, { t: "show" }); assert.equal(x.tables.onWall().g.id, "chess");
-  x.say(5, { t: "open", game: "bomb", plays: true }); assert.equal(x.tables.onWall().g.id, "bomb");
+  x.say(5, { t: "open", game: "impostor", plays: true }); assert.equal(x.tables.onWall().g.id, "impostor");
   assert.match(x.say(6, { t: "open", game: "taboo", plays: true }), /busy/);
   assert.equal(x.say(6, { t: "open", game: "dama" }), null);
   assert.equal(x.tables.list().length, 3);
@@ -265,32 +265,103 @@ test("charades and don't say it never repeat a word across team turns even when 
   }
 });
 
-test("dream cards supports 2 to 8 players with decoy cards in 2-player mode and all image assets present", async () => {
+test("dream cards takes 4 to 8 players, every picture is there, and it ends at the points the host picked", async () => {
   const fs = await import("node:fs");
   const { DREAM_PHOTOS } = await import("../public/tables/party-games.mjs");
-  assert.ok(DREAM_PHOTOS.length >= 96, `expected >= 96 photo dream cards, got ${DREAM_PHOTOS.length}`);
+  assert.ok(DREAM_PHOTOS.length >= 141, `expected >= 141 photo dream cards, got ${DREAM_PHOTOS.length}`);
+  assert.equal(new Set(DREAM_PHOTOS.map(([slug]) => slug)).size, DREAM_PHOTOS.length);
   for (const [slug] of DREAM_PHOTOS) {
     assert.ok(fs.existsSync(new URL(`../public/dream-cards/${slug}.jpg`, import.meta.url)), `missing wall dream card ${slug}`);
     assert.ok(fs.existsSync(new URL(`../../apps/web/public/dream-cards/${slug}.jpg`, import.meta.url)), `missing web dream card ${slug}`);
   }
   const g = tableGame("dream");
-  assert.deepEqual(g.n, [2, 3, 4, 5, 6, 7, 8]);
-  // 2-player round adds 2 deck decoys so 4 cards appear on the wall and guesser scores on a hit
-  const x = shop("dream", 2, { plays: true });
+  assert.deepEqual(g.n, [4, 5, 6, 7, 8]);
+  const x = shop("dream", 4, { plays: true });
   x.say(0, { t: "start" }); x.say(0, { t: "act", host: true, a: { h: "begin" } }); x.say(0, { t: "act", host: true, a: { g: "skip" } });
-  const t = x.t(), tellerId = Number(t.players[t.s.teller].id.slice(1)), guesserSeat = 1 - t.s.teller, guesserId = Number(t.players[guesserSeat].id.slice(1));
-  const realCard = t.s.hand[t.s.teller][0];
-  x.say(tellerId, { t: "act", a: { pick: realCard } });
-  x.say(tellerId, { t: "act", a: { text: "magic" } });
-  x.say(guesserId, { t: "act", a: { pick: t.s.hand[guesserSeat][0] } });
-  x.say(guesserId, { t: "act", a: {} });
-  assert.equal(t.s.ph, "vote");
-  assert.equal(t.s.row.length, 4, "2P round pads wall to 4 cards with deck decoys");
-  x.say(guesserId, { t: "act", a: { c: realCard } });
-  assert.equal(t.s.ph, "show");
-  assert.equal(t.s.sc[t.s.teller], 3);
-  assert.equal(t.s.sc[guesserSeat], 2);
-  assert.ok(wallHtml(t).includes("Deck"), "deck decoys are labeled Deck");
+  const t = x.t();
+  // One cat leaves: three cards are played, and the deck adds one so there are still four to choose from.
+  const id = (seat) => Number(t.players[seat].id.slice(1)), gone = [0, 1, 2, 3].find((p) => p !== t.s.teller && id(p) !== 0);
+  t.s.hand[gone] = []; // its card never comes
+  const real = t.s.hand[t.s.teller][0];
+  x.say(id(t.s.teller), { t: "act", a: { pick: real } }); x.say(id(t.s.teller), { t: "act", a: { text: "magic" } });
+  assert.equal(t.s.ph, "give"); assert.equal(t.s.clue, "magic");
+  Object.assign(t.s, { ph: "show", left: 100, row: [real] });
+  // Game continues past 12 points and only finishes once a player reaches 30 points
+  t.s.sc[t.s.teller] = 29;
+  x.tick(8000);
+  assert.equal(t.s.over, undefined, "29 points does not end Dream Cards");
+  assert.equal(t.s.ph, "tell");
+  t.s.sc[t.s.teller] = 30;
+  t.s.ph = "show";
+  t.s.left = 100;
+  x.tick(200);
+  assert.match(t.s.over, /wins with 30 points/);
+
+  // A shorter game: the host picks 20. Anything not on offer is refused.
+  const y = shop("dream", 4, { plays: true }), host = (a) => y.say(0, { t: "act", host: true, a });
+  y.say(0, { t: "start" }); assert.equal(y.t().s.cfg.goal, 30);
+  host({ h: "goal", v: 20 }); host({ h: "goal", v: 1 }); assert.equal(y.t().s.cfg.goal, 20);
+  host({ h: "begin" }); host({ g: "skip" });
+  const s = y.t().s; Object.assign(s, { ph: "show", left: 100, row: [s.hand[0][0]] }); s.sc[1] = 19;
+  y.tick(200); assert.equal(s.over, undefined);
+  s.sc[1] = 20; Object.assign(s, { ph: "show", left: 100 });
+  y.tick(200); assert.match(s.over, /wins with 20 points/);
+});
+
+test("impostor: a double tap or a sleeping phone never uses up someone's clue or the last guess", () => {
+  const open = () => {
+    const x = shop("impostor", 4, { plays: false }), host = (a) => x.say(99, { t: "act", host: true, a });
+    x.say(99, { t: "start" }); host({ h: "begin" }); host({ g: "skip" });
+    const s = () => x.t().s, tap = (seat, a) => { for (let k = 0; k < 2; k++) x.say(Number(x.t().players[seat].id.slice(1)), { t: "act", a }); };
+    /** Everyone but the impostor's phone is awake. */
+    const talk = (ms) => { for (let k = 0; k < ms; k += 1000) { x.clock.t += 1000; for (const i of [0, 1, 2, 3, 99]) if (`c${i}` !== x.t().players[s().bad].id) x.tables.message(person(i), { t: "here" }); x.tables.tick(1000); } };
+    const press = (seat) => tap(seat, buttons(x.view(Number(x.t().players[seat].id.slice(1))).html)[0]);
+    return { x, s, tap, talk, press, others: () => [0, 1, 2, 3].filter((p) => p !== s().bad) };
+  };
+  const g = open(); g.s().first = g.s().bad;
+  for (const p of [...g.others(), g.s().bad]) g.press(p); // "Got it", twice each, the impostor last and first to speak
+  assert.equal(g.s().ph, "clue"); assert.equal(g.s().k, 0, "the impostor's clue is still theirs");
+  g.talk(100_000); assert.equal(g.s().k, 0, "and still is after their screen went dark");
+  while (g.s().ph === "clue") g.press(g.x.g.who(g.s())[0]);
+  const b = g.s().bad;
+  for (const p of g.others()) g.tap(p, { v: b });
+  g.tap(b, { v: (b + 1) % 4 }); // caught by their own double tap on a vote
+  assert.equal(g.s().ph, "guess"); assert.equal(g.s().over, undefined, "the last guess is not skipped");
+  g.talk(100_000); assert.equal(g.s().ph, "guess");
+  g.tap(b, { guess: g.s().w }); assert.equal(g.s().winner, b);
+});
+
+test("impostor: the word hides after Got it, and looks the same on every phone until it is opened", () => {
+  const x = shop("impostor", 4, { plays: false }), host = (a) => x.say(99, { t: "act", host: true, a });
+  x.say(99, { t: "start" }); host({ h: "begin" }); host({ g: "skip" });
+  assert.ok(!x.view(0).html.includes("data-peek"));
+  x.say(0, { t: "act", a: {} });
+  assert.match(x.view(0).html, /<button class="peek" data-peek="1"><span class="shut">Show my word<\/span><span class="open">/);
+  assert.ok(!x.view(0).html.includes('class="secret"'), "nothing shows it by itself");
+});
+
+test("charades and don't say it: the host makes the teams, and each team has a few skips for the whole game", () => {
+  for (const id of ["charades", "taboo"]) {
+    const x = shop(id, 5, { plays: false }), host = (a) => x.say(99, { t: "act", host: true, a }), s = () => x.t().s;
+    x.say(99, { t: "start" });
+    assert.deepEqual(s().cfg.teams, [0, 1, 0, 1, 0]);
+    host({ h: "team", v: 1 }); assert.match(x.view(99).control, /Each team needs 2/);
+    host({ h: "begin" }); assert.equal(s().setup, true, "one cat cannot be a team");
+    host({ h: "team", v: 0 }); host({ h: "team", v: 9 }); host({ h: "skips", v: 1 });
+    for (let p = 0; p < 5; p++) assert.ok(wallHtml(x.t()).includes(s().names[p]), "everyone sees their team on the wall");
+    host({ h: "begin" }); host({ g: "skip" });
+    assert.deepEqual(s().teams, [1, 0, 0, 1, 0]);
+    const tap = (a) => x.say(Number(x.t().players[x.g.actor(s())].id.slice(1)), { t: "act", a }), acted = new Set();
+    for (let turn = 0; turn < 6; turn++) {
+      const me = x.g.actor(s()), side = s().teams[me], before = s().skips[side]; acted.add(me);
+      assert.equal(side, turn % 2);
+      tap({}); const at = s().at; tap({ skip: 1 }); tap({ skip: 1 });
+      assert.equal(s().at - at, before, "a skip only works while there is one left"); assert.equal(s().skips[side], 0);
+      assert.match(x.view(Number(x.t().players[me].id.slice(1))).html, /disabled>No skips left/);
+      x.tick(61_000); x.tick(4000);
+    }
+    assert.equal(acted.size, 5, "everyone had a turn"); assert.ok(s().over);
+  }
 });
 
 test("no holidays or celebrations in the word lists", async () => {

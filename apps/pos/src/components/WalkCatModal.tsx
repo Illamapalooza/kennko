@@ -47,6 +47,8 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
   const [removing, setRemoving] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [clearing, setClearing] = useState<'no' | 'ask' | 'busy'>('no')
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -75,6 +77,8 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
 
   const removeCat = async (key: string) => {
     setRemoving(key)
+    setError('')
+    setNotice('')
     try {
       await api.removeVisitor(key)
       setVisitors((prev) => prev.filter((v) => v.key !== key))
@@ -82,6 +86,20 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
       setError(err instanceof Error ? err.message : 'Could not remove cat from wall.')
     } finally {
       setRemoving(null)
+    }
+  }
+
+  const clearCats = async () => {
+    setClearing('busy')
+    setError('')
+    try {
+      const { removed } = await api.clearVisitors()
+      setVisitors([])
+      setNotice(removed === 0 ? 'No cats were in.' : removed === 1 ? '1 cat went home.' : `${removed} cats went home.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not take the cats out.')
+    } finally {
+      setClearing('no')
     }
   }
 
@@ -138,6 +156,34 @@ export function WalkCatModal({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+          {qr && error ? <p className="note-amber" role="alert" style={{ margin: '10px 0 0' }}>{error}</p> : null}
+          {notice ? <p role="status" style={{ margin: '10px 0 0', fontWeight: 700 }}>{notice}</p> : null}
+          {clearing === 'no' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => { setNotice(''); setError(''); setClearing('ask') }}
+              style={{ width: '100%', marginTop: 10 }}
+            >
+              Take all cats out
+            </button>
+          ) : (
+            <div role="group" aria-label="Take all cats out" style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Take every cat out? Customers can scan to come back in.</p>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button type="button" className="btn" disabled={clearing === 'busy'} onClick={() => setClearing('no')}>Keep them</button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={clearing === 'busy'}
+                  onClick={() => void clearCats()}
+                  style={{ background: '#fee2e2', color: '#991b1b', borderColor: '#fca5a5' }}
+                >
+                  {clearing === 'busy' ? 'Taking them out…' : 'Take all out'}
+                </button>
+              </div>
             </div>
           )}
         </div>

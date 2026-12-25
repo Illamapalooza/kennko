@@ -52,8 +52,8 @@ up on the till walks in as a customer cat, and the wall shows the queue and call
 | Online order out for delivery | Leaves the wall (delivery orders are not called at the counter) |
 | Online order cancelled | Taken off the wall at the till's next sync (not instantly; it stays while the till is offline) |
 | A customer checks in with the QR | Their cat walks in wearing its cosmetics, with its name on a tag; up to 12 at once |
-| The visit ends (90 minutes after the last check-in or linked order) | The cat walks out |
-| The till has not synced yet, or cannot reach the server | No QR card; the cats already in stay until their visit ends |
+| Its owner takes it out, or the till removes it (there is no time limit) | The cat walks out |
+| The till has not synced yet, or cannot reach the server | No QR card; the cats already in stay |
 
 - **Check-in QR:** a white card in the bottom-right corner reads "Scan to bring your cat in". The till makes a new code
   every minute, so a photo of the QR stops working after about two minutes. The wall only receives the link and the

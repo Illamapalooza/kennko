@@ -6,7 +6,7 @@ const TAGS = new Set(['DIV', 'P', 'B', 'I', 'S', 'EM', 'SPAN', 'STRONG', 'SMALL'
 const SVG_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect'])
 const ATTRS = new Set([
   'class', 'role', 'aria-label', 'aria-pressed', 'aria-hidden', 'disabled', 'name', 'maxlength', 'value', 'placeholder', 'autocomplete', 'alt',
-  'data-a', 'data-form', 'data-host', 'data-pad',
+  'data-a', 'data-form', 'data-host', 'data-pad', 'data-peek',
   'viewBox', 'd', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'transform', 'opacity',
 ])
 const SAFE_VALUE = /^[^<>]*$/

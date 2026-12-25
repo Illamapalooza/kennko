@@ -45,7 +45,7 @@ declare module '@/lib/cafe/tables/link.mjs' {
     table: string
     game: string
     title: string
-    kind: 'board' | 'party'
+    kind: 'board' | 'party' | 'night'
     phase: 'lobby' | 'play' | 'over'
     own: boolean
     seat: number
@@ -56,6 +56,10 @@ declare module '@/lib/cafe/tables/link.mjs' {
     min: number
     max: number
     shown: boolean
+    /** Computer cats that will join when it starts, for games where the owner may choose. */
+    bots?: number
+    /** Phones that have gone quiet. covered: the computer is playing for that cat. */
+    quiet?: { seat: number; name: string; covered: boolean }[]
     html?: string
     control?: string
     over?: boolean

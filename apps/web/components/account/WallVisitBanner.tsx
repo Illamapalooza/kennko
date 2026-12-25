@@ -5,12 +5,6 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { leaveWall } from '@/app/here/actions'
 
-const timeFormat = new Intl.DateTimeFormat('en-PH', {
-  timeZone: 'Asia/Manila',
-  hour: 'numeric',
-  minute: '2-digit',
-})
-
 export function WallVisitBanner({ catName, visitEndsAt }: { catName: string; visitEndsAt: string | null }) {
   const router = useRouter()
   const [removed, setRemoved] = useState(false)
@@ -20,8 +14,6 @@ export function WallVisitBanner({ catName, visitEndsAt }: { catName: string; vis
   if (!visitEndsAt || removed) return null
   const endsMs = Date.parse(visitEndsAt)
   if (!Number.isFinite(endsMs) || endsMs <= Date.now()) return null
-
-  const until = timeFormat.format(new Date(endsMs))
 
   return (
     <div
@@ -39,7 +31,7 @@ export function WallVisitBanner({ catName, visitEndsAt }: { catName: string; vis
           {catName} is on the Kennko Wall right now
         </strong>
         <p className="account-guest" style={{ margin: '4px 0 0' }}>
-          Visiting until {until}.
+          Your cat stays in until you take it out.
         </p>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

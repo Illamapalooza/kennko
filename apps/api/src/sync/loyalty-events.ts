@@ -3,7 +3,6 @@ import type postgres from 'postgres'
 import { addStamp, removeOrderStamp, unclaim } from '../loyalty/cards.js'
 import { customerByCode, lockCustomer } from '../loyalty/customers.js'
 import { creditOrderPoints, dropOrderPoints, reverseOrderPoints } from '../loyalty/points.js'
-import { extendActiveVisit } from '../loyalty/visits.js'
 import { restoreOrderVoucher } from '../loyalty/vouchers.js'
 import type { Applied } from './apply.js'
 
@@ -53,7 +52,6 @@ export async function applyCustomerLinked(
   if (!(await lockCustomer(tx, found.id))) return flagged('unknown_customer')
   await tx`update orders set customer_id = ${found.id}, updated_at = ${now} where id = ${orderId}`
   await creditOrderPoints(tx, orderId, now)
-  await extendActiveVisit(tx, found.id, now)
   return applied()
 }
 

@@ -4,7 +4,12 @@ import { createDesk } from "./tables/desk.mjs";
 import { setFaces } from "./tables/faces.mjs";
 import { wallHtml } from "./tables/tables.mjs";
 
-const TICK_MS = 200;
+const TICK_MS = 200, KEEP_KEY = "kennko-tables";
+/** Games on phones are kept here, so restarting the wall does not end them. */
+const keep = {
+  get() { try { return localStorage.getItem(KEEP_KEY); } catch { return null; } },
+  set(json) { try { localStorage.setItem(KEEP_KEY, json); } catch { /* full or blocked: the games go on, they just would not survive a restart */ } },
+};
 
 /**
  * wallFree: false while a quick game or its lobby has the screen. onShow(playing): a table took the screen (true once
@@ -14,7 +19,7 @@ export function createTableStage({ el, send, wallFree, sfx, onResult, onShow, ke
   // Sealed messages need https or localhost. The projector app is localhost; a browser on another address goes without.
   if (!el || !canSeal()) return null;
   const desk = createDesk({
-    send, wallFree, onResult, keepResult,
+    send, wallFree, onResult, keepResult, keep,
     onSound: (k) => { if (k === "join") sfx?.play("join"); else sfx?.playArcade?.(k); },
   });
   const { tables } = desk;

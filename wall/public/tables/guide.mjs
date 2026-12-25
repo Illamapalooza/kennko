@@ -1,16 +1,23 @@
 // The short guide shown before every game. The host, or whoever opened the lobby, can move it on or skip it.
 import { BOARD_GAMES, range, act, cat } from "./board-games.mjs";
 import { dreamCard } from "./party-games.mjs";
+import { catpoly } from "./catpoly.mjs";
 const NAMES = ["Mochi", "Biko", "Ube", "Taho", "Turon"]; // the cats in the pictures
 const G = Object.fromEntries(BOARD_GAMES.map((g) => [g.id, g]));
 const still = (id, patch) => { const s = G[id].init(2); return G[id].board({ ...s, names: NAMES, ...(typeof patch === "function" ? patch(s) : patch) }, null); };
 const at = (o) => range(64).map((i) => o[i] ?? null);
 const secret = (small, strong, li = []) => `<div class="secret"><small>${small}</small><strong>${strong}</strong>${li.length ? `<ul>${li.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}</div>`;
 const cats = (list) => `<div class="crowd">${list.map(([p, note, cls = ""]) => `<span class="${cls}">${cat(p)}<b>${NAMES[p]}</b><small>${note}</small></span>`).join("")}</div>`;
-const bomb = `<div class="bomb h1"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M62 24c4-12 16-14 24-8" fill="none" stroke="#0d1b3d" stroke-width="5" stroke-linecap="round"/><circle cx="87" cy="16" r="7" fill="#ffb830" stroke="#0d1b3d" stroke-width="3"/><path d="M22 40l2-20 15 11M61 31l15-9 1 20" fill="#0055ff" stroke="#0d1b3d" stroke-width="4" stroke-linejoin="round"/><circle cx="49" cy="60" r="33" fill="#0055ff" stroke="#0d1b3d" stroke-width="4"/><path d="M34 58v5M62 58v5M44 70q5 5 10 0" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/></svg></div>`;
 const cards = (ids, mark) => `<div class="cards">${ids.map((i) => `<figure class="${i === mark ? "real" : ""}">${dreamCard(i)}</figure>`).join("")}</div>`;
 const A = { o: 0 }, B = { o: 1 };
+const town = (patch) => { const s = catpoly.init(3); return `<div class="tyg">${catpoly.board({ ...s, ph: "roll", names: NAMES, ...patch(s) }, null)}</div>`; };
+const put = (list, o) => list.map((v, i) => o[i] ?? v);
 const GUIDES = {
+  catpoly: [
+    ["Roll and buy", "Land on a free place and buy it, or let everyone bid for it.", () => town((s) => ({ pos: [6, 13, 0], rolls: 1, dice: [2, 4], own: put(s.own, { 6: 0, 13: 1 }), log: ["Mochi buys Obrero"] }))],
+    ["Charge rent", "Cats that stop at your place pay you. Own a whole colour to add tables, then open a cafe.", () => town((s) => ({ pos: [11, 18, 5], rolls: 1, dice: [5, 2], own: put(s.own, { 17: 0, 18: 0, 19: 0 }), lv: put(s.lv, { 17: 4, 18: 5, 19: 4 }), log: ["Biko pays Mochi rent"] }))],
+    ["Trade any time", "Offer places and money to another cat, even when it is not your turn. The richest cat wins, or the last one standing.", () => town((s) => ({ pos: [39, 24, 31], rolls: 1, dice: [6, 3], own: put(s.own, { 37: 0, 39: 0, 24: 1, 21: 1, 31: 2, 32: 2, 5: 2 }), log: ["Mochi and Ube made a deal"] }))],
+  ],
   dama: [
     ["Move diagonally", "Tap a piece, then an empty square in front of it.", () => still("dama", { b: at({ 45: A, 27: B, 18: B, 54: A }), last: [54, 45] })],
     ["Jump to capture", "Jump over a rival to take it. If you can capture, you must, and you take the longest one.", () => still("dama", { b: at({ 45: A, 36: B, 18: B, 63: A }), last: [45, 27, 9] })],
@@ -37,22 +44,17 @@ const GUIDES = {
     ["Vote together", "Vote out the guilty cat to win. The guilty side wins if it catches up in numbers.", () => cats([[0, ""], [2, "3 votes", "now"], [3, "1 vote"], [4, ""]])],
   ],
   impostor: [
-    ["Everyone gets a word", "Except the impostor, who only sees the category.", () => secret("Places", "Beach")],
+    ["Everyone gets a word", "Except the impostor. It hides after you tap Got it, so nobody peeks. Tap to see it again.", () => secret("Places", "Beach")],
     ["Say one clue each", "Prove you know the word without giving it away. You get two rounds.", () => cats([[0, '"sand"'], [1, '"nice"', "now"], [2, '"waves"']])],
     ["Vote for the faker", "If caught, the impostor gets one last chance to guess the word.", () => cats([[0, ""], [1, "3 votes", "now"], [2, "1 vote"]])],
   ],
-  bomb: [
-    ["Name one thing", "It must fit the category on the wall, and nobody can repeat an answer.", () => bomb],
-    ["Pass it fast", "Say your answer, then tap Pass. The bomb jumps to the next phone.", () => cats([[0, "said it"], [1, "has it", "now"], [2, "next"]])],
-    ["Don't get caught", "If it blows up on you, you lose a life. Everyone has two. Last cat standing wins.", () => cats([[0, "2 lives"], [1, "1 life"], [2, "out", "gone"]])],
-  ],
   charades: [
     ["Act, don't talk", "Your phone shows a word. Act it out with no sounds and no pointing at things.", () => secret("Act this out", "A sleepy sloth")],
-    ["Your team guesses", "Tap They got it for a point, or Skip for a new word.", () => cats([[0, "acting", "now"], [2, "guessing"], [4, "guessing"]])],
+    ["Your team guesses", "Tap They got it for a point, or Skip for a new word. Each team has only a few skips.", () => cats([[0, "acting", "now"], [2, "guessing"], [4, "guessing"]])],
     ["Beat the clock", "Everyone gets a turn. The team with the most points wins.", () => `<div class="teams"><div class="p0"><b>Blue team</b><strong>7</strong></div><div class="p1"><b>Yellow team</b><strong>5</strong></div></div>`],
   ],
   taboo: [
-    ["Describe the word", "Get your team to say it. You can't say the word or any banned word.", () => secret("Describe this, but don't say", "Coffee", ["drink", "morning", "beans"])],
+    ["Describe the word", "Get your team to say it. You can't say the word or any banned word, and skips are limited.", () => secret("Describe this, but don't say", "Coffee", ["drink", "morning", "beans"])],
     ["Listen for slips", "The other team sees the same card. They buzz if you say a banned word and take the point.", () => cats([[0, "describing", "now"], [1, "listening"], [3, "listening"]])],
     ["Beat the clock", "Everyone gets a turn. The team with the most points wins.", () => `<div class="teams"><div class="p0"><b>Blue team</b><strong>6</strong></div><div class="p1"><b>Yellow team</b><strong>8</strong></div></div>`],
   ],
@@ -69,6 +71,7 @@ export const guided = (g) => {
   const next = (s, d) => { s.guide += d; s.gt = 0; if (s.guide >= steps.length) { delete s.guide; delete s.gt; } else s.guide = Math.max(0, s.guide); };
   return {
     ...g, steps,
+    ...(g.may ? { may: (s, p, a) => !open(s) && g.may(s, p, a) } : {}),
     init: (n, plays) => { const s = g.init(n, plays); if (!g.hosted) { s.guide = 0; s.gt = 0; } return s; },
     who: (s) => (open(s) ? [] : g.who(s)),
     tick(s, dt) { if (!open(s)) { g.tick?.(s, dt); return; } if ((s.gt += dt) >= STEP_MS) next(s, 1); },

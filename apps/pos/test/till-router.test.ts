@@ -208,4 +208,65 @@ describe('createTill router', () => {
     stop()
     sql.close()
   })
+
+  describe('taking cats out', () => {
+    const cat = (key: string) => ({ key, name: key, look: { coat: 'ginger' as const }, endsAt: '2999-01-01T00:00:00.000Z' })
+    /** A connected till with two cats in; `answer` is what the website says to a removal. */
+    async function withCats(answer: () => Promise<Response>) {
+      const asked: string[] = []
+      const { till, files, sql } = makeTill({
+        fetchFn: async (url, init) => {
+          if (init?.method !== 'DELETE') return new Response('{}', { status: 503 })
+          asked.push(`${String(url)} ${new Headers(init.headers).get('authorization')}`)
+          return answer()
+        },
+      })
+      saveDevice(files, { deviceId: 'd-1', name: 'Counter', token: TOKEN, pairedAt: T, revokedAt: null })
+      till.store.replaceVisitors([cat('v-1'), cat('v-2')])
+      const session = (await till.request({ method: 'POST', path: '/api/session', body: { pin: '1234' }, client: 'a' })).session!
+      const post = (path: string, body: unknown) => till.request({ method: 'POST', path, body, session, client: 'a' })
+      const inside = () => till.store.activeVisitors(T).map((v) => v.key)
+      return { till, sql, asked, post, inside }
+    }
+    const ok = (removed: unknown) => async () => new Response(JSON.stringify({ ok: true, removed }), { status: 200 })
+
+    it('all: tells the website, empties the list, and answers how many the website ended', async () => {
+      const x = await withCats(ok(14))
+      const res = await x.post('/api/visitors/clear', {})
+      expect(res).toMatchObject({ status: 200, body: { ok: true, removed: 14 } })
+      expect(x.asked).toEqual([`${API}/v1/checkin/visitors Bearer ${TOKEN}`])
+      expect(x.inside()).toEqual([])
+      x.sql.close()
+    })
+
+    it('one: only that cat leaves', async () => {
+      const x = await withCats(ok(true))
+      expect(await x.post('/api/visitors/remove', { key: 'v-1' })).toMatchObject({ status: 200, body: { removed: true } })
+      expect(x.asked).toEqual([`${API}/v1/checkin/visitors/v-1 Bearer ${TOKEN}`])
+      expect(x.inside()).toEqual(['v-2'])
+      x.sql.close()
+    })
+
+    it.each([
+      ['offline', async () => { throw new TypeError('fetch failed') }],
+      ['refused', async () => new Response('{}', { status: 500 })],
+    ])('%s: the cats stay in and the barista is told', async (_name, answer) => {
+      const x = await withCats(answer as () => Promise<Response>)
+      for (const [path, body] of [['/api/visitors/clear', {}], ['/api/visitors/remove', { key: 'v-1' }]] as const) {
+        const res = await x.post(path, body)
+        expect(res.status).toBe(502)
+        expect((res.body as { error: string }).error).toMatch(/still in\. Check the internet/)
+      }
+      expect(x.inside()).toEqual(['v-1', 'v-2'])
+      x.sql.close()
+    })
+
+    it('needs an open till: without a session nothing happens', async () => {
+      const x = await withCats(ok(2))
+      expect((await x.till.request({ method: 'POST', path: '/api/visitors/clear', body: {}, client: 'z' })).status).toBe(401)
+      expect(x.asked).toEqual([])
+      expect(x.inside()).toHaveLength(2)
+      x.sql.close()
+    })
+  })
 })

@@ -205,7 +205,7 @@ const impostor = {
   choices: { cat: ["Any", ...Object.keys(THINGS)], word: "text" },
   setup: (c, n, plays) => pickRow("Category", ["Any", ...Object.keys(THINGS)], c.cat, "cat") + (plays ? "<p>You are playing too, so the wall picks the word and nobody knows it early.</p>" : "") + (plays ? "" : write("word", "Or write your own word", c.word)),
   see: (s) => `<div class="secret"><small>${esc(s.c)}</small><strong>${esc(s.w)}</strong><p>${s.names[s.bad]} is the impostor</p></div>`,
-  skip(s) { if (s.ph === "clue") return impostor.act(s, impostor.turn(s), { say: "" }); if (s.ph === "guess") return impostor.act(s, s.bad, {}); for (const p of impostor.who(s)) impostor.act(s, p, {}); },
+  skip(s) { if (s.ph === "clue") return impostor.act(s, impostor.turn(s), { say: "" }); if (s.ph === "guess") return impostor.act(s, s.bad, { guess: "" }); for (const p of impostor.who(s)) impostor.act(s, p, s.ph === "vote" ? { v: -1 } : {}); },
   init(n, o = impostor.cfg(), plays = false) {
     const own = plays ? "" : o.word.trim(), c = o.cat === "Any" ? pick(Object.keys(THINGS)) : o.cat, w = own || pick(Object.keys(THINGS[c])), others = Object.keys(THINGS[c]).filter((x) => x.toLowerCase() !== w.toLowerCase());
     return { n, c: own && o.cat === "Any" ? "The host's word" : c, w, bad: rnd(n), ph: "word", did: {}, first: rnd(n), k: 0, clue: {}, hints: shuffle(THINGS[c][w] ?? VAGUE), out: -1, left: 0, opts: shuffle([w, ...shuffle(others).slice(0, 3)]) };
@@ -214,8 +214,10 @@ const impostor = {
   who: (s) => (s.ph === "clue" ? [impostor.turn(s)] : s.ph === "guess" ? [s.bad] : s.ph === "word" || s.ph === "vote" ? range(s.n).filter((p) => s.did[p] === undefined) : []),
   act(s, p, a) {
     if (!impostor.who(s).includes(p)) return;
-    if (s.ph === "clue") { s.clue[p] = a.say ?? ""; if (++s.k >= s.n * 2) { s.ph = "vote"; s.did = {}; } return; }
-    if (s.ph === "guess") { const ok = a.guess === s.w; s.ph = "end"; s.over = ok ? `${s.names[s.bad]} guessed "${s.w}" and steals the win!` : `The café wins! It was "${s.w}".`; s.winner = ok ? s.bad : undefined; return; }
+    // Each step only takes its own tap: a double tap on the last button must not use up a clue, a vote or the last guess.
+    if (s.ph === "clue") { if (a.say === undefined && a.q !== 1) return; s.clue[p] = a.say ?? ""; if (++s.k >= s.n * 2) { s.ph = "vote"; s.did = {}; } return; }
+    if (s.ph === "guess") { if (a.guess === undefined) return; const ok = a.guess === s.w; s.ph = "end"; s.over = ok ? `${s.names[s.bad]} guessed "${s.w}" and steals the win!` : `The café wins! It was "${s.w}".`; s.winner = ok ? s.bad : undefined; return; }
+    if (s.ph === "vote" && a.v === undefined) return;
     const v = a.v ?? -1;
     if (v !== -1 && !(Number.isInteger(v) && v >= 0 && v < s.n && v !== p)) return;
     s.did[p] = v;
@@ -237,54 +239,14 @@ const impostor = {
     return `<div class="party">${big(...t)}${c}</div>`;
   },
   phone(s, p) {
-    const card = `<div class="secret"><small>${esc(s.c)}</small><strong>${p === s.bad ? "You are the impostor" : esc(s.w)}</strong><p>${p === s.bad ? "Blend in. Guess the word from the clues." : "Give a clue that proves you know it, but not too obvious."}</p></div>`;
+    const say = [s.c, p === s.bad ? "You are the impostor" : s.w, p === s.bad ? "Blend in. Guess the word from the clues." : "Give a clue that proves you know it, but not too obvious."].map(esc);
+    const card = `<div class="secret"><small>${say[0]}</small><strong>${say[1]}</strong><p>${say[2]}</p></div>`;
+    const hid = `<button class="peek" data-peek="1"><span class="shut">Show my word</span><span class="open"><small>${say[0]}</small><strong>${say[1]}</strong><em>${say[2]}</em></span></button>`; // the phone opens this by itself, for a moment
     if (s.ph === "guess" && p === s.bad) return `<p class="lbl">What was the word?</p><div class="opts">${s.opts.map((g) => btn({ guess: g }, esc(g))).join("")}</div>`;
     if (s.ph === "vote" && s.did[p] === undefined) return `<p class="lbl">Who is the impostor?</p>${people(s, range(s.n).filter((q) => q !== p), {}, (q) => (s.clue[q] ? `<small>${esc(s.clue[q])}</small>` : ""))}`;
     if (s.ph === "word" && s.did[p] === undefined) return card + btn({}, "Got it", "go");
-    if (s.ph === "clue" && impostor.turn(s) === p) return `${card}<p>Say one word out loud, then tap.</p>${btn({ say: "" }, "I said my clue", "go")}`;
-    return card + wait(s.ph === "clue" ? `${s.names[impostor.turn(s)]} is giving a clue` : s.ph === "end" ? "" : "Waiting for the others");
-  },
-};
-
-// ---------- Paw Bomb ----------
-const ASK = {
-  Pinoy: ["Filipino street food", "Things in a sari-sari store", "Things your lola says", "Islands in the Philippines", "Things in a jeepney", "Teleserye titles", "Songs people sing at karaoke"],
-  Food: ["Pizza toppings", "Coffee drinks", "Things you eat with rice", "Fruits", "Ice cream flavours", "Things that are fried"],
-  Everyday: ["Reasons to be late", "Apps on your phone", "Things you bring to the beach", "Things that smell good", "Excuses for no homework", "Things that are blue"],
-  Fans: ["Basketball players", "Superheroes", "Cartoon characters", "K-pop groups", "Movies with a sequel", "Video games"],
-};
-const bomb = {
-  id: "bomb", title: "Paw Bomb", n: [3, 4, 5, 6, 7, 8], def: 5, time: "4 to 6 min", how: "Name something in the category, then pass the bomb. Nobody knows when it blows.",
-  cfg: () => ({ pack: "Any", own: [] }),
-  choices: { pack: ["Any", ...Object.keys(ASK)] },
-  seePlaying: (s) => bomb.see(s),
-  setup: (c) => pickRow("Categories", ["Any", ...Object.keys(ASK)], c.pack, "pack") + write("own", "Add your own category", "", c.own),
-  see: (s) => `<p class="lbl">${esc(bomb.ask(s))}</p>${s.ph === "go" ? `<p>Change it before the fuse is lit:</p><div class="opts">${range(3).map((i) => btn({ h: "ask", v: s.asks[(s.k + 1 + i) % s.asks.length] }, esc(s.asks[(s.k + 1 + i) % s.asks.length]))).join("")}</div>${write("live", "Write a category", "")}` : ""}`,
-  host(s, a) { if (a.h === "ask" || a.h === "live") { const v = String(a.v ?? "").trim(); if (v && s.ph === "go") { s.asks = [v, ...s.asks.filter((x) => x !== v)]; s.k = 0; } } },
-  skip: (s) => { if (s.ph === "hold") s.k++; else if (s.ph === "boom") s.left = 1; else bomb.act(s, s.at, {}); },
-  ask: (s) => s.asks[s.k % s.asks.length],
-  init: (n, c = bomb.cfg()) => ({ n, live: Array(n).fill(2), lost: [], at: rnd(n), ph: "go", asks: [...shuffle(c.own), ...shuffle(c.pack === "Any" ? Object.values(ASK).flat() : ASK[c.pack])], k: 0, left: 0, fuse: 0, total: 1, hot: 0, boom: -1 }),
-  who: (s) => (s.ph === "boom" || s.over ? [] : [s.at]),
-  next(s) { do s.at = (s.at + 1) % s.n; while (!s.live[s.at]); },
-  act(s, p, a) {
-    if (p !== s.at) return;
-    if (s.ph === "go") { s.ph = "hold"; s.fuse = s.total = 12e3 + rnd(24e3); s.held = 0; return; }
-    if (a.skip) s.k++; else if (s.held > 500) { bomb.next(s); s.held = 0; }
-  },
-  tick(s, dt) {
-    if (s.ph === "hold") { s.held += dt; s.fuse -= dt; s.hot = Math.min(3, Math.floor((1 - s.fuse / s.total) * 4)); if (s.fuse <= 0) { if (--s.live[s.at] === 0) s.lost.push(s.at); s.ph = "boom"; s.left = 3200; } return; }
-    if (s.ph !== "boom" || (s.left -= dt) > 0) return;
-    const l = range(s.n).filter((p) => s.live[p]); if (l.length === 1) { s.winner = l[0]; s.over = `${s.names[l[0]]} is the last cat standing!`; return; }
-    if (!s.live[s.at]) bomb.next(s); s.k++; s.hot = 0; s.ph = "go";
-  },
-  bot: () => ({}), pace: (s) => (s.ph === "go" ? 1500 : 1300 + rnd(2600)),
-  ranks: (s) => range(s.n).map((p) => (s.live[p] ? 1 : s.n - s.lost.indexOf(p))),
-  art: (s) => `<div class="bomb h${s.ph === "hold" ? s.hot : 0}${s.ph === "boom" ? " bang" : ""}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M62 24c4-12 16-14 24-8" fill="none" stroke="#0d1b3d" stroke-width="5" stroke-linecap="round"/><circle class="spark" cx="87" cy="16" r="7" fill="#ffb830" stroke="#0d1b3d" stroke-width="3"/><path d="M22 40l2-20 15 11M61 31l15-9 1 20" fill="#0055ff" stroke="#0d1b3d" stroke-width="4" stroke-linejoin="round"/><circle cx="49" cy="60" r="33" fill="#0055ff" stroke="#0d1b3d" stroke-width="4"/><path d="M34 58v5M62 58v5M44 70q5 5 10 0" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/></svg></div>`,
-  wall: (s) => `<div class="party">${s.ph === "boom" ? big(s.over ?? `Boom! ${s.names[s.at]} loses a life`) : big(esc(bomb.ask(s)), s.ph === "go" ? `${s.names[s.at]} lights the fuse` : `${s.names[s.at]} has the bomb`)}${bomb.art(s)}${crowd(s, range(s.n), (p) => (!s.live[p] ? "gone" : p === s.at ? "now" : ""), (p) => (s.live[p] === 2 ? "2 lives" : s.live[p] ? "1 life" : "out"))}</div>`,
-  phone(s, p) {
-    if (s.over) return wait(s.over);
-    if (p !== s.at || s.ph === "boom") return wait(s.ph === "boom" ? `It blew up on ${s.names[s.at]}!` : s.live[p] ? `${s.names[s.at]} has the bomb. Think of one!` : "You are out. Judge their answers!");
-    return `<p class="ask">${esc(bomb.ask(s))}</p>${bomb.art(s)}${s.ph === "go" ? btn({}, "Light the fuse", "go huge") : btn({}, "Said one. Pass it!", "go huge") + btn({ skip: 1 }, "New category")}`;
+    if (s.ph === "clue" && impostor.turn(s) === p) return `${hid}<p>Say one word out loud, then tap.</p>${btn({ q: 1 }, "I said my clue", "go")}`;
+    return hid + wait(s.ph === "clue" ? `${s.names[impostor.turn(s)]} is giving a clue` : s.ph === "end" ? "" : "Waiting for the others");
   },
 };
 
@@ -311,40 +273,49 @@ function buildDeck(id, pack, own, deckMap) {
   if (!fresh.length) used.clear();
   return [...custom, ...shuffle(fresh), ...shuffle(stale)];
 }
+const TEAMS = ["Blue", "Yellow"];
 const talk = (o) => {
   const g = {
-    ...o, kind: "party", team: (p) => p % 2, actor: (s) => { const side = range(s.n).filter((p) => p % 2 === s.k % 2); return side[(s.k >> 1) % side.length]; }, // sides take turns, also when one has a cat more
-    cfg: () => ({ pack: "Any", own: [], secs: 60 }),
-    choices: { pack: ["Any", ...Object.keys(o.deck)], secs: [30, 60, 90] },
-    setup: (c) => pickRow("Words", ["Any", ...Object.keys(o.deck)], c.pack, "pack") + pickRow("Seconds each", [30, 60, 90], c.secs, "secs") + write("own", o.buzz ? "Add a word: bed, sleep, soft, night" : "Add your own word", "", c.own.map((x) => [x].flat()[0])) + (o.buzz ? "<p>Write the word first, then the banned ones, with commas.</p>" : ""),
+    ...o, kind: "party", side: (s, p) => s.teams[p], actor: (s) => { const side = range(s.n).filter((p) => s.teams[p] === s.k % 2); return side[(s.k >> 1) % side.length]; }, // sides take turns, also when one has a cat more
+    cfg: (n) => ({ pack: "Any", own: [], secs: 60, skips: 3, teams: range(n).map((p) => p % 2) }),
+    choices: { pack: ["Any", ...Object.keys(o.deck)], secs: [30, 60, 90], skips: [0, 1, 3, 5] },
+    /** Why the game cannot start yet, or nothing. */
+    notReady: (c) => ([0, 1].some((q) => c.teams.filter((x) => x === q).length < 2) ? "Each team needs 2 or more cats." : ""),
+    setupAct(c, a) {
+      if (a.h === "team" && Number.isInteger(a.v) && a.v >= 0 && a.v < c.teams.length) c.teams[a.v] = 1 - c.teams[a.v];
+      if (a.h === "mix") c.teams = shuffle(range(c.teams.length).map((p) => p % 2));
+    },
+    sides: (s, teams, note) => `<div class="teams">${[0, 1].map((q) => `<div class="p${q}"><b>${TEAMS[q]} team</b>${note(q)}</div>`).join("")}</div>`,
+    wallSetup: (s) => `<div class="party">${big("The host is making the teams", "Find your cat")}${g.sides(s, s.cfg.teams, (q) => `<p class="names">${range(s.n).filter((p) => s.cfg.teams[p] === q).map((p) => `<span>${cat(p)}${s.names[p]}</span>`).join("")}</p>`)}</div>`,
+    setup: (c, n, plays, names) => `<p class="lbl">Teams. Tap a cat to switch sides</p><div class="rost">${[0, 1].map((q) => `<div class="p${q}"><b>${TEAMS[q]}</b>${range(n).filter((p) => c.teams[p] === q).map((p) => btn({ h: "team", v: p }, `${cat(p)}${names[p]}`)).join("")}</div>`).join("")}</div>${btn({ h: "mix" }, "Shuffle the teams")}` + pickRow("Words", ["Any", ...Object.keys(o.deck)], c.pack, "pack") + pickRow("Seconds each", [30, 60, 90], c.secs, "secs") + pickRow("Skips for each team, whole game", [0, 1, 3, 5], c.skips, "skips") + write("own", o.buzz ? "Add a word: bed, sleep, soft, night" : "Add your own word", "", c.own.map((x) => [x].flat()[0])) + (o.buzz ? "<p>Write the word first, then the banned ones, with commas.</p>" : ""),
     see: (s) => `<p class="lbl">${s.ph === "go" ? `The word is "${esc([s.deck[s.at % s.deck.length]].flat()[0])}"` : `${s.names[g.actor(s)]} is next`}</p>${o.buzz && s.ph === "go" ? btn({ h: "buzz" }, "Buzz! They said it", "bad") : ""}${g.seePlaying(s)}`,
     seePlaying: (s) => `<div class="fix">${[0, 1].map((q) => `<div class="p${q}"><b>${q ? "Yellow" : "Blue"} ${s.sc[q]}</b>${btn({ h: "pts", q, v: -1 }, "−1")}${btn({ h: "pts", q, v: 1 }, "+1")}</div>`).join("")}</div>`,
-    host(s, a) { if (a.h === "pts" && (a.q === 0 || a.q === 1) && Math.abs(a.v) === 1) s.sc[a.q] = Math.max(0, s.sc[a.q] + a.v); if (a.h === "buzz" && s.ph === "go" && !s.plays) g.act(s, range(s.n).find((p) => g.team(p) !== g.team(g.actor(s))), { buzz: 1 }); },
+    host(s, a) { if (a.h === "pts" && (a.q === 0 || a.q === 1) && Math.abs(a.v) === 1) s.sc[a.q] = Math.max(0, s.sc[a.q] + a.v); if (a.h === "buzz" && s.ph === "go" && !s.plays) g.act(s, range(s.n).find((p) => g.side(s, p) !== g.side(s, g.actor(s))), { buzz: 1 }); },
     skip: (s) => { if (s.ph === "ready") g.act(s, g.actor(s), {}); else s.left = 1; },
-    init: (n, c = g.cfg()) => ({ n, k: 0, pack: c.pack, secs: c.secs, sc: [0, 0], ph: "ready", deck: buildDeck(o.id, c.pack, c.own, o.deck), at: 0, got: 0, left: 0, log: "" }),
+    init: (n, c = g.cfg(n)) => ({ n, k: 0, pack: c.pack, secs: c.secs, teams: [...c.teams], skips: [c.skips, c.skips], sc: [0, 0], ph: "ready", deck: buildDeck(o.id, c.pack, c.own, o.deck), at: 0, got: 0, left: 0, log: "" }),
     who: (s) => (s.ph === "end" ? [] : [g.actor(s)]),
     act(s, p, a) {
       if (s.over) return;
-      const me = g.actor(s), tm = g.team(me);
+      const me = g.actor(s), tm = g.side(s, me);
       if (s.ph === "ready") { if (p === me) { s.ph = "go"; s.left = s.secs * 1e3; s.got = 0; s.log = ""; markCard(o.id, s.pack, s.deck[s.at % s.deck.length]); } return; }
       if (s.ph !== "go") return;
       const card = s.deck[s.at % s.deck.length], word = Array.isArray(card) ? card[0] : card;
-      if (a.buzz && g.team(p) !== tm && o.buzz) { s.sc[1 - tm]++; s.log = `Buzzed on "${esc(word)}"`; }
+      if (a.buzz && g.side(s, p) !== tm && o.buzz) { s.sc[1 - tm]++; s.log = `Buzzed on "${esc(word)}"`; }
       else if (p === me && a.ok) { s.sc[tm]++; s.got++; s.log = `Got "${esc(word)}"`; }
-      else if (p === me && a.skip) s.log = `Skipped "${esc(word)}"`; else return;
+      else if (p === me && a.skip && s.skips[tm] > 0) s.skips[tm]--, s.log = `Skipped "${esc(word)}"`; else return;
       s.at++;
       markCard(o.id, s.pack, s.deck[s.at % s.deck.length]);
     },
     tick(s, dt) {
       if (s.left <= 0 || (s.left -= dt) > 0) return;
       if (s.ph === "go") { s.at++; s.ph = "rest"; s.left = 3500; return; }
-      if (++s.k >= s.n + (s.n % 2)) { s.ph = "end"; s.over = s.sc[0] === s.sc[1] ? "It's a tie!" : `${s.sc[0] > s.sc[1] ? "Blue" : "Yellow"} team wins ${Math.max(...s.sc)} to ${Math.min(...s.sc)}!`; } else s.ph = "ready";
+      if (++s.k >= 2 * Math.max(...[0, 1].map((q) => s.teams.filter((x) => x === q).length))) { s.ph = "end"; s.over = s.sc[0] === s.sc[1] ? "It's a tie!" : `${s.sc[0] > s.sc[1] ? "Blue" : "Yellow"} team wins ${Math.max(...s.sc)} to ${Math.min(...s.sc)}!`; } else s.ph = "ready";
     },
-    bot: (s) => (s.ph === "ready" ? {} : Math.random() < 0.75 ? { ok: 1 } : { skip: 1 }), pace: (s) => (s.ph === "ready" ? 1800 : 3000 + rnd(5000)),
-    ranks: (s) => range(s.n).map((p) => (s.sc[p % 2] > s.sc[1 - (p % 2)] ? 1 : 2)),
+    bot: (s) => (s.ph === "ready" ? {} : Math.random() < 0.75 || !s.skips[g.side(s, g.actor(s))] ? { ok: 1 } : { skip: 1 }), pace: (s) => (s.ph === "ready" ? 1800 : 3000 + rnd(5000)),
+    ranks: (s) => range(s.n).map((p) => (s.sc[s.teams[p]] > s.sc[1 - s.teams[p]] ? 1 : 2)),
     wall(s) {
-      const me = g.actor(s), t = s.ph === "end" ? [s.over] : s.ph === "ready" ? [`${s.names[me]} is next`, `${g.team(me) ? "Yellow" : "Blue"} team, get ready to guess`] : s.ph === "rest" ? ["Time's up!", `${s.got} right this turn`] : [`${s.names[me]} ${o.verb}`, s.log || `${g.team(me) ? "Yellow" : "Blue"} team, shout your guesses`];
-      return `<div class="party">${big(...t)}<div class="teams">${[0, 1].map((q) => `<div class="p${q}"><b>${q ? "Yellow" : "Blue"} team</b><strong>${s.sc[q]}</strong>${range(s.n).filter((p) => g.team(p) === q).map((p) => cat(p)).join("")}</div>`).join("")}</div></div>`;
+      const me = g.actor(s), t = s.ph === "end" ? [s.over] : s.ph === "ready" ? [`${s.names[me]} is next`, `${TEAMS[g.side(s, me)]} team, get ready to guess`] : s.ph === "rest" ? ["Time's up!", `${s.got} right this turn`] : [`${s.names[me]} ${o.verb}`, s.log || `${TEAMS[g.side(s, me)]} team, shout your guesses`];
+      return `<div class="party">${big(...t)}${g.sides(s, s.teams, (q) => `<strong>${s.sc[q]}</strong>${range(s.n).filter((p) => g.side(s, p) === q).map((p) => cat(p)).join("")}<small>${s.skips[q]} skip${s.skips[q] === 1 ? "" : "s"} left</small>`)}</div>`;
     },
     phone(s, p) {
       const me = g.actor(s), c = s.deck[s.at % s.deck.length], mine = p === me;
@@ -352,8 +323,9 @@ const talk = (o) => {
       if (s.ph === "ready") return mine ? `${wait(o.brief)}${btn({}, "Start my turn", "go huge")}` : wait(`${s.names[me]} is about to start`);
       if (s.ph === "rest") return wait("Time's up!");
       const card = `<div class="secret"><small>${mine ? o.small : "Listen for these words"}</small><strong>${esc([c].flat()[0])}</strong>${Array.isArray(c) ? `<ul>${c.slice(1).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
-      if (mine) return `${card}<div class="row">${btn({ skip: 1 }, "Skip")}${btn({ ok: 1 }, "They got it", "go")}</div>`;
-      if (g.team(p) === g.team(me)) return wait("Your team is guessing. Shout it out!");
+      const left = s.skips[g.side(s, me)];
+      if (mine) return `${card}<div class="row"><button ${act({ skip: 1 })} ${left ? "" : "disabled"}>${left ? `Skip (${left} left)` : "No skips left"}</button>${btn({ ok: 1 }, "They got it", "go")}</div>`;
+      if (g.side(s, p) === g.side(s, me)) return wait("Your team is guessing. Shout it out!");
       return o.buzz ? `${card}${btn({ buzz: 1 }, "Buzz!", "bad huge")}` : wait("The other team is guessing. Stay quiet!");
     },
   };
@@ -495,6 +467,52 @@ export const DREAM_PHOTOS = [
   ["art-homer-ocean", ["crashing wave", "solitude"]],
   ["art-redon-flowers", ["mystic glow", "quiet wonder"]],
   ["art-misty-scroll", ["above the fog", "ancient mountain"]],
+  // Free to use (CC0 or public domain). Where each one came from: docs/dream-cards-credits.md
+  ["free-volcano-night", ["anger", "it was building up"]],
+  ["free-window-view", ["wish I was there", "a slow morning"]],
+  ["free-symbolic-head", ["deep in thought", "old soul"]],
+  ["free-night-cafe", ["one more round", "a messy table"]],
+  ["free-storm-dragon", ["it came from the clouds", "bad mood"]],
+  ["free-tiger-family", ["strict parent", "family photo"]],
+  ["free-jungle-fight", ["hidden trouble", "too many plants"]],
+  ["free-thin-waterfall", ["far to climb", "quiet"]],
+  ["free-ensor-garden", ["overgrown", "a lazy Sunday"]],
+  ["free-under-the-trees", ["small talk", "waiting for someone"]],
+  ["free-cat-in-box", ["my new house", "caught"]],
+  ["free-garden-cat", ["the landlord", "judging you"]],
+  ["free-owl-flight", ["too fast to see", "silent"]],
+  ["free-snow-foxes", ["what did you find", "teamwork"]],
+  ["free-arctic-fox", ["blending in", "cold stare"]],
+  ["free-pink-octopus", ["awkward", "surprise guest"]],
+  ["free-tentacles", ["too many hands", "grabby"]],
+  ["free-octopus-print", ["multitasking", "tangled"]],
+  ["free-duck-on-rock", ["small but proud", "king of the hill"]],
+  ["free-goats-in-tree", ["how did you get there", "bad idea"]],
+  ["free-lighthouse-storm", ["standing strong", "rough night"]],
+  ["free-gathering-storm", ["something is coming", "go home now"]],
+  ["free-rainy-umbrella", ["staying in", "looking up"]],
+  ["free-library-head", ["someone is watching", "please be quiet"]],
+  ["free-rover-selfie", ["lonely selfie", "new profile picture"]],
+  ["free-rover-fisheye", ["dizzy", "big nose"]],
+  ["free-dust-devil", ["just passing through", "a ghost"]],
+  ["free-red-dunes", ["thirsty", "ripples"]],
+  ["free-sea-ice", ["cracks", "a map of nowhere"]],
+  ["free-ice-swirl", ["frozen in time", "cold drink"]],
+  ["free-earth-streaks", ["so fast", "late for work"]],
+  ["free-lift-off", ["here we go", "no turning back"]],
+  ["free-moon-flag", ["I was here", "claimed"]],
+  ["free-moon-lander", ["home away from home", "tin foil"]],
+  ["free-saturn-rings", ["so close", "thin line"]],
+  ["free-sunset-launchpad", ["the night before", "big plans"]],
+  ["free-wind-machine", ["too hot", "a giant fan"]],
+  ["free-fan-wall", ["loud", "blown away"]],
+  ["free-space-monkey", ["not my idea", "brave"]],
+  ["free-three-parachutes", ["soft landing", "together"]],
+  ["free-lone-parachute", ["let go", "drifting down"]],
+  ["free-gold-suit", ["the heist", "underwater disco"]],
+  ["free-reef-from-above", ["broken pieces", "green puzzle"]],
+  ["free-scattered-reefs", ["breadcrumbs", "far apart"]],
+  ["free-blue-lagoon", ["secret pool", "an eye"]],
 ];
 const DECK_SIZE = SC.length + DREAM_PHOTOS.length;
 const photoAt = (i) => (i >= SC.length ? DREAM_PHOTOS[i - SC.length] : null);
@@ -520,15 +538,15 @@ export const dreamCard = (i) =>
         ? `<svg viewBox="0 0 120 170" role="img" aria-label="Dream card"><rect width="120" height="170" fill="${SC[i][0]}"/>${SC[i][1].map(([k, x, y, z, r = 0]) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${z})">${ART[k]}</g>`).join("")}</svg>`
         : '<svg viewBox="0 0 120 170" role="img" aria-label="Blank card"><rect width="120" height="170" fill="#fff"/></svg>';
 const dream = {
-  id: "dream", title: "Dream Cards", n: [2, 3, 4, 5, 6, 7, 8], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
-  cfg: () => ({ theme: "Anything", art: [] }),
-  choices: { theme: "text" },
+  id: "dream", title: "Dream Cards", n: [4, 5, 6, 7, 8], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
+  cfg: () => ({ theme: "Anything", goal: 30, art: [] }),
+  choices: { theme: "text", goal: [20, 30] },
   seePlaying: (s) => dream.see(s),
-  setup: (c) => pickRow("Concept for the clues", THEMES, c.theme, "theme") + write("theme", "Or write a concept", THEMES.includes(c.theme) ? "" : c.theme) + `${pad}${c.art.length ? `<div class="hand mini">${c.art.map((i) => `<span>${dreamCard(i)}</span>`).join("")}</div>` : ""}`,
+  setup: (c) => pickRow("Points to win", [20, 30], c.goal, "goal") + pickRow("Concept for the clues", THEMES, c.theme, "theme") + write("theme", "Or write a concept", THEMES.includes(c.theme) ? "" : c.theme) + `${pad}${c.art.length ? `<div class="hand mini">${c.art.map((i) => `<span>${dreamCard(i)}</span>`).join("")}</div>` : ""}`,
   see: (s) => `<p class="lbl">Concept: ${esc(s.theme)}</p>${s.ph === "tell" ? write("theme", "Change the concept", "") : ""}<p>Draw a card. It's dealt next round.</p>${pad}`,
   host(s, a) { if (a.h === "theme" && String(a.v).trim()) s.theme = String(a.v).trim().slice(0, 30); if (a.h === "drawn") s.deck.unshift(a.v); },
   skip(s) { if (s.ph === "show") { s.left = 1; return; } for (const p of dream.who(s)) dream.act(s, p, dream.bot(s, p)); },
-  init(n, c = dream.cfg()) { const all = [...c.art, ...shuffle(range(DECK_SIZE)).slice(0, Math.max(n * 4, DECK_SIZE - c.art.length))], d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)]; /* what the host drew is always in the first hands */ return { n, theme: c.theme, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
+  init(n, c = dream.cfg()) { const all = [...c.art, ...shuffle(range(DECK_SIZE)).slice(0, Math.max(n * 4, DECK_SIZE - c.art.length))], d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)]; /* what the host drew is always in the first hands */ return { n, theme: c.theme, goal: c.goal, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
   who: (s) => (s.ph === "tell" ? [s.teller] : range(s.n).filter((p) => p !== s.teller && (s.ph === "give" ? s.play[p] === undefined : s.ph === "vote" && s.vote[p] === undefined))),
   act(s, p, a) {
     if (!dream.who(s).includes(p)) return;
@@ -546,22 +564,21 @@ const dream = {
   },
   count(s) {
     const g = Array(s.n).fill(0), real = s.play[s.teller], v = Object.entries(s.vote).map(([p, c]) => [Number(p), c]), ok = v.filter(([, c]) => c === real);
-    if (v.length === 1) { if (ok.length) { g[s.teller] += 3; g[v[0][0]] += 2; } }
-    else if (!ok.length || ok.length === v.length) v.forEach(([p]) => { g[p] += 2; });
+    if (!ok.length || ok.length === v.length) v.forEach(([p]) => { g[p] += 2; });
     else { g[s.teller] += 3; ok.forEach(([p]) => { g[p] += 3; }); }
     v.forEach(([, c]) => { const o = range(s.n).find((q) => s.play[q] === c); if (o !== undefined && o !== s.teller) g[o]++; });
     s.gain = g; g.forEach((x, p) => { s.sc[p] += x; }); s.ph = "show"; s.left = 7000;
   },
   tick(s, dt) {
     if (s.ph !== "show" || s.over || (s.left -= dt) > 0) return;
-    const m = Math.max(...s.sc); if (m >= 12) { const w = range(s.n).filter((p) => s.sc[p] === m); s.over = `${w.map((p) => s.names[p]).join(" and ")} win${w.length > 1 ? "" : "s"} with ${m} points!`; if (w.length === 1) s.winner = w[0]; return; }
+    const m = Math.max(...s.sc); if (m >= s.goal) { const w = range(s.n).filter((p) => s.sc[p] === m); s.over = `${w.map((p) => s.names[p]).join(" and ")} win${w.length > 1 ? "" : "s"} with ${m} points!`; if (w.length === 1) s.winner = w[0]; return; }
     s.deck.push(...shuffle(s.row)); s.hand.forEach((h) => h.push(s.deck.shift())); Object.assign(s, { teller: (s.teller + 1) % s.n, ph: "tell", clue: "", play: {}, row: [], vote: {}, sel: Array(s.n).fill(null) });
   },
   bot(s, p) { if (s.ph === "vote") return { c: Math.random() < 0.4 ? s.play[s.teller] : pick(s.row.filter((c) => c !== s.play[p])) }; const c = pick(s.hand[p]); return s.ph === "tell" ? { c, text: pick(photoAt(c)?.[1] ?? SC[c]?.[2] ?? ["one of a kind", "a surprise"]) } : { c }; },
   pace: () => 1500 + rnd(1500),
   ranks: (s) => s.sc.map((x) => 1 + new Set(s.sc.filter((y) => y > x)).size),
   wall(s) {
-    const t = { tell: [`${s.names[s.teller]} is thinking of a clue`, s.theme === "Anything" ? "A word, a line, a song. Anything goes" : `Tonight's concept: ${esc(s.theme)}`], give: [`"${esc(s.clue)}"`, "Play a card from your phone that fits"], vote: [`"${esc(s.clue)}"`, `Which one is ${s.names[s.teller]}'s card? Vote on your phone`], show: [s.over ?? `"${esc(s.clue)}"`, s.over ? "" : `${s.names[s.teller]}'s card is marked`] }[s.ph];
+    const t = { tell: [`${s.names[s.teller]} is thinking of a clue`, s.theme === "Anything" ? "A word, a line, a song. Anything goes" : `Tonight's concept: ${esc(s.theme)}`], give: [`"${esc(s.clue)}"`, "Play a card from your phone that fits"], vote: [`"${esc(s.clue)}"`, `Which one is ${s.names[s.teller]}'s card? Vote on your phone`], show: [s.over ?? `"${esc(s.clue)}"`, s.over ? "" : `${s.names[s.teller]}'s card is marked. First to ${s.goal} points wins`] }[s.ph];
     const own = (c) => range(s.n).find((p) => s.play[p] === c);
     const cards = s.row.length ? `<div class="cards">${s.row.map((c, i) => { const o = own(c); return `<figure class="${s.ph === "show" && c === s.play[s.teller] ? "real" : ""}">${dreamCard(c)}<figcaption>${s.ph === "show" ? `${o === undefined ? "Deck" : `${s.names[o]}'s`}<s>${Object.entries(s.vote).filter(([, v]) => v === c).map(([p]) => cat(p)).join("")}</s>` : i + 1}</figcaption></figure>`; }).join("")}</div>` : `<div class="cards">${range(s.n).map((p) => `<figure class="${s.play[p] === undefined ? "empty" : "back"}"></figure>`).join("")}</div>`;
     return `<div class="party">${big(...t)}${cards}${crowd(s, range(s.n), (p) => (p === s.teller ? "now" : ""), (p) => `${s.sc[p]}${s.ph === "show" && s.gain[p] ? ` (+${s.gain[p]})` : ""}`)}</div>`;
@@ -600,7 +617,8 @@ const hosted = (g) => {
         return;
       }
       if (s.setup) {
-        if (a.h === "begin") begin(s);
+        if (a.h === "begin") { if (!g.notReady?.(s.cfg)) begin(s); }
+        else if (["team", "mix"].includes(a.h)) g.setupAct?.(s.cfg, a);
         else if (a.h === "flip") { if (Object.hasOwn(s.cfg, v) && typeof s.cfg[v] === "boolean") s.cfg[v] = !s.cfg[v]; }
         else if (a.h === "own") {
           if (!Array.isArray(s.cfg.own) || typeof v !== "string" || !v || s.cfg.own.length >= OWN_MAX) return;
@@ -615,13 +633,13 @@ const hosted = (g) => {
       else if (a.h === "skip") { s.paused = false; g.skip(s); }
       else g.host?.(s, a);
     },
-    wall: (s) => (s.setup ? `<div class="party">${big("The host is setting up", "Keep your phone in your hand")}${crowd(s, range(s.n))}</div>` : `${g.wall(s)}${s.paused ? '<div class="over"><b>Paused by the host</b></div>' : ""}`),
+    wall: (s) => (s.setup ? g.wallSetup?.(s) ?? `<div class="party">${big("The host is setting up", "Keep your phone in your hand")}${crowd(s, range(s.n))}</div>` : `${g.wall(s)}${s.paused ? '<div class="over"><b>Paused by the host</b></div>' : ""}`),
     phone: (s, p) => (s.setup ? wait("The host is setting up the game") : s.paused ? wait("Paused by the host") : g.phone(s, p)),
     hostPhone(s) {
-      if (s.setup) return `${g.setup(s.cfg, s.n, s.plays)}${btn({ h: "begin" }, "Start the game", "go huge")}`;
+      if (s.setup) { const no = g.notReady?.(s.cfg); return `${g.setup(s.cfg, s.n, s.plays, s.names)}${no ? `<p>${no}</p>` : ""}<button class="go huge" ${act({ h: "begin" })} ${no ? "disabled" : ""}>Start the game</button>`; }
       if (s.over) return `${s.plays ? "" : wait(esc(s.over))}${btn({ h: "again" }, "Play again", "go huge")}`;
       return `${s.plays ? g.seePlaying?.(s) ?? "" : g.see(s)}<div class="ctl">${btn({ h: "pause" }, s.paused ? "Resume" : "Pause")}${btn({ h: "skip" }, "Next step")}${s.left > 0 && PHASES_WITH_CLOCK.includes(s.ph) ? btn({ h: "more" }, "Add 30s") : ""}${btn({ h: "again" }, "Change setup")}</div>`;
     },
   };
 };
-export const PARTY_GAMES = [wolf, impostor, bomb, charades, taboo, dream].map(hosted);
+export const PARTY_GAMES = [wolf, impostor, charades, taboo, dream].map(hosted);

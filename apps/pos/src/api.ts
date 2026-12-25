@@ -135,6 +135,7 @@ export const api = {
   menu: () => call<Menu>('GET', '/api/menu'),
   visitors: () => call<WallVisitor[]>('GET', '/api/visitors'),
   removeVisitor: (key: string) => call<{ ok: boolean; removed: boolean }>('POST', '/api/visitors/remove', { key }),
+  clearVisitors: () => call<{ ok: boolean; removed: number }>('POST', '/api/visitors/clear', {}),
   orders: (day: string) => call<Order[]>('GET', `/api/orders?day=${day}`),
   onlineOrders: (day: string) => call<OnlineQueueOrder[]>('GET', `/api/online-orders?day=${day}`),
   createOrder: (body: unknown) => call<Order>('POST', '/api/orders', body),

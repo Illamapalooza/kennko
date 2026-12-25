@@ -127,6 +127,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     players.push({
       id: player.customerId, name: cleanName(player.name), look: cleanLook(player.look), lane, rank: lane + 1, isBot: player.isBot === true,
       down: false, presses: 0, queued: 0, fed: false, inputs: 0, seq: 0, inputAt: 0,
+      ways: [], dir: -1, // steering: where each waiting press points, and where the last one did
     });
     const autoStarted = players.length === maxPlayers();
     if (autoStarted) startCountdownNow(t);
@@ -138,7 +139,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
    * down: is the button held. presses: how many times it was pressed in total, so a lost or repeated packet never adds
    * or drops a tap.
    */
-  function input({ customerId, down, presses, seq: inSeq } = {}) {
+  function input({ customerId, down, presses, dir, seq: inSeq } = {}) {
     if (phase !== "racing") return;
     const p = players.find((x) => x.id === customerId);
     if (!p) return;
@@ -146,10 +147,12 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     const fresh = Number.isInteger(presses) ? Math.max(0, Math.min(3, presses - p.presses)) : 0;
     if (Number.isInteger(presses)) p.presses = presses;
     const held = Boolean(down);
+    const way = Number.isInteger(dir) && dir >= 0 && dir < 4 ? dir : -1;
     if (mirror) {
-      if (p.id === selfId && (fresh || held !== p.down)) taps.push({ t, down: held, pressed: fresh > 0 });
+      if (p.id === selfId && (fresh || held !== p.down)) taps.push({ t, down: held, pressed: fresh > 0, dir: way });
     } else {
       p.queued = Math.min(3, p.queued + fresh);
+      p.ways = [...p.ways, ...Array(fresh).fill(way)].slice(-3);
       p.inputs += fresh;
       if (Number.isInteger(inSeq)) p.seq = inSeq;
     }
@@ -170,9 +173,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
     if (p.down && t - p.inputAt > INPUT_STALE_MS) p.down = false;
     if (p.queued > 0) {
       p.fed = !p.fed;
-      if (p.fed) p.queued -= 1;
+      if (p.fed) { p.queued -= 1; p.dir = p.ways.shift() ?? -1; }
     } else p.fed = p.down;
-    return p.fed;
+    return { down: p.fed, dir: p.dir };
   }
 
   function finalize(t, winnerLane) {
@@ -215,7 +218,7 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   function advance(dt, self) {
     const m = run.match;
     if (settled || m.pause > 0 || m.winner !== null) return;
-    const inp = players.map((p, i) => (i === selfLane() ? self : { down: p.fed, pressed: false }));
+    const inp = players.map((p, i) => (i === selfLane() ? self : { down: p.fed, pressed: false, dir: -1 }));
     const res = run.game.step(m.state, Math.min(dt, 0.04), inp, rng.next);
     if (res !== null) settled = true;
   }
@@ -223,12 +226,13 @@ export function createMicroDuelEngine(gameId, opts = {}) {
   const ownInput = (from, to) => {
     let down = false;
     let pressed = false;
+    let dir = -1;
     for (const k of taps) {
       if (k.t > to) break;
       down = k.down;
-      if (k.t > from && k.pressed) pressed = true;
+      if (k.t > from && k.pressed) { pressed = true; dir = k.dir; }
     }
-    return { down: down || pressed, pressed };
+    return { down: down || pressed, pressed, dir };
   };
 
   let shownAt = 0;
@@ -406,8 +410,9 @@ export function createMicroDuelEngine(gameId, opts = {}) {
 /** A computer player's button, for the wall's demo, the solo games and the tests. Call it about 60 times a second. */
 export function microBotInput(match, lane, memo, rand = Math.random) {
   const game = MICRO_GAMES.find((g) => g.id === match.id);
-  const down = match.pause === 0 && match.winner === null && !match.state.out?.[lane] && Boolean(game.bot(match.state, lane, rand));
+  const move = match.pause === 0 && match.winner === null && !match.state.out?.[lane] ? game.bot(match.state, lane, rand) : game.steers ? -1 : false;
+  const down = game.steers ? move >= 0 : Boolean(move);
   if (down && !memo.down) memo.presses = (memo.presses ?? 0) + 1;
   memo.down = down;
-  return { down, presses: memo.presses ?? 0 };
+  return { down, presses: memo.presses ?? 0, dir: game.steers ? move : -1 };
 }

@@ -813,23 +813,35 @@ export function createTill(host: TillHost) {
       return done(closed)
     }
 
-    if (route === '/api/visitors/remove') {
+    // A visit has no time limit, so the website must hear of it: a cat only taken off this till's list would be back at
+    // the next sync. When the website cannot be reached the cats stay and the barista is told.
+    if (route === '/api/visitors/remove' || route === '/api/visitors/clear') {
+      const all = route === '/api/visitors/clear'
       const key = typeof body?.key === 'string' ? body.key.trim() : ''
-      if (!key || key.length > 64) return { status: 400, body: { error: 'Missing visitor key.' } }
-      const removed = store.removeVisitor(key)
-      sendWall()
-      broadcast()
+      if (!all && (!key || key.length > 64)) return { status: 400, body: { error: 'Missing visitor key.' } }
       const device = loadDevice(files)
+      let ended: unknown
       if (device && device.revokedAt === null && config.apiUrl) {
+        const path = all ? '/v1/checkin/visitors' : `/v1/checkin/visitors/${encodeURIComponent(key)}`
         try {
-          await fetchFn(`${config.apiUrl.replace(/\/+$/, '')}/v1/checkin/visitors/${encodeURIComponent(key)}`, {
+          const res = await fetchFn(`${config.apiUrl.replace(/\/+$/, '')}${path}`, {
             method: 'DELETE',
             headers: { authorization: `Bearer ${device.token}` },
+            signal: AbortSignal.timeout(10_000),
           })
+          if (!res.ok) throw new Error(String(res.status))
+          ended = ((await res.json()) as { removed?: unknown }).removed
         } catch {
-          // Local removal already applied; next sync will reconcile if offline.
+          return { status: 502, body: { error: `Could not reach Kennko, so ${all ? 'the cats are' : 'the cat is'} still in. Check the internet and try again.` } }
         }
       }
+      let removed: boolean | number
+      if (all) {
+        removed = typeof ended === 'number' ? ended : store.visitorsAt(t).length
+        store.replaceVisitors([])
+      } else removed = store.removeVisitor(key)
+      sendWall()
+      broadcast()
       return { status: 200, body: { ok: true, removed } }
     }
 

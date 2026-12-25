@@ -24,13 +24,11 @@ export type CheckinMessage = {
   link?: { href: string; label: string }
 }
 
-const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
-
 /** What the customer reads after tapping "Walk my cat in". `hidden`: Kennko has paused this cat, so "Show me on the wall" would not help. */
 export function checkinMessage(result: CheckinResult, catName: string, code?: string, hidden = false): CheckinMessage {
   if (result.status === 'ok') {
     const pts = result.pointsAwarded && result.pointsAwarded > 0 ? ` +${result.pointsAwarded} arcade pts earned!` : ''
-    const until = `Your visit lasts until ${timeFormat.format(new Date(result.endsAt))}.${pts}`
+    const until = `Your cat stays in until you take it out.${pts}`
     if (result.onWall) return { tone: 'good', title: `${catName} is walking in. Look at the wall!`, detail: until }
     if (hidden) return { tone: 'good', title: 'Checked in. Kennko has paused your cat on the wall for now.', detail: until }
     return {

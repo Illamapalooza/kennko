@@ -479,8 +479,9 @@ export const TOPICS: GuideTopic[] = [
           'On their phone they tap Walk my cat in. Their cat walks onto the wall within about 15 seconds.',
         ],
         tips: [
-          'A visit lasts 90 minutes after the last check-in or linked counter order. Then the cat walks out.',
-          'Up to 12 cats at once.',
+          'A cat stays until its owner takes it out on their phone, or you do: on the till, open Walk your cat in and tap Remove.',
+          'At closing time, tap Take all cats out in the same window. A cat left in can keep playing the Arcade from home.',
+          'The wall shows up to 12 cats at once, the newest first.',
           'Customers can turn off Show me on the wall themselves.',
         ],
         problems: [

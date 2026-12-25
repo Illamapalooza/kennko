@@ -12,6 +12,7 @@ import { createWildEngine, wildNews } from '@/lib/cafe/scene/wild.mjs'
 import { createBotDriver } from '@/lib/cafe/scene/arcade-bots.mjs'
 import { AimPad, type Aim } from './AimPad'
 import { TankStick, type TankStickValue } from './TankStick'
+import { TurnPad } from './TurnPad'
 import {
   ARCADE_W,
   ARCADE_H,
@@ -202,7 +203,7 @@ export function PhoneGameStage({
   const aimRef = useRef<Aim | null>(null)
   const walkRef = useRef<-1 | 0 | 1>(0)
   const [firstAim, setFirstAim] = useState<Aim>({ angle: -Math.PI / 4, power: 0.6 })
-  const buttonRef = useRef({ down: false, presses: 0 })
+  const buttonRef = useRef({ down: false, presses: 0, dir: -1 })
   const lastSendRef = useRef({ key: '', at: 0 })
   const botsRef = useRef<ReturnType<typeof createBotDriver> | null>(null)
   const [held, setHeld] = useState(false)
@@ -259,7 +260,7 @@ export function PhoneGameStage({
     shotsRef.current = 0
     aimRef.current = null
     walkRef.current = 0
-    buttonRef.current = { down: false, presses: 0 }
+    buttonRef.current = { down: false, presses: 0, dir: -1 }
     const eng = makeEngine(game, wallState.seed ?? 1, isDuel && !isDuelHost, cat.customerId)
     // Cat Derby adds its own computer cats; everywhere else they take a seat like anyone else.
     const seated = wallState.racers.filter((r) => isDuel || !r.isBot).sort((a, b) => a.lane - b.lane)
@@ -607,9 +608,15 @@ export function PhoneGameStage({
 
   function holdButton(down: boolean) {
     if (down === buttonRef.current.down || (down && wallState.phase !== 'racing')) return
-    buttonRef.current = { down, presses: buttonRef.current.presses + Number(down) }
+    buttonRef.current = { down, presses: buttonRef.current.presses + Number(down), dir: -1 }
     setHeld(down)
     if (down) vibrate(10)
+  }
+
+  function steer(way: number | null) {
+    if (way !== null && wallState.phase !== 'racing') return
+    buttonRef.current = { down: way !== null, presses: buttonRef.current.presses + Number(way !== null), dir: way ?? buttonRef.current.dir }
+    if (way !== null) vibrate(8)
   }
 
   const oneButton = ONE_BUTTON_GAMES.find((g) => g.id === game)
@@ -736,7 +743,7 @@ export function PhoneGameStage({
         <span>First to {hud.goal}</span>
       </div>
     )
-    rightControls = (
+    rightControls = game === 'longcats' ? <TurnPad disabled={!isRacing || hud.out} onTurn={steer} /> : (
       <button
         type="button"
         className={`pg-btn pg-btn-hold ${LANE_COLORS[inTeam ? myLane % 2 : myLane]?.button ?? 'pg-btn-primary'}${held ? ' is-pressed' : ''}`}

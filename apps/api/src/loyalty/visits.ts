@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { MAX_VISITORS, parseLook, staticWallCode, VISIT_MS, wallCode, wallMinute, WALL_CODE_LENGTH, type WallVisitor } from '@kennko/core'
+import { MAX_VISITORS, parseLook, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, WALL_CODE_LENGTH, type WallVisitor } from '@kennko/core'
 import type postgres from 'postgres'
 
 type Tx = postgres.TransactionSql
@@ -45,35 +45,22 @@ export async function codeMatches(secret: string, code: string, now: Date): Prom
 }
 
 /**
- * A check-in (Ruling 7): a visit that has ended (or none) starts over with a new key and `started_at = now`; an active
- * one keeps both. Either way the end becomes the later of the current end and `now + 90 min`. The caller holds the
- * customer lock. Answers the new end.
+ * A check-in: the cat is in until its owner takes it out (`endVisit`) or the till does (`endVisitByKey`); no clock ends
+ * it. A visit that has ended (or none) starts over with a new key; an active one keeps its key. `started_at` is always
+ * the latest check-in, so a cat whose owner has just scanned counts as the newest on a full wall. The caller holds the
+ * customer lock. Answers the end that phones, tills and walls are given.
  */
-export async function startOrExtendVisit(tx: Tx, customerId: string, now: Date): Promise<Date> {
-  const end = new Date(now.getTime() + VISIT_MS)
-  const [row] = await tx<{ ends_at: Date }[]>`
+export async function startVisit(tx: Tx, customerId: string, now: Date): Promise<Date> {
+  const end = new Date(VISIT_OPEN_UNTIL)
+  await tx`
     insert into visits as v (customer_id, visit_key, source, started_at, ends_at)
     values (${customerId}, ${randomUUID()}, 'checkin', ${now}, ${end})
     on conflict (customer_id) do update set
       visit_key  = case when v.ends_at <= ${now}::timestamptz then excluded.visit_key else v.visit_key end,
-      started_at = case when v.ends_at <= ${now}::timestamptz then excluded.started_at else v.started_at end,
-      ends_at    = greatest(v.ends_at, excluded.ends_at),
-      source     = 'checkin'
-    returning ends_at`
-  return row!.ends_at
-}
-
-/**
- * A counter sale linked to the card (Ruling 8): extends a visit that is still on at `now` to at least `now + 90 min`,
- * only while the cat's "Show me on the wall" is on. Never starts a visit; an ended one is left alone. The caller holds
- * the order and customer locks.
- */
-export async function extendActiveVisit(tx: Tx, customerId: string, now: Date): Promise<void> {
-  const end = new Date(now.getTime() + VISIT_MS)
-  await tx`
-    update visits set ends_at = greatest(ends_at, ${end}::timestamptz)
-    where customer_id = ${customerId} and ends_at > ${now}
-      and exists (select 1 from cats where cats.customer_id = ${customerId} and cats.show_on_wall)`
+      started_at = excluded.started_at,
+      ends_at    = excluded.ends_at,
+      source     = 'checkin'`
+  return end
 }
 
 /**
@@ -116,4 +103,15 @@ export async function endVisitByKey(sql: Sql, visitKey: string, now: Date): Prom
     where visit_key = ${visitKey} and ends_at > ${now}
     returning visit_key`
   return rows.length > 0
+}
+
+/** Ends every active visit (the till's "Take all cats out"). Answers how many ended. */
+export async function endAllVisits(sql: Sql, now: Date): Promise<number> {
+  const rows = await sql`
+    update visits
+    set started_at = least(started_at, ${now}::timestamptz - interval '1 millisecond'),
+        ends_at = ${now}
+    where ends_at > ${now}
+    returning visit_key`
+  return rows.length
 }

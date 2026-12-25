@@ -6,7 +6,7 @@ import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
 import { creditDailyArcadeBonus } from '../loyalty/points.js'
-import { checkinSecret, codeMatches, endVisit, endVisitByKey, startOrExtendVisit } from '../loyalty/visits.js'
+import { checkinSecret, codeMatches, endAllVisits, endVisit, endVisitByKey, startVisit } from '../loyalty/visits.js'
 import { hit } from '../rate-limit.js'
 
 const BAD_WALL_CODE = () => apiError(400, 'BAD_WALL_CODE', 'That code has changed. Scan the wall again.')
@@ -32,7 +32,7 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
       // Read again under the lock: the account may have been deleted since.
       if (!(await lockCustomer(tx, userId))) return null
       await ensureCat(tx, userId, now)
-      const endsAt = await startOrExtendVisit(tx, userId, now)
+      const endsAt = await startVisit(tx, userId, now)
       const bonus = await creditDailyArcadeBonus(tx, {
         customerId: userId,
         reason: 'checkin',
@@ -56,6 +56,13 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
   app.delete('/', requireUser(deps), async (c) => {
     const userId = c.get('userId')!
     const removed = await endVisit(deps.sql, userId, deps.now())
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true, removed })
+  })
+
+  /** Closing time: the till takes every cat out, also those past the 12 the wall shows and those set to stay home. */
+  app.delete('/visitors', requireDevice(deps), async (c) => {
+    const removed = await endAllVisits(deps.sql, deps.now())
     c.header('cache-control', 'no-store')
     return c.json({ ok: true, removed })
   })

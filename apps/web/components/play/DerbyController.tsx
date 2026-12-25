@@ -13,7 +13,7 @@ import { TablePicker, TableRoom } from './TableRoom'
 import { PhoneGameStage, type ArcadeGame, type WallGameState, type RealtimeSender } from './PhoneGameStage'
 
 type PlayMode = 'solo' | 'duel' | 'party'
-type Section = 'quick' | 'board' | 'party'
+type Section = 'quick' | 'board' | 'party' | 'night'
 
 const HERE_EVERY_MS = 8000
 const PING_EVERY_MS = 10_000
@@ -243,8 +243,22 @@ export function DerbyController({
     void seatRef.current?.say(m)
   }, [])
 
-  // The wall plays for a cat whose phone has gone quiet.
+  // At a table the phone tells the wall it is still here, and its screen stays on: people look up and talk for minutes.
   const seated = table !== null
+  useEffect(() => {
+    if (!seated || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null, done = false
+    const stayOn = async () => {
+      if (document.hidden || (lock && !lock.released)) return
+      try {
+        lock = await navigator.wakeLock.request('screen')
+        if (done) void lock.release()
+      } catch { /* low battery, or not allowed: the screen just sleeps as usual */ }
+    }
+    void stayOn()
+    document.addEventListener('visibilitychange', stayOn)
+    return () => { done = true; document.removeEventListener('visibilitychange', stayOn); void lock?.release() }
+  }, [seated])
   useEffect(() => {
     if (!seated) return
     const here = () => { if (!document.hidden) void seatRef.current?.here() }
@@ -424,7 +438,7 @@ export function DerbyController({
     )
   }
 
-  const waiting = (kind: 'board' | 'party') => (tableList?.tables ?? []).some((x) => x.phase === 'lobby' && x.players < x.max && TABLE_GAMES.some((g) => g.id === x.game && g.kind === kind))
+  const waiting = (kind: 'board' | 'party' | 'night') => (tableList?.tables ?? []).some((x) => x.phase === 'lobby' && x.players < x.max && TABLE_GAMES.some((g) => g.id === x.game && g.kind === kind))
 
   return (
     <div className="play-wrap">
@@ -455,6 +469,7 @@ export function DerbyController({
               { id: 'quick', label: 'Quick games' },
               { id: 'board', label: 'Board games' },
               { id: 'party', label: 'Party games' },
+              { id: 'night', label: 'Game Night' },
             ] as const
           ).map((x) => (
             <button key={x.id} type="button" role="tab" className="arcade-section" aria-selected={section === x.id} onClick={() => setSection(x.id)}>

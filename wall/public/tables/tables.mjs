@@ -2,13 +2,17 @@
 // phone's own screen. Phones only send taps. No page code and no network here, so tests can play whole evenings.
 import { BOARD_GAMES, cat, range, shuffle } from "./board-games.mjs";
 import { PARTY_GAMES } from "./party-games.mjs";
+import { catpoly } from "./catpoly.mjs";
 import { guided } from "./guide.mjs";
 
-export const TABLE_GAMES = [...BOARD_GAMES, ...PARTY_GAMES].map(guided);
+export const TABLE_GAMES = [...BOARD_GAMES, ...PARTY_GAMES, catpoly].map(guided);
 export const tableGame = (id) => TABLE_GAMES.find((g) => g.id === id);
 export const TABLES_MAX = 8;
-const LOBBY_MS = 5 * 60e3, OVER_MS = 90e3, GONE_MS = 3 * 60e3, AWAY_MS = 40e3, MIN_SAVED_MS = 20e3;
-const ROBOTS = [["Robo Ube", { coat: "calico" }], ["Robo Taho", { coat: "cream" }], ["Robo Biko", { coat: "tuxedo" }]];
+const LOBBY_MS = 5 * 60e3, OVER_MS = 90e3, GONE_MS = 3 * 60e3, MIN_SAVED_MS = 20e3;
+/** A Game Night table waits much longer for its phones. After QUIET_MS the others may let the computer play for a cat. */
+const LONG_MS = 25 * 60e3, QUIET_MS = 45e3, KEEP_EVERY_MS = 4000;
+const goneAfter = (g) => (g.kind === "night" ? LONG_MS : GONE_MS);
+const ROBOTS = [["Robo Ube", { coat: "calico" }], ["Robo Taho", { coat: "cream" }], ["Robo Biko", { coat: "tuxedo" }], ["Robo Mochi", { coat: "white" }], ["Robo Turon", { coat: "ginger" }]];
 
 /** Names go into the page's markup, so nothing that could be markup is left in them. */
 export const cleanName = (raw) => (String(raw ?? "").replace(/[<>&"`\\]/g, "").replace(/'/g, "’").replace(/\s+/g, " ").trim().slice(0, 16) || "Cat");
@@ -29,8 +33,8 @@ export function cleanAction(raw) {
 
 const BW = { sea: "116cqh", memory: "96cqh" };
 const clockOf = (t) => {
-  const s = t.s, g = t.g; if (!s || s.over || !g.hosted) return null;
-  if (s.guide !== undefined || s.setup || s.paused) return null;
+  const s = t.s, g = t.g; if (!s || s.over || s.guide !== undefined || s.setup || s.paused) return null;
+  if (!g.hosted) return g.clock?.(s) ?? null;
   return s.left > 0 && ["go", "talk", "night", "vote"].includes(s.ph) ? s.left : null;
 };
 /** What everyone in the shop may see. */
@@ -38,7 +42,7 @@ export function wallHtml(t) {
   const { g, s } = t;
   if (t.phase === "lobby") {
     const host = t.owner, on = t.players.map((p, i) => `<span>${cat(i)}<b>${p.name}</b><small>${p.id === host.id && g.hosted ? "host" : ""}</small></span>`).join("");
-    return `<div class="wl"><div class="wh"><b>${g.title}</b><span>${t.players.length} of ${g.n.at(-1)} cats</span></div><div class="party"><h3>Join on your phone</h3><p>Open the Arcade, tap ${g.hosted ? "Party" : "Board"} games, then Join. ${host.name} starts the game${t.players.length < g.n[0] ? ` with ${g.n[0]} or more cats` : ""}.</p><div class="crowd">${on}</div></div></div>`;
+    return `<div class="wl"><div class="wh"><b>${g.title}</b><span>${t.players.length} of ${g.n.at(-1)} cats</span></div><div class="party"><h3>Join on your phone</h3><p>Open the Arcade, tap ${{ board: "Board games", party: "Party games", night: "Game Night" }[g.kind]}, then Join. ${host.name} starts the game${t.players.length < g.n[0] ? ` with ${g.n[0]} or more cats` : ""}.</p><div class="crowd">${on}</div></div></div>`;
   }
   if (s.guide !== undefined) return g.guideWall(s);
   if (g.wall) return `<div class="wl"><div class="wh"><b>${g.title}</b><span class="clk" hidden></span></div>${g.wall(s)}</div>`;
@@ -46,12 +50,15 @@ export function wallHtml(t) {
   return `<div class="wl"><div class="wh"><b>${g.title}</b><span>${s.over ?? g.say(s)}</span></div><div class="wb"><div class="brd" style="--bw:${BW[g.id] ?? "78cqh"}">${g.board(s, null)}</div><div class="ppls">${list}</div></div></div>`;
 }
 
-export function createTables({ now = () => Date.now(), newId = () => crypto.randomUUID(), wallFree = () => true, onResult, onSound } = {}) {
-  let tables = [], shown = null; // shown: the id of the board table on the wall
+export function createTables({ now = () => Date.now(), newId = () => crypto.randomUUID(), wallFree = () => true, onResult, onSound, keep = null } = {}) {
+  let tables = [], shown = null, keptAt = 0, kept = ""; // shown: the id of the board table on the wall
   const isOwner = (t, id) => t.owner.id === id;
   const tableOf = (id) => tables.find((t) => isOwner(t, id) || t.players.some((p) => p.id === id && !p.robot));
   const party = () => tables.find((t) => t.g.hosted);
   const drop = (t) => { tables = tables.filter((x) => x !== t); if (shown === t.id) shown = null; };
+  /** Computer cats that will sit down when the table starts. The owner can change it for games that say how many to fill. */
+  const botsOf = (t) => (t.g.fill ? Math.min(t.g.n.at(-1) - t.players.length, t.bots ?? Math.max(0, t.g.fill - t.players.length)) : 0);
+  const quiet = (t, p) => t.phase === "play" && t.g.kind === "night" && !t.players[p].robot && !t.players[p].left && now() - (t.seen[t.players[p].id] ?? 0) > QUIET_MS;
   const seatOf = (t, id) => t.players.findIndex((p) => p.id === id && !p.robot);
 
   function open(who, m) {
@@ -77,36 +84,37 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     const { g } = t;
     if (t.phase !== "lobby") return null;
     if (g.hosted && t.players.length < g.n[0]) return `${g.title} needs ${g.n[0]} or more players.`;
-    const seats = shuffle(t.players);
-    if (!g.hosted) for (let k = 0; seats.length < g.n[0]; k++) seats.push({ id: `robot-${k}`, name: ROBOTS[k][0], look: ROBOTS[k][1], robot: true });
-    t.players = seats; deal(t);
+    const seats = shuffle(t.players), size = Math.max(g.n[0], seats.length + botsOf(t));
+    if (!g.hosted) for (let k = 0; seats.length < size; k++) seats.push({ id: `robot-${k}`, name: ROBOTS[k][0], look: ROBOTS[k][1], robot: true });
+    t.players = g.fill ? shuffle(seats) : seats; deal(t);
     return null;
   }
   function deal(t) {
     const { g } = t;
     t.s = g.init(t.players.length, t.plays);
     Object.assign(t.s, { names: t.players.map((p) => p.name), boss: g.hosted ? "H" : t.players.findIndex((p) => p.id === t.owner.id) });
-    Object.assign(t, { phase: "play", cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null });
+    Object.assign(t, { phase: "play", cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null, cover: {} });
     onSound?.("go");
   }
   function act(t, seat, raw) {
     if (t.phase === "lobby") return;
     const { g } = t;
     let a = cleanAction(raw);
-    if (!a.g && seat !== "H" && !g.who(t.s).includes(seat)) {
+    const side = seat !== "H" && Boolean(g.may?.(t.s, seat, a)); // reading the board or preparing a trade never holds up a turn
+    if (!side && !a.g && seat !== "H" && !g.who(t.s).includes(seat)) {
       if (g.id !== "taboo" || !a.buzz) return;
       a = { buzz: 1 }; // the one thing a cat may do out of turn, and nothing else may ride along with it
     }
-    apply(t, seat, a);
+    apply(t, seat, a, side);
   }
   /** A move is played on a copy, so one that fails leaves the game as it was. */
-  function apply(t, seat, a) {
+  function apply(t, seat, a, side = false) {
     const next = structuredClone(t.s), before = t.s;
     try { t.g.act(next, seat, a); } catch (err) { console.warn("[tables] move refused", t.g.id, err?.message); return; }
     if (!a.g && seat !== "H" && !t.players[seat].robot && !t.players[seat].left) t.acts[seat] = (t.acts[seat] ?? 0) + 1;
     if (before.setup && !next.setup) { t.began = null; t.saved = false; t.acts = {}; t.phase = "play"; }
     if (next.setup) t.phase = "play";
-    t.s = next; t.cool = t.g.pace?.(next) ?? 700 + Math.random() * 500; t.at = now();
+    t.s = next; if (!side) t.cool = t.g.pace?.(next) ?? 700 + Math.random() * 500; t.at = now();
   }
   function leave(t, id) {
     const seat = seatOf(t, id), own = isOwner(t, id);
@@ -139,6 +147,25 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     }, t.id);
   }
 
+  /** Games on phones outlive a restart of the wall: what is on each table is kept on this device. */
+  function keepTables() {
+    if (!keep || now() - keptAt < KEEP_EVERY_MS) return;
+    keptAt = now();
+    const json = JSON.stringify(tables.filter((t) => !t.g.hosted && t.phase === "play").map(({ g, ...t }) => ({ ...t, game: g.id })));
+    if (json !== kept) { kept = json; keep.set(json); }
+  }
+  function bringBack() {
+    try {
+      for (const { game, ...t } of JSON.parse(keep?.get() || "[]")) {
+        const g = tableGame(game), last = Math.max(...Object.values(t.seen));
+        if (!g || g.hosted || t.phase !== "play" || !(now() - last < goneAfter(g))) continue;
+        if (t.s.guide === undefined && g.phone) t.players.forEach((_, p) => g.phone(t.s, p)); // one kept by an older wall that no longer fits throws here and is left behind
+        tables.push({ ...t, g });
+      }
+    } catch (err) { console.warn("[tables] kept games not opened", err?.message); }
+  }
+  bringBack();
+
   return {
     /** A message whose sender the caller has already checked. Returns text to show that phone when it was refused. */
     message(who, m) {
@@ -149,8 +176,11 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
       if (m.t === "join") return join(who, m);
       if (!t) return null;
       const own = isOwner(t, who.id), seat = seatOf(t, who.id);
+      if (seat >= 0 && t.cover?.[seat]) delete t.cover[seat]; // the phone is back, so its cat plays for itself again
       if (m.t === "leave") leave(t, who.id);
       else if (m.t === "start" && own) return start(t);
+      else if (m.t === "bots" && own && t.g.fill && t.phase === "lobby" && (m.v === 1 || m.v === -1)) t.bots = Math.max(0, Math.min(t.g.n.at(-1) - t.players.length, botsOf(t) + m.v));
+      else if (m.t === "cover" && seat >= 0 && Number.isInteger(m.seat) && t.players[m.seat] && quiet(t, m.seat)) t.cover[m.seat] = true;
       else if (m.t === "plays" && own && t.g.hosted && t.phase === "lobby") {
         if (t.plays && seat >= 0) t.players.splice(seat, 1); else if (!t.plays && t.players.length < t.g.n.at(-1)) t.players.unshift(t.owner); else return null;
         t.plays = !t.plays;
@@ -165,7 +195,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
       const at = now();
       for (const t of [...tables]) {
         const last = Math.max(...Object.values(t.seen));
-        if (at - last > GONE_MS || (t.phase === "lobby" && at - t.at > LOBBY_MS) || (t.phase === "over" && at - t.at > OVER_MS)) { drop(t); continue; }
+        if (at - last > goneAfter(t.g) || (t.phase === "lobby" && at - t.at > LOBBY_MS) || (t.phase === "over" && at - t.at > OVER_MS)) { drop(t); continue; }
         if (t.g.hosted && at - (t.seen[t.owner.id] ?? 0) > GONE_MS) { drop(t); continue; }
         if (t.phase !== "play") continue;
         const { g, s } = t;
@@ -174,12 +204,13 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
           if (t.began === null && s.guide === undefined && !s.setup) t.began = at;
           const who = s.over ? [] : g.who(s);
           if (!s.over && who.length) {
-            const auto = who.filter((p) => { const x = t.players[p]; return x.robot || x.left || (g.hosted && at - (t.seen[x.id] ?? 0) > AWAY_MS); });
-            if (auto.length && (t.cool -= dt) <= 0) { const p = auto[0], n = t.acts[p]; apply(t, p, g.bot(s, p)); if (n === undefined) delete t.acts[p]; else t.acts[p] = n; }
+            const auto = who.filter((p) => { const x = t.players[p]; return x.robot || x.left || t.cover?.[p]; }); // never for a phone that only went dark while people talk: the host has Next step
+            if (auto.length && (t.cool -= dt) <= 0) { const p = auto[Math.floor(Math.random() * auto.length)], n = t.acts[p]; apply(t, p, g.bot(s, p)); if (n === undefined) delete t.acts[p]; else t.acts[p] = n; }
           }
         } catch (err) { console.error("[tables] game stopped", g.id, err); drop(t); continue; }
         if (t.s.over && !t.saved) { t.hadRobot = t.players.some((p) => p.robot); t.phase = "over"; t.at = at; save(t); }
       }
+      keepTables();
     },
     /** The games anyone in the shop may see or join. No ids of people. */
     list: () => tables.map((t) => ({ id: t.id, game: t.g.id, phase: t.phase, host: t.owner.name, players: t.players.length, max: t.g.n.at(-1) })),
@@ -197,11 +228,12 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
         table: t.id, game: g.id, title: g.title, kind: g.kind, phase: t.phase, own, seat, hosting: own && g.hosted, plays: t.plays,
         players: t.players.map((p) => ({ name: p.name, look: p.look })), host: t.owner.name, min: g.n[0], max: g.n.at(-1), shown: shown === t.id,
       };
-      if (t.phase === "lobby") return base;
+      if (t.phase === "lobby") return g.fill ? { ...base, bots: botsOf(t) } : base;
+      const still = range(t.players.length).filter((p) => p !== seat && quiet(t, p)).map((p) => ({ seat: p, name: t.players[p].name, covered: Boolean(t.cover?.[p]) }));
       const guide = s.guide !== undefined, over = Boolean(s.over), me = seat >= 0 ? seat : null;
       const mine = me === null ? "" : guide ? "" : g.phone ? g.phone(s, me) : g.board(s, me) + (g.extra ? g.extra(s, me) : "") + (over ? `<p class="lbl">${s.over}</p>` : `<p class="say">${g.say(s)}</p>`);
       const ctl = guide ? g.guidePhone(s, own && g.hosted ? "H" : me) : own && g.hosted ? g.hostPhone(s) : "";
-      return { ...base, html: mine, control: ctl, over, short: over && Boolean(t.short), setup: Boolean(s.setup), turn: !over && !guide && me !== null && g.who(s).includes(me) };
+      return { ...base, html: mine, control: ctl, over, short: over && Boolean(t.short), setup: Boolean(s.setup), ...(still.length ? { quiet: still } : {}), turn: !over && !guide && me !== null && g.who(s).includes(me) };
     },
     reset() { tables = []; shown = null; },
   };

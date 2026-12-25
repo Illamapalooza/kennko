@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto'
-import { formatPublicCode, makePublicCode, wallCode, wallMinute, type CounterOrderPayload, type ImportOrder, type ImportShift, type PushResponse } from '@kennko/core'
+import { type CounterOrderPayload, formatPublicCode, type ImportOrder, type ImportShift, makePublicCode, type PushResponse, VISIT_OPEN_UNTIL, wallCode, wallMinute } from '@kennko/core'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
 import type { Hono } from 'hono'
 import type postgres from 'postgres'
@@ -765,16 +765,15 @@ describe('every route as kennko_api', () => {
     // A customer from before the cats deploy: check-in gives them a cat too.
     await asSuper(() => db.sql`delete from cats where customer_id = ${scanner}`)
     const code = await wallCode(row!.checkin_secret, wallMinute(NOW.getTime()))
-    const end = new Date(NOW.getTime() + 90 * 60_000).toISOString()
+    const end = VISIT_OPEN_UNTIL
     expect(await ok('POST', '/v1/checkin', jwt, { code })).toEqual({ endsAt: end, onWall: true, pointsAwarded: 15 })
     const [visit] = await asSuper(() => db.sql<{ visit_key: string }[]>`select visit_key from visits where customer_id = ${scanner}`)
     const state = await ok('GET', '/v1/sync/pull', deviceToken)
     expect((state.visitors as { key: string; endsAt: string }[]).find((v) => v.key === visit!.visit_key)?.endsAt).toBe(end)
 
-    // A counter sale linked to the card extends the visit.
+    // A counter sale linked to the card leaves the visit as it is.
     const bare = (await asSuper(() => db.sql<{ public_code: string }[]>`select public_code from customers where id = ${scanner}`))[0]!
       .public_code
-    await asSuper(() => db.sql`update visits set ends_at = ${new Date(NOW.getTime() + 10 * 60_000)} where customer_id = ${scanner}`)
     const [open] = await asSuper(() => db.sql<{ id: string }[]>`select id from shifts where device_id = ${deviceId} and closed_at is null`)
     const sale = orderCreated({ shiftId: open!.id, ticketNumber: 61, menuVersion: null }, { staffId: BARISTA })
     const res = await push([sale, customerLinked({ orderId: sale.payload.orderId, publicCode: formatPublicCode(bare) }, { staffId: BARISTA })])

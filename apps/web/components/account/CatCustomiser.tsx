@@ -8,7 +8,6 @@ import { CatCanvas } from './CatCanvas'
 
 type Customer = NonNullable<MeView['customer']>
 
-const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
 
 export function CatCustomiser({ cat, owned, points, catalogue }: {
   cat: Customer['cat']
@@ -66,7 +65,7 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
         <p className="account-note" role="status">Kennko has paused your cat on the wall for now.</p>
       ) : cat.visitEndsAt ? (
         <p className="account-note" role="status">
-          Your cat is at Kennko until {timeFormat.format(new Date(cat.visitEndsAt))}
+          Your cat is at Kennko. It stays until you take it out.
         </p>
       ) : null}
 

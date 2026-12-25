@@ -2,6 +2,7 @@
 // Every game is { id, title, how, init, step, bot }. Its state is plain JSON, so one phone can referee and send it on.
 // grows: lists of trails, where each trail gets longer as the round goes on.
 // lists: the numbers each item holds, for lists that start a round empty ("o" is the lane that owns it).
+// steers: the button also says which way: 0 right, 1 down, 2 left, 3 up. Its bot() returns that way, or -1 for no press.
 // step() returns the lane that scored, "draw", or null. init() also gets the state of the round before, if there was one. Zero DOM/network dependencies.
 import { WHY_TEXT, pickleball } from "./pickleball.mjs";
 import { PACE_PX, TOP_PACE, TRACKS, trackOf } from "./tracks.mjs";
@@ -120,7 +121,7 @@ const toss = {
  * Paper Planes: every plane spins while it floats; tap to dash the way it points. Planes push each other when they bump. Nobody can shoot until they fly into a bubble.
  * Each bubble holds one item: three shots, a paper ball that rolls on from where the bubble was, or a ring of shots.
  */
-export const PLANE_TUNING = { dash: 88, spin: 2.2, shot: 46, ball: 42, bump: 1.1, bubbleEvery: 5 };
+export const PLANE_TUNING = { dash: 88, spin: 2.2, shot: 58, shotLasts: 5, ball: 42, bump: 1.1, bubbleEvery: 5 };
 export const BUBBLES_MAX = 3;
 export const ITEM = { shots: 0, ball: 1, ring: 2 };
 export const BALL_ARMS_S = 1.2; // the thrower is safe from its own ball for this long
@@ -157,7 +158,7 @@ const planes = {
       o.y = SKY_TOP + ((o.y + Math.sin(a) * v * dt - SKY_TOP + sky.h) % sky.h);
     };
     const gap = (a, b) => Math.hypot(...planes.toward(s, a, b));
-    const shoot = (i, p, a) => s.beans.push({ o: i, x: p.x + Math.cos(a) * 11, y: p.y + Math.sin(a) * 11, a, l: 3.2 });
+    const shoot = (i, p, a) => s.beans.push({ o: i, x: p.x + Math.cos(a) * 11, y: p.y + Math.sin(a) * 11, a, l: T.shotLasts });
 
     s.next -= dt;
     if (s.next <= 0) {
@@ -207,13 +208,12 @@ const planes = {
       if (t >= 0) hit[t] = true;
       return t < 0 && b.l > 0;
     });
-    s.balls = s.balls.filter((b) => {
+    // An asteroid stays until the round ends. Its l never runs down: walls not updated yet still ask for the number.
+    for (const b of s.balls) {
       fly(b, b.a, T.ball);
-      b.l -= dt;
       b.t += dt;
       s.p.forEach((p, i) => { if (!s.out[i] && (i !== b.o || b.t > BALL_ARMS_S) && gap(p, b) < 16) hit[i] = true; });
-      return b.l > 0;
-    });
+    }
     if (!hit.some(Boolean)) return null;
     hit.forEach((h, i) => { if (h) s.out[i] = true; });
     return lastIn(s.out);
@@ -324,21 +324,27 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const longCells = (s) => new Set(s.body.flat().map(([x, y]) => y * 64 + x));
 const longFree = (s, cells, x, y) => { const g = longGrid(s.body.length); return x >= 0 && y >= 0 && x < g.cols && y < g.rows && !cells.has(y * 64 + x); };
 const longcats = {
-  grows: ["body"], id: "longcats", title: "Long Cats", how: "Tap to turn right. Do not bump into anyone.", party: true,
+  grows: ["body"], id: "longcats", title: "Long Cats", how: "Slide or tap an arrow to turn. Do not bump into anyone.", party: true, steers: true,
   init: (rand, n = 2) => {
     const d = deal(rand);
     const at = n > 2 ? d.map((k) => LONG_STARTS[k]) : [[4, 4, 0], [29, 9, 2]];
-    return { c: 0.6, d: seats(n, (i) => at[i][2]), turn: seats(n, () => 0), out: seats(n, () => false), body: seats(n, (i) => [[at[i][0], at[i][1]]]) };
+    return { c: 0.6, d: seats(n, (i) => at[i][2]), turn: seats(n, () => -1), then: seats(n, () => -1), // the next two turns, -1 for none
+      out: seats(n, () => false), body: seats(n, (i) => [[at[i][0], at[i][1]]]) };
   },
   step(s, dt, inp) {
-    s.turn.forEach((n, i) => { if (inp[i].pressed) s.turn[i] = Math.min(2, n + 1); });
+    // Two quick turns, such as up then back the other way, both count.
+    inp.forEach(({ pressed, dir }, i) => { if (!pressed || !(dir >= 0)) return; if (s.turn[i] < 0) s.turn[i] = dir; else if (s.turn[i] !== dir) s.then[i] = dir; });
     s.c -= dt;
     if (s.c > 0) return null;
     s.c = 0.11;
     const cells = longCells(s);
     const heads = s.body.map((body, i) => {
       if (s.out[i]) return null;
-      if (s.turn[i] > 0) { s.turn[i] -= 1; s.d[i] = (s.d[i] + 1) % 4; }
+      while (s.turn[i] >= 0) {
+        const way = s.turn[i];
+        s.turn[i] = s.then[i]; s.then[i] = -1;
+        if (way % 2 !== s.d[i] % 2) { s.d[i] = way; break; } // a cat cannot turn straight back into itself
+      }
       const [hx, hy] = body[body.length - 1];
       return [hx + DIRS[s.d[i]][0], hy + DIRS[s.d[i]][1]];
     });
@@ -348,13 +354,13 @@ const longcats = {
     return lastIn(s.out);
   },
   bot(s, i, rand) {
-    if (s.turn[i] > 0) return false;
+    if (s.turn[i] >= 0) return -1;
     const cells = longCells(s);
     const [x, y] = s.body[i][s.body[i].length - 1];
     const room = (d) => { let n = 0; while (n < 12 && longFree(s, cells, x + DIRS[d][0] * (n + 1), y + DIRS[d][1] * (n + 1))) n++; return n; };
     const ahead = room(s.d[i]);
-    const right = room((s.d[i] + 1) % 4);
-    return (ahead < 2 && right > 0) || (right > ahead && rand() < 0.03);
+    const [best, space] = [1, 3].map((k) => (s.d[i] + k) % 4).map((d) => [d, room(d)]).sort((a, b) => b[1] - a[1] || rand() - 0.5)[0];
+    return (ahead < 2 && space > ahead) || (space > ahead && rand() < 0.03) ? best : -1;
   },
 };
 
@@ -474,10 +480,12 @@ export function createMicroMatch(id, rand = Math.random, cats = 2) {
     game,
     match: m,
     goal,
-    step(dt, down) {
+    /** buttons: for each cat true or false, or { down, dir } in a game that steers. */
+    step(dt, buttons) {
       if (m.winner !== null) return m;
-      const inp = was.map((held, i) => ({ down: Boolean(down[i]), pressed: Boolean(down[i]) && !held }));
-      was.forEach((_, i) => { was[i] = Boolean(down[i]); });
+      const on = was.map((_, i) => Boolean(buttons[i]?.down ?? buttons[i]));
+      const inp = was.map((held, i) => ({ down: on[i], pressed: on[i] && !held, dir: buttons[i]?.dir ?? -1 }));
+      on.forEach((x, i) => { was[i] = x; });
       m.left = Math.max(0, m.left - dt);
       if (m.left === 0) m.over = (m.over ?? 0) + dt;
       if (m.pause > 0) {

@@ -5,6 +5,7 @@ import { ONE_BUTTON_GAMES, type CatLook, type OneButtonGameId } from '@kennko/co
 import { createMicroMatch, pointsToWin } from '@/lib/cafe/scene/micro-games.mjs'
 import { microBotInput } from '@/lib/cafe/scene/micro-duel.mjs'
 import { drawMicroFrame } from '@/lib/cafe/scene/micro-render.mjs'
+import { TurnPad } from './TurnPad'
 import { HOUSE_CATS } from '@/lib/cafe/scene/derby.mjs'
 
 export type SoloDuelResult = { game: OneButtonGameId; score: number; won: boolean; startedAt: number; presses: number }
@@ -23,7 +24,7 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
   const [game, setGame] = useState<OneButtonGameId>('shootout')
   const [held, setHeld] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const buttonRef = useRef({ down: false, tapped: false, presses: 0 })
+  const buttonRef = useRef({ down: false, tapped: false, presses: 0, ways: [] as number[] })
   const lookRef = useRef(cat.look)
   const finishRef = useRef(onFinish)
   useEffect(() => {
@@ -41,14 +42,18 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
       draw(0)
       return
     }
-    buttonRef.current = { down: false, tapped: false, presses: 0 }
+    buttonRef.current = { down: false, tapped: false, presses: 0, ways: [] }
     const startedAt = Date.now()
     const memo = {}
+    let turning = false
     let last = performance.now()
     let raf = requestAnimationFrame(function loop(now: number) {
       const button = buttonRef.current
+      // Every new arrow is its own short press, even when the thumb slides from one to the next.
+      turning = !turning && button.ways.length > 0
+      const dir = turning ? button.ways.shift()! : -1
       // A tap shorter than one frame still counts.
-      step(Math.min(0.08, Math.max(0, (now - last) / 1000)), [button.down || button.tapped, microBotInput(match, 1, memo).down])
+      step(Math.min(0.08, Math.max(0, (now - last) / 1000)), [{ down: turning || button.down || button.tapped, dir }, microBotInput(match, 1, memo)])
       button.tapped = false
       last = now
       draw(now)
@@ -64,8 +69,14 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
   function hold(down: boolean) {
     const button = buttonRef.current
     if (down === button.down) return
-    buttonRef.current = { down, tapped: button.tapped || down, presses: button.presses + Number(down) }
+    buttonRef.current = { ...button, down, tapped: button.tapped || down, presses: button.presses + Number(down) }
     setHeld(down)
+  }
+
+  function steer(way: number | null) {
+    if (way === null) return
+    const button = buttonRef.current
+    buttonRef.current = { ...button, presses: button.presses + 1, ways: [...button.ways, way].slice(-3) }
   }
 
   return (
@@ -82,7 +93,7 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
       )}
       <p className="arcade-how">{info.how}</p>
       <canvas ref={canvasRef} width={288} height={152} aria-label={`${info.title} game screen`} />
-      {running ? (
+      {running && game === 'longcats' ? <TurnPad disabled={false} onTurn={steer} /> : running ? (
         <button
           type="button"
           className={`pg-btn pg-btn-primary pg-btn-hold${held ? ' is-pressed' : ''}`}

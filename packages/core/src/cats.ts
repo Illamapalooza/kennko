@@ -5,7 +5,8 @@ export const STARTER_COATS = ['ginger', 'tabby', 'black', 'cream']
 export const STARTER_CAT_NAMES = ['Mochi', 'Kape', 'Biko', 'Ube', 'Turon', 'Latte', 'Mango', 'Puto']
 
 export const CAT_NAME_MAX = 16
-export const VISIT_MS = 5_400_000
+/** A visit has no time limit: it ends when the owner takes the cat out, or the till does. Until then it "ends" here. */
+export const VISIT_OPEN_UNTIL = '2999-01-01T00:00:00.000Z'
 export const MAX_VISITORS = 12
 export const CHECKINS_PER_MINUTE = 6
 export const CHECKIN_URL = 'https://kennkokape.com/here'

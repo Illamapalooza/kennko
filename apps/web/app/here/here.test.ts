@@ -25,12 +25,12 @@ describe('hereNextPath', () => {
 })
 
 describe('checkinMessage', () => {
-  const at = '2026-11-21T07:30:00.000Z' // 3:30 PM Manila
-  it('on the wall: the cat walks in, with the end time', () => {
+  const at = '2999-01-01T00:00:00.000Z'
+  it('on the wall: the cat walks in, and stays until it is taken out', () => {
     const m = checkinMessage({ status: 'ok', onWall: true, endsAt: at }, 'Mochi')
     expect(m.tone).toBe('good')
     expect(m.title).toBe('Mochi is walking in. Look at the wall!')
-    expect(m.detail).toMatch(/3:30\s?PM/i)
+    expect(m.detail).toBe('Your cat stays in until you take it out.')
     expect(m.link).toBeUndefined()
   })
   it('staying home: checked in, with a link to turn the wall on', () => {

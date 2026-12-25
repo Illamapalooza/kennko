@@ -8,7 +8,7 @@ import { INK_NAMES, INKS, lineAttrs, POINTS_MAX } from '@/lib/cafe/tables/stroke
 import type { TableList, TableView } from '@/lib/cafe/tables/link.mjs'
 
 type Say = (m: Record<string, unknown>) => void
-type Kind = 'board' | 'party'
+type Kind = 'board' | 'party' | 'night'
 
 const buzz = (ms: number) => {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms)
@@ -28,7 +28,7 @@ export function TablePicker({ kind, list, arcadeBusy, say }: { kind: Kind; list:
   function start() {
     buzz(15)
     setOpening(true)
-    say({ t: 'open', game: game.id, plays: kind === 'board' || plays })
+    say({ t: 'open', game: game.id, plays: kind !== 'party' || plays })
     setTimeout(() => setOpening(false), 1500) // a lost message leaves the button ready to try again
   }
 
@@ -47,7 +47,7 @@ export function TablePicker({ kind, list, arcadeBusy, say }: { kind: Kind; list:
           ))}
         </ul>
       ) : null}
-      <div className={`arcade-games${kind === 'board' ? ' is-two' : ''}`} role="group" aria-label="Choose a game">
+      <div className={`arcade-games${kind === 'party' ? '' : ' is-two'}`} role="group" aria-label="Choose a game">
         {games.map((g) => (
           <button key={g.id} type="button" className="arcade-game" aria-pressed={game.id === g.id} onClick={() => setPicked(g.id)}>
             <span aria-hidden="true">{g.icon}</span>
@@ -83,6 +83,8 @@ export function TablePicker({ kind, list, arcadeBusy, say }: { kind: Kind; list:
   )
 }
 
+const PEEK_MS = 5000
+
 /** Markup from the wall, with its taps and small forms sent back. What someone is typing survives a redraw. */
 function Screen({ html, act }: { html: string; act: (a: Record<string, unknown>) => void }) {
   const box = useRef<HTMLDivElement>(null)
@@ -104,7 +106,18 @@ function Screen({ html, act }: { html: string; act: (a: Record<string, unknown>)
     if (key) Array.from(el.querySelectorAll<HTMLElement>('[data-a]')).find((b) => b.dataset.a === key)?.focus({ preventScroll: true })
   }, [html])
 
+  const hide = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(hide.current), [])
+  /** A secret opens for a moment, then hides itself again. A redraw hides it too. */
+  function peek(b: Element, open: boolean) {
+    clearTimeout(hide.current)
+    b.classList.toggle('is-open', open)
+    b.setAttribute('aria-expanded', String(open))
+    if (open) hide.current = setTimeout(() => peek(b, false), PEEK_MS)
+  }
   function tap(e: MouseEvent) {
+    const secret = (e.target as Element).closest('[data-peek]')
+    if (secret) return peek(secret, !secret.classList.contains('is-open'))
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-a]')
     if (!b || b.disabled) return
     buzz(8)
@@ -203,6 +216,13 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
       </header>
       {note ? <p className="order-error" role="alert">{note}</p> : null}
 
+      {(view.quiet ?? []).map((q) => (
+        <div key={q.seat} className="table-quiet" role="status">
+          <span>{q.covered ? `The computer is playing for ${q.name} until they are back.` : `${q.name}'s phone has gone quiet.`}</span>
+          {q.covered || view.seat < 0 ? null : <button type="button" className="table-btn" onClick={() => say({ t: 'cover', seat: q.seat })}>Let the computer play</button>}
+        </div>
+      ))}
+
       <div ref={box} className="tbl table-screen">
         {view.phase === 'lobby' ? (
           <div className="ph">
@@ -217,8 +237,16 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
             </p>
             {view.own ? (
               <button type="button" className="go huge" disabled={party && short > 0} onClick={() => say({ t: 'start' })}>
-                {!party && short > 0 ? 'Play the computer' : 'Start'}
+                {!party && view.players.length === 1 && short > 0 ? 'Play the computer' : 'Start'}
               </button>
+            ) : null}
+            {view.own && view.bots !== undefined ? (
+              <div className="table-bots" role="group" aria-label="Computer cats">
+                <span>Computer cats</span>
+                <button type="button" aria-label="One less" disabled={view.bots === 0} onClick={() => say({ t: 'bots', v: -1 })}>−</button>
+                <b>{view.bots}</b>
+                <button type="button" aria-label="One more" disabled={view.players.length + view.bots >= view.max} onClick={() => say({ t: 'bots', v: 1 })}>+</button>
+              </div>
             ) : null}
             {view.hosting ? (
               <button type="button" onClick={() => say({ t: 'plays' })}>{view.plays ? 'Only host, I will not play' : 'I want to play too'}</button>
@@ -246,7 +274,7 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
         ) : null}
         {leaving ? (
           <div className="table-sure" role="group" aria-label={closes ? 'Close the table?' : 'Leave the table?'}>
-            <span>{closes ? 'Close it for everyone?' : party ? 'Leave this game?' : 'Leave? The other cat wins.'}</span>
+            <span>{closes ? 'Close it for everyone?' : party ? 'Leave this game?' : view.players.length > 2 ? 'Leave? The computer plays on for you.' : 'Leave? The other cat wins.'}</span>
             <button type="button" className="table-btn is-danger" onClick={() => say({ t: 'leave' })}>{closes ? 'Close' : 'Leave'}</button>
             <button type="button" className="table-btn" onClick={() => setLeaving(false)}>Stay</button>
           </div>

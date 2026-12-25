@@ -804,8 +804,8 @@ Use a throwaway account with a card, and an owner points adjustment for test poi
 - **Old QR.** Wait over 2 minutes and use an old photo of the QR: "That code has changed".
 - **Switch off.** Turn "Show me on the wall" off: the cat leaves at the next pull.
 - **Admin hides.** Admin › Customers › hide the cat: it leaves, and the till's customer line shows no cat name.
-- **Wi-Fi off on the shop computer.** The QR keeps rotating and the cats stay until their visits end. A phone check-in on mobile data works, and the cat appears once the till is back online.
-- **Counter link.** Link the test customer to a sale at the counter during a visit: `select ends_at from visits;` for that customer moves to about now + 90 minutes.
+- **Wi-Fi off on the shop computer.** The QR keeps rotating and the cats already in stay. A phone check-in on mobile data works, and the cat appears once the till is back online.
+- **No time limit.** The cat is still on the wall the next day. It leaves when its owner taps Remove on their phone, or the till does.
 - **Delete an account.** Delete a throwaway account that has a cat, a purchase and a visit. In the SQL editor, `cats`, `customer_cosmetics` and `visits` each have 0 rows for its id.
 
 If a fresh QR never counts as valid on a phone, suspect the shop computer's clock. The API accepts the code for the current and the previous minute only. The till corrects for its own clock using the server's time, but it must have talked to the API at least once.

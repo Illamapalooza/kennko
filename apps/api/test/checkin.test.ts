@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { CHECKINS_PER_MINUTE, MAX_VISITORS, staticWallCode, wallCode, wallMinute, type PullState } from '@kennko/core'
+import { CHECKINS_PER_MINUTE, MAX_VISITORS, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, type PullState } from '@kennko/core'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose'
 import type { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -147,31 +147,33 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
   })
 
   describe('visits', () => {
-    it('the first check-in starts a 90-minute visit; one 30 minutes later moves the end and keeps the visit', async () => {
+    it('a cat stays in with no time limit; scanning again keeps the visit, and only leaving ends it', async () => {
       now = T
       const p = await person()
       const first = await checkin(p.jwt, await codeFor(T))
-      expect(first.body).toEqual({ endsAt: at(90 * MIN).toISOString(), onWall: true, pointsAwarded: 15 })
+      expect(first.body).toEqual({ endsAt: VISIT_OPEN_UNTIL, onWall: true, pointsAwarded: 15 })
       const v1 = (await visitOf(p.id))!
       expect(v1.started_at).toEqual(T)
-      expect(v1.ends_at).toEqual(at(90 * MIN))
       expect(v1.source).toBe('checkin')
 
-      now = at(30 * MIN)
+      // Three days later it is still on the wall, and nobody has touched it.
+      now = at(3 * 24 * 60 * MIN)
+      expect((await pull()).visitors!.map((x) => x.key)).toContain(v1.visit_key)
       const second = await checkin(p.jwt, await codeFor(now))
-      expect(second.body).toEqual({ endsAt: at(120 * MIN).toISOString(), onWall: true, pointsAwarded: 0 })
+      expect(second.body).toEqual({ endsAt: VISIT_OPEN_UNTIL, onWall: true, pointsAwarded: 15 }) // a new day's arrival points
       const v2 = (await visitOf(p.id))!
-      expect(v2.ends_at).toEqual(at(120 * MIN))
       expect(v2.visit_key).toBe(v1.visit_key)
-      expect(v2.started_at).toEqual(T)
+      expect(v2.started_at).toEqual(now) // the newest arrival again, for a full wall
+      expect((await checkin(p.jwt, await codeFor(now))).body.pointsAwarded).toBe(0)
 
-      // After the visit ended: a new key and a new start.
-      now = at(121 * MIN)
+      // Its owner takes it out, then walks it in again: a new visit.
+      const left = await app.request('/v1/checkin', { method: 'DELETE', headers: { Authorization: `Bearer ${p.jwt}` } })
+      expect(await left.json()).toEqual({ ok: true, removed: true })
+      now = at(3 * 24 * 60 * MIN + 5 * MIN)
+      expect((await pull()).visitors!.map((x) => x.key)).not.toContain(v1.visit_key)
       await checkin(p.jwt, await codeFor(now))
-      const v3 = (await visitOf(p.id))!
-      expect(v3.visit_key).not.toBe(v1.visit_key)
-      expect(v3.started_at).toEqual(now)
-      expect(v3.ends_at).toEqual(at(211 * MIN))
+      expect((await visitOf(p.id))!.visit_key).not.toBe(v1.visit_key)
+      await db.sql`delete from visits`
       now = T
     })
 
@@ -217,7 +219,7 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
 
       await db.sql`update cats set show_on_wall = true where customer_id = ${p.id}`
       const seen = (await pull()).visitors!.find((x) => x.key === v.visit_key)
-      expect(seen).toMatchObject({ name: (await catOf(p.id)).name, endsAt: at(90 * MIN).toISOString() })
+      expect(seen).toMatchObject({ name: (await catOf(p.id)).name, endsAt: VISIT_OPEN_UNTIL })
 
       await db.sql`update cats set hidden_by_admin = true where customer_id = ${p.id}`
       expect((await pull()).visitors!.map((x) => x.key)).not.toContain(v.visit_key)
@@ -226,7 +228,7 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
     })
 
     it(`at most ${MAX_VISITORS}: 14 active visits give the newest ${MAX_VISITORS}; ended visits never show`, async () => {
-      // A day later every earlier visit has ended.
+      await db.sql`delete from visits` // the cats of the tests above are still in
       now = at(24 * 60 * MIN)
       const started: { key: string; startedAt: Date }[] = []
       for (let i = 0; i < 14; i++) {
@@ -273,6 +275,34 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       expect(resTill.status).toBe(200)
       expect(await resTill.json()).toEqual({ ok: true, removed: true })
       expect((await pull()).visitors!.map((x) => x.key)).not.toContain(vb.visit_key)
+    })
+
+    it("DELETE /v1/checkin/visitors: the till takes every cat out, also those past the wall's limit or set to stay home", async () => {
+      now = T
+      const clear = (auth: string) => app.request('/v1/checkin/visitors', { method: 'DELETE', headers: { Authorization: `Bearer ${auth}` } })
+      await clear(device) // the cats of the tests above
+      now = at(MIN)
+      const s = await staticWallCode(secret)
+      const people = []
+      for (let i = 0; i < MAX_VISITORS + 2; i++) people.push(await person())
+      for (const p of people) expect((await checkin(p.jwt, s)).status).toBe(200)
+      await db.sql`update cats set show_on_wall = false where customer_id = ${people[0]!.id}`
+
+      // Only a till may: a customer's own sign-in is refused and nobody leaves.
+      expect((await clear(people[0]!.jwt)).status).toBe(401)
+      expect((await pull()).visitors!).toHaveLength(MAX_VISITORS)
+
+      const res = await clear(device)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, removed: MAX_VISITORS + 2 })
+      expect((await pull()).visitors!).toEqual([])
+      expect(await (await clear(device)).json()).toEqual({ ok: true, removed: 0 })
+
+      // Scanning again brings a cat back.
+      now = at(2 * MIN)
+      await checkin(people[1]!.jwt, s)
+      expect((await pull()).visitors!).toHaveLength(1)
+      now = T
     })
   })
 })

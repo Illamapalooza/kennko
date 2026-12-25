@@ -17,7 +17,10 @@ function play(id, seed, who) {
   let draws = 0;
   while (match.winner === null && t < MICRO_LIMIT_S + 60) {
     const round = match.pause;
-    step(DT, who.map((on, i) => on && match.pause === 0 && !match.state.out?.[i] && Boolean(game.bot(match.state, i, rand))));
+    step(DT, who.map((on, i) => {
+      const move = on && match.pause === 0 && !match.state.out?.[i] ? game.bot(match.state, i, rand) : game.steers ? -1 : false;
+      return game.steers ? { down: move >= 0, dir: move } : Boolean(move);
+    }));
     if (round === 0 && match.pause > 0 && match.point === "draw") draws++;
     if (Math.round(t * 60) % 30 === 0) {
       assert.ok(finite(match.state), `${id} state stays finite`);
@@ -67,6 +70,22 @@ for (const { id } of MICRO_GAMES.filter((g) => g.party)) {
   test(`${id}: four idle cats still finish`, () => assert.notEqual(play(id, 5, [false, false, false, false]).match.winner, null));
 }
 
+test("long cats: a cat turns up, down, left or right, two quick turns both count, and it never turns into itself", () => {
+  const go = (ways) => {
+    const live = createMicroMatch("longcats", seededRandom(2)), s = live.match.state;
+    for (const dir of ways) { live.step(DT, [{ down: true, dir }, false]); live.step(DT, [false, false]); }
+    const heads = [];
+    for (let i = 0; i < 60 && heads.length < 3; i++) { const n = s.body[0].length; live.step(DT, [false, false]); if (s.body[0].length > n) heads.push(s.d[0]); }
+    return heads;
+  }; // the first cat starts facing right (0)
+  assert.deepEqual(go([]), [0, 0, 0]);
+  assert.deepEqual(go([1]), [1, 1, 1], "down");
+  assert.deepEqual(go([3]), [3, 3, 3], "up");
+  assert.deepEqual(go([2]), [0, 0, 0], "straight back is ignored");
+  assert.deepEqual(go([1, 2]), [1, 2, 2], "down, then back the other way");
+  assert.deepEqual(go([3, 0]), [3, 0, 0], "a step up, then on");
+});
+
 test("only the party games take more than two cats", () => {
   assert.deepEqual(MICRO_GAMES.filter((g) => microMax(g.id) === 4).map((g) => g.id), ["planes", "rockets", "longcats", "zoomies", "sumo", "pickleball"]);
   assert.throws(() => createMicroMatch("toss", Math.random, 3));
@@ -104,6 +123,18 @@ test("paper planes: nobody shoots without a bubble, and each bubble gives its ow
   assert.equal(ball.s.out[0], false, "and does not hit the cat that threw it on the way out");
   assert.equal(grab(2).first.beans, 10);
   assert.ok(PLANE_TUNING.shot < 165, "slower than the first version");
+});
+
+test("paper planes: an asteroid never goes away, and a bullet flies for five seconds", () => {
+  const live = createMicroMatch("planes", seededRandom(4)), s = live.match.state;
+  s.next = 1e4;
+  const away = () => { s.p[0].y = -500; s.p[1].y = -900; }; // out of everything's way
+  s.balls.push({ o: 0, x: 100, y: 100, a: 0.3, l: 8, t: 0 });
+  s.beans.push({ o: 0, x: 100, y: 60, a: 0, l: PLANE_TUNING.shotLasts });
+  let bullet = 0;
+  for (let i = 0; i < 60 * 30; i++) { away(); live.step(DT, [false, false]); bullet += s.beans.length ? DT : 0; }
+  assert.equal(s.balls.length, 1);
+  assert.ok(Math.abs(bullet - 5) < 0.1, `${bullet}`);
 });
 
 test("football: a ball pinned in a corner is dropped back in the middle", () => {

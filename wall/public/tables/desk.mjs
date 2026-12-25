@@ -5,10 +5,10 @@ import { createTables } from "./tables.mjs";
 const PHONES_MAX = 300, MESSAGE_MAX = 90_000, CLOCK_SLACK_MS = 1500, LIST_EVERY_MS = 20_000, ANSWER_MS = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createDesk({ send, now = () => Date.now(), wallFree, onResult, onSound, keepResult = false }) {
+export function createDesk({ send, now = () => Date.now(), wallFree, onResult, onSound, keepResult = false, keep = null }) {
   const mine = makeKeys(null), phones = new Map(), results = new Map();
   let count = 0, listed = "", listedAt = 0, asked = false, chain = Promise.resolve(), queue = 0;
-  const tables = createTables({ now, wallFree, onSound, onResult: (r, id) => { if (keepResult) results.set(id, r); onResult?.(r); } });
+  const tables = createTables({ now, wallFree, onSound, keep, onResult: (r, id) => { if (keepResult) results.set(id, r); onResult?.(r); } });
   const inTurn = (job) => { queue++; chain = chain.then(job).catch(() => { /* junk on a public channel is normal */ }).finally(() => { queue--; }); return chain; };
 
   /** The phone that holds a cat's seat. Another phone cannot speak for that cat until it leaves. */
