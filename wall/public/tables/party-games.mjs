@@ -81,9 +81,120 @@ const wolf = {
 
 // ---------- Impostor ----------
 const THINGS = {
-  Food: { Lechon: ["crispy", "roasted", "skin", "whole", "Cebu"], "Halo-halo": ["cold", "mix", "summer", "ube", "layers"], Sinigang: ["sour", "rainy", "soup", "rice", "home"], Balut: ["street", "brave", "salt", "night", "egg"], Adobo: ["soy", "everyday", "garlic", "leftover", "lola"], "Banana cue": ["stick", "sugar", "merienda", "fried", "street"] },
-  Places: { Beach: ["sand", "waves", "tan", "weekend", "barefoot"], Church: ["quiet", "Sunday", "bells", "pews", "candles"], Airport: ["wait", "luggage", "goodbye", "early", "gate"], Mall: ["aircon", "sale", "crowd", "escalator", "food court"], School: ["bell", "uniform", "friends", "exam", "recess"], Hospital: ["white", "nurse", "visit", "quiet", "smell"] },
-  Things: { Umbrella: ["rain", "fold", "forget", "handle", "shade"], Jeepney: ["bayad", "loud", "colourful", "route", "squeeze"], Karaoke: ["score", "neighbours", "microphone", "My Way", "loud"], Tsinelas: ["feet", "nanay", "rubber", "pair", "door"], Electricfan: ["spin", "number three", "summer", "noise", "sleep"], Tabo: ["water", "bathroom", "handle", "pour", "every home"] },
+  Food: {
+    Lechon: ["crispy", "roasted", "skin", "whole", "Cebu"],
+    "Halo-halo": ["cold", "mix", "summer", "ube", "layers"],
+    Sinigang: ["sour", "rainy", "soup", "rice", "home"],
+    Balut: ["street", "brave", "salt", "night", "egg"],
+    Adobo: ["soy", "everyday", "garlic", "leftover", "lola"],
+    "Banana cue": ["stick", "sugar", "merienda", "fried", "street"],
+    "Kare-kare": ["peanut", "thick", "orange", "bagoong", "oxtail"],
+    Dinuguan: ["dark", "savoury", "puto", "vinegar", "rich"],
+    Sisig: ["sizzling", "plate", "calamansi", "crunchy", "chopped"],
+    Laing: ["spicy", "coconut", "leaves", "dried", "Bicol"],
+    Tiramisu: ["layers", "bitter", "cocoa", "spoon", "Italian"],
+    Sourdough: ["tangy", "crust", "starter", "fermented", "slice"],
+    Kimchi: ["jar", "red", "fermented", "side", "sharp"],
+    Ceviche: ["citrus", "raw", "cold", "fresh", "kinilaw"],
+    Matcha: ["whisk", "bitter", "green", "powder", "earthy"],
+    Biryani: ["spiced", "fragrant", "long grain", "saffron", "pot"],
+  },
+  Places: {
+    Beach: ["sand", "waves", "tan", "weekend", "barefoot"],
+    Church: ["quiet", "Sunday", "bells", "pews", "candles"],
+    Airport: ["wait", "luggage", "goodbye", "early", "gate"],
+    Mall: ["aircon", "sale", "crowd", "escalator", "food court"],
+    School: ["bell", "uniform", "friends", "exam", "recess"],
+    Hospital: ["white", "nurse", "visit", "quiet", "smell"],
+    Observatory: ["dome", "midnight", "lens", "hilltop", "quiet"],
+    Submarine: ["pressure", "deep", "hatch", "sonar", "cramped"],
+    Catacombs: ["underground", "echo", "torch", "stone", "maze"],
+    Greenhouse: ["humid", "glass", "rows", "warm", "roots"],
+    Courtroom: ["wooden", "bench", "oath", "silence", "verdict"],
+    Pawnshop: ["glass", "appraisal", "ticket", "gold", "counter"],
+    Speakeasy: ["hidden", "password", "dim", "velvet", "secret"],
+    Lighthouse: ["spiral", "beam", "cliff", "fog", "lonely"],
+    Embassy: ["flag", "queue", "passport", "border", "stamp"],
+    Sauna: ["steam", "cedar", "towel", "heat", "sweat"],
+  },
+  Things: {
+    Umbrella: ["rain", "fold", "forget", "handle", "shade"],
+    Jeepney: ["bayad", "loud", "colourful", "route", "squeeze"],
+    Karaoke: ["score", "neighbours", "microphone", "My Way", "loud"],
+    Tsinelas: ["feet", "nanay", "rubber", "pair", "door"],
+    Electricfan: ["spin", "number three", "summer", "noise", "sleep"],
+    Tabo: ["water", "bathroom", "handle", "pour", "every home"],
+    Compass: ["needle", "north", "pocket", "lost", "spin"],
+    Hourglass: ["flip", "glass", "narrow", "sand", "waiting"],
+    Kaleidoscope: ["twist", "mirrors", "pattern", "tube", "colour"],
+    Metronome: ["tick", "steady", "tempo", "practice", "swing"],
+    Typewriter: ["ribbon", "clack", "carriage", "ink", "margin"],
+    Telescope: ["tripod", "focus", "distant", "eyepiece", "clear"],
+    Lockpick: ["tension", "pins", "metal", "click", "quiet"],
+    Abacus: ["beads", "wooden", "rows", "slide", "count"],
+    "Tuning fork": ["hum", "steel", "pitch", "strike", "vibrate"],
+    Pendulum: ["gravity", "arc", "rhythm", "heavy", "hypnotic"],
+  },
+  Concepts: {
+    "Deja vu": ["twice", "strange", "memory", "moment", "glitch"],
+    Nostalgia: ["warm", "bittersweet", "old", "song", "childhood"],
+    Procrastination: ["tomorrow", "scroll", "deadline", "guilt", "later"],
+    Sarcasm: ["tone", "opposite", "dry", "eyebrow", "joke"],
+    Alibi: ["proof", "elsewhere", "witness", "story", "timeline"],
+    Placebo: ["belief", "sugar", "mind", "trial", "effect"],
+    Irony: ["twist", "unexpected", "contrast", "fate", "opposite"],
+    Intuition: ["gut", "instant", "hunch", "unexplained", "feeling"],
+    Paranoia: ["watching", "shadow", "doubt", "lock", "suspicion"],
+    Hindsight: ["clear", "afterward", "regret", "obvious", "lesson"],
+    "Red flag": ["warning", "early", "ignore", "sign", "run"],
+    Karma: ["balance", "return", "cycle", "consequence", "earned"],
+    Ego: ["fragile", "pride", "mirror", "loud", "bruised"],
+    "Plot twist": ["shock", "ending", "clues", "betrayal", "sudden"],
+  },
+  Jobs: {
+    Sommelier: ["glass", "swirl", "pairing", "cellar", "notes"],
+    "Stunt double": ["fall", "camera", "brave", "match", "harness"],
+    Archaeologist: ["brush", "layers", "ancient", "dig", "patience"],
+    Auctioneer: ["fast", "paddle", "gavel", "sold", "highest"],
+    Ventriloquist: ["still", "wooden", "voice", "stage", "dummy"],
+    Cartographer: ["scale", "coastline", "ink", "borders", "compass"],
+    Watchmaker: ["tiny", "gears", "loupe", "steady", "springs"],
+    Ghostwriter: ["credit", "voice", "quiet", "draft", "famous"],
+    Bouncer: ["velvet", "list", "arms", "door", "ID"],
+    Actuary: ["risk", "tables", "odds", "future", "math"],
+    Paparazzi: ["flash", "lens", "hiding", "chase", "tabloid"],
+    Cryptographer: ["cipher", "key", "hidden", "pattern", "code"],
+  },
+  Science: {
+    "Black hole": ["heavy", "pull", "dark", "horizon", "bend"],
+    Mirage: ["heat", "road", "water", "illusion", "far"],
+    Eclipse: ["shadow", "align", "brief", "ring", "dark"],
+    Gravity: ["invisible", "down", "orbit", "heavy", "constant"],
+    Photosynthesis: ["green", "light", "leaves", "sugar", "air"],
+    Quicksilver: ["liquid", "metal", "thermometer", "slippery", "silver"],
+    Osmosis: ["membrane", "balance", "slow", "water", "absorb"],
+    Static: ["shock", "hair", "dry", "spark", "crackle"],
+    Echo: ["delay", "hollow", "bounce", "repeat", "fade"],
+    Aurora: ["ribbon", "polar", "green", "solar", "curtain"],
+    Fossil: ["imprint", "stone", "ancient", "bones", "amber"],
+    Catalyst: ["faster", "spark", "unchanged", "trigger", "reaction"],
+    Prism: ["glass", "triangle", "split", "beam", "band"],
+    Inertia: ["stubborn", "moving", "rest", "seatbelt", "heavy"],
+  },
+  Culture: {
+    Cliffhanger: ["wait", "ending", "season", "panic", "cut"],
+    Catfish: ["profile", "filter", "stranger", "fake", "chat"],
+    Algorithm: ["feed", "knows", "rabbit", "loop", "recommend"],
+    Spoiler: ["ruin", "whisper", "mute", "ending", "warning"],
+    "Mandela effect": ["remember", "wrong", "everyone", "logo", "timeline"],
+    "Plot hole": ["logic", "forgot", "script", "weird", "unexplained"],
+    Deepfake: ["face", "swap", "voice", "real", "uncanny"],
+    "Inside joke": ["laugh", "context", "two", "confused", "secret"],
+    Multiverse: ["branches", "variants", "infinite", "portal", "what if"],
+    Ghosting: ["seen", "vanish", "silence", "read", "no reply"],
+    FOMO: ["scroll", "missing", "invited", "anxious", "stories"],
+    "Main character": ["spotlight", "dramatic", "soundtrack", "ego", "story"],
+  },
 };
 const VAGUE = ["classic", "nice", "familiar", "everyone knows it", "popular"];
 const impostor = {
@@ -270,6 +381,59 @@ const SC = [ // background, [thing, x, y, size, turn]..., clue words
   ["#ffe6dc", [["star", 60, 60, 2.2], ["ladder", 60, 134, 0.7]], ["fame", "goal"]], ["#ffd9e2", [["clock", 60, 118, 1.2], ["umbrella", 60, 56, 1]], ["waiting", "protecting time"]],
   ["#d9f2e6", [["house", 60, 46, 0.8], ["cat", 60, 124, 1.3]], ["burden", "homesick"]], ["#e8efff", [["fish", 60, 60, 1.7], ["boat", 60, 136, 0.7]], ["the one that got away", "nightmare"]],
 ];
+// Curated public memes, dreamy landscapes, abstract macro photos & CC0 art (served from /dream-cards/<slug>.jpg).
+export const DREAM_PHOTOS = [
+  ["meme-this-is-fine", ["everything is okay", "calm in chaos"]],
+  ["meme-disaster-girl", ["not my fault", "sweet chaos"]],
+  ["meme-distracted", ["temptation", "new obsession"]],
+  ["meme-cat-table", ["innocent", "dinner drama"]],
+  ["meme-waiting-skeleton", ["still waiting", "patience"]],
+  ["meme-sad-pablo", ["lonely afternoon", "nothing to do"]],
+  ["meme-balloon-grab", ["holding me back", "almost had it"]],
+  ["meme-is-this-pigeon", ["totally confused", "wishful thinking"]],
+  ["meme-bike-fall", ["self sabotage", "my own fault"]],
+  ["meme-squidward-window", ["left out", "watching from inside"]],
+  ["meme-buff-doge", ["then vs now", "built different"]],
+  ["meme-absolute-cinema", ["masterpiece", "pure drama"]],
+  ["meme-two-buttons", ["hard choice", "sweating"]],
+  ["meme-handshake", ["truce", "common ground"]],
+  ["meme-spongebob", ["sarcasm", "mocking"]],
+  ["meme-expanding-brain", ["genius idea", "enlightened"]],
+  ["meme-megamind", ["suspicious", "side eye"]],
+  ["meme-always-has-been", ["plot twist", "the truth"]],
+  ["dream-balloons", ["floating away", "morning magic"]],
+  ["dream-nebula", ["stardust", "cosmic birth"]],
+  ["dream-biolum", ["secret glow", "magic tide"]],
+  ["abs-oil-water", ["floating worlds", "bubbles"]],
+  ["abs-soap-bubble", ["fragile beauty", "rainbow shell"]],
+  ["dream-aurora", ["northern lights", "electric sky"]],
+  ["dream-jellyfish", ["drifting", "glowing deep"]],
+  ["dream-milky-way", ["infinite", "midnight wish"]],
+  ["dream-sakura", ["spring breeze", "fleeting"]],
+  ["dream-lanterns", ["making a wish", "rising light"]],
+  ["dream-misty-forest", ["hidden path", "quiet woods"]],
+  ["dream-lavender", ["purple haze", "summer dusk"]],
+  ["dream-pink-clouds", ["cotton candy sky", "daydreaming"]],
+  ["dream-neon-rain", ["midnight city", "lost in neon"]],
+  ["dream-lighthouse", ["guiding light", "standing alone"]],
+  ["art-water-lilies", ["peaceful drift", "reflection"]],
+  ["art-redon-dream", ["strange dream", "mystic vision"]],
+  ["art-rousseau-jungle", ["wild dream", "hidden world"]],
+  ["art-van-gogh-trees", ["swirling thoughts", "bright breeze"]],
+  ["art-hiroshige-night", ["midnight walk", "quiet crossing"]],
+  ["abs-fractal-1-2", ["electric web", "hypnotic"]],
+  ["abs-spiral-stairs", ["going in circles", "vertigo"]],
+  ["abs-bokeh-1", ["blurry memories", "city sparkle"]],
+  ["dream-cloud-sea", ["above it all", "head in the clouds"]],
+  ["dream-ferris", ["nostalgia", "spinning around"]],
+  ["dream-pillars", ["creation", "cosmic towers"]],
+  ["dream-saturn", ["ring of light", "far away"]],
+  ["dream-earthrise", ["home from afar", "tiny blue dot"]],
+  ["abs-aurora-iss", ["glowing ribbon", "planet dream"]],
+  ["art-turner-burning", ["dramatic fire", "stormy glow"]],
+];
+const DECK_SIZE = SC.length + DREAM_PHOTOS.length;
+const photoAt = (i) => (i >= SC.length ? DREAM_PHOTOS[i - SC.length] : null);
 /** Cards the host drew: strokes of [colour, width, x, y, x, y, ...], kept as numbers so they are small to send. */
 const DRAWN = new Map();
 const DRAWN_MAX = 200;
@@ -283,7 +447,14 @@ export function addDrawing(raw) {
   if (DRAWN.size > DRAWN_MAX) DRAWN.delete(DRAWN.keys().next().value);
   return drawnId;
 }
-export const dreamCard = (i) => !DRAWN.has(i) && !SC[i] ? '<svg viewBox="0 0 120 170" role="img" aria-label="Blank card"><rect width="120" height="170" fill="#fff"/></svg>' : DRAWN.has(i) ? `<svg viewBox="0 0 120 170" role="img" aria-label="A card the host drew"><rect width="120" height="170" fill="#fff"/>${DRAWN.get(i).map(strokePath).join("")}</svg>` : `<svg viewBox="0 0 120 170" role="img" aria-label="Dream card"><rect width="120" height="170" fill="${SC[i][0]}"/>${SC[i][1].map(([k, x, y, z, r = 0]) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${z})">${ART[k]}</g>`).join("")}</svg>`;
+export const dreamCard = (i) =>
+  DRAWN.has(i)
+    ? `<svg viewBox="0 0 120 170" role="img" aria-label="A card the host drew"><rect width="120" height="170" fill="#fff"/>${DRAWN.get(i).map(strokePath).join("")}</svg>`
+    : photoAt(i)
+      ? `<img class="card-img" src="/dream-cards/${photoAt(i)[0]}.jpg" alt="Dream card">`
+      : SC[i]
+        ? `<svg viewBox="0 0 120 170" role="img" aria-label="Dream card"><rect width="120" height="170" fill="${SC[i][0]}"/>${SC[i][1].map(([k, x, y, z, r = 0]) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${z})">${ART[k]}</g>`).join("")}</svg>`
+        : '<svg viewBox="0 0 120 170" role="img" aria-label="Blank card"><rect width="120" height="170" fill="#fff"/></svg>';
 const dream = {
   id: "dream", title: "Dream Cards", n: [4, 5, 6], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
   cfg: () => ({ theme: "Anything", art: [] }),
@@ -293,7 +464,7 @@ const dream = {
   see: (s) => `<p class="lbl">Concept: ${esc(s.theme)}</p>${s.ph === "tell" ? write("theme", "Change the concept", "") : ""}<p>Draw a card. It's dealt next round.</p>${pad}`,
   host(s, a) { if (a.h === "theme" && String(a.v).trim()) s.theme = String(a.v).trim().slice(0, 30); if (a.h === "drawn") s.deck.unshift(a.v); },
   skip(s) { if (s.ph === "show") { s.left = 1; return; } for (const p of dream.who(s)) dream.act(s, p, dream.bot(s, p)); },
-  init(n, c = dream.cfg()) { const all = [...c.art, ...shuffle(range(SC.length)).slice(0, Math.max(n * 4, SC.length - c.art.length))], d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)]; /* what the host drew is always in the first hands */ return { n, theme: c.theme, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
+  init(n, c = dream.cfg()) { const all = [...c.art, ...shuffle(range(DECK_SIZE)).slice(0, Math.max(n * 4, DECK_SIZE - c.art.length))], d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)]; /* what the host drew is always in the first hands */ return { n, theme: c.theme, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
   who: (s) => (s.ph === "tell" ? [s.teller] : range(s.n).filter((p) => p !== s.teller && (s.ph === "give" ? s.play[p] === undefined : s.ph === "vote" && s.vote[p] === undefined))),
   act(s, p, a) {
     if (!dream.who(s).includes(p)) return;
@@ -315,7 +486,7 @@ const dream = {
     const m = Math.max(...s.sc); if (m >= 12) { const w = range(s.n).filter((p) => s.sc[p] === m); s.over = `${w.map((p) => s.names[p]).join(" and ")} win${w.length > 1 ? "" : "s"} with ${m} points!`; if (w.length === 1) s.winner = w[0]; return; }
     s.deck.push(...shuffle(s.row)); s.hand.forEach((h) => h.push(s.deck.shift())); Object.assign(s, { teller: (s.teller + 1) % s.n, ph: "tell", clue: "", play: {}, row: [], vote: {}, sel: Array(s.n).fill(null) });
   },
-  bot(s, p) { if (s.ph === "vote") return { c: Math.random() < 0.4 ? s.play[s.teller] : pick(s.row.filter((c) => c !== s.play[p])) }; const c = pick(s.hand[p]); return s.ph === "tell" ? { c, text: pick(SC[c]?.[2] ?? ["one of a kind", "a surprise"]) } : { c }; },
+  bot(s, p) { if (s.ph === "vote") return { c: Math.random() < 0.4 ? s.play[s.teller] : pick(s.row.filter((c) => c !== s.play[p])) }; const c = pick(s.hand[p]); return s.ph === "tell" ? { c, text: pick(photoAt(c)?.[1] ?? SC[c]?.[2] ?? ["one of a kind", "a surprise"]) } : { c }; },
   pace: () => 1500 + rnd(1500),
   ranks: (s) => s.sc.map((x) => 1 + new Set(s.sc.filter((y) => y > x)).size),
   wall(s) {

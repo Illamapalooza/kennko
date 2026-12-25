@@ -46,11 +46,11 @@
 .tbl .teams .cat{font-size:7cqh}
 .tbl .cards{display:flex;gap:2cqh;justify-content:center}
 .tbl .cards figure{margin:0;width:22cqh;text-align:center}
-.tbl .cards svg,.tbl .cards .back,.tbl .cards .empty{display:block;width:100%;aspect-ratio:120/170;border:.6cqh solid var(--ink);border-radius:1.6cqh}
+.tbl .cards svg,.tbl .cards img,.tbl .cards .back,.tbl .cards .empty{display:block;width:100%;aspect-ratio:120/170;border:.6cqh solid var(--ink);border-radius:1.6cqh;object-fit:cover}
 .tbl .cards .back{background:repeating-linear-gradient(45deg,var(--blue) 0 2cqh,#2b71ff 2cqh 4cqh)}
 .tbl .cards .empty{border-style:dashed}
 .tbl .cards figure.back,.tbl .cards figure.empty{width:20cqh}
-.tbl .cards .real svg{outline:1.2cqh solid var(--amber)}
+.tbl .cards .real svg,.tbl .cards .real img{outline:1.2cqh solid var(--amber)}
 .tbl .over{position:absolute;inset:auto 0 7cqh;display:grid;place-items:center;font-size:6cqh}
 .tbl .over b{background:var(--amber);border:.7cqh solid var(--ink);border-radius:99px;padding:1.4cqh 5cqh;box-shadow:0 1cqh 0 var(--ink)}
 .tbl .ph{overflow:hidden;padding:12px;min-height:430px;display:grid;gap:10px;align-content:center;text-align:center}
@@ -75,7 +75,7 @@
 .tbl input,.tbl textarea{font:inherit;font-size:16px;color:inherit;background:#fff;width:100%;border:2px solid var(--ink);border-radius:12px;padding:10px 12px}
 .tbl .hand{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tbl .hand>*{display:block;padding:0;border:3px solid var(--ink);border-radius:12px;overflow:hidden;position:relative}
-.tbl .hand svg{display:block;width:100%}
+.tbl .hand svg,.tbl .hand img{display:block;width:100%;aspect-ratio:120/170;object-fit:cover}
 .tbl .hand .sel{outline:4px solid var(--amber)}
 .tbl .hand .own{opacity:.5}
 .tbl .hand small{position:absolute;inset:auto 0 0;background:#fff}
