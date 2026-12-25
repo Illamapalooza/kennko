@@ -213,7 +213,7 @@ test("don't say it cards each have a word and five banned words with no duplicat
   const g = tableGame("taboo");
   const seen = new Set();
   for (const [cat, cards] of Object.entries(g.deck)) {
-    assert.ok(cards.length >= 15, `${cat} has enough cards`);
+    assert.ok(cards.length >= 100, `${cat} has enough cards`);
     for (const card of cards) {
       assert.equal(card.length, 6, `${cat}: ${card[0]} has 5 banned words`);
       assert.ok(card.every((w) => typeof w === "string" && w.trim().length > 0));
@@ -222,26 +222,53 @@ test("don't say it cards each have a word and five banned words with no duplicat
       seen.add(key);
     }
   }
-  assert.ok(seen.size >= 250, `expected lots of taboo words, got ${seen.size}`);
+  assert.ok(seen.size >= 1200, `expected lots of taboo words, got ${seen.size}`);
 });
 
-test("charades has plenty of unique prompts across categories", () => {
+test("charades has plenty of unique short prompts (max 3 words) across categories", () => {
   const g = tableGame("charades");
   const seen = new Set();
   for (const [cat, words] of Object.entries(g.deck)) {
-    assert.ok(words.length >= 20, `${cat} has enough prompts`);
+    assert.ok(words.length >= 100, `${cat} has enough prompts`);
     for (const w of words) {
       assert.ok(typeof w === "string" && w.trim().length > 0);
+      assert.ok(w.trim().split(/\s+/).length <= 3, `charades prompt too long (>3 words): ${w}`);
       const key = w.toLowerCase();
       assert.ok(!seen.has(key), `duplicate charades prompt: ${w}`);
       seen.add(key);
     }
   }
-  assert.ok(seen.size >= 240, `expected lots of charades prompts, got ${seen.size}`);
+  assert.ok(seen.size >= 1200, `expected lots of charades prompts, got ${seen.size}`);
+});
+
+test("charades and don't say it never repeat a word across team turns even when time runs out", () => {
+  for (const id of ["charades", "taboo"]) {
+    const x = shop(id, 4, { plays: true });
+    x.say(0, { t: "start" }); x.say(0, { t: "act", host: true, a: { h: "begin" } }); x.say(0, { t: "act", host: true, a: { g: "skip" } });
+    const seen = new Set();
+    for (let turn = 0; turn < 4; turn++) {
+      const t = x.t(), actorSeat = t.g.actor(t.s), actorId = Number(t.players[actorSeat].id.slice(1));
+      x.say(actorId, { t: "act", a: {} }); // start turn
+      const firstWord = [t.s.deck[t.s.at % t.s.deck.length]].flat()[0];
+      assert.ok(!seen.has(firstWord), `${id} turn ${turn} repeated "${firstWord}"`);
+      seen.add(firstWord);
+      x.say(actorId, { t: "act", a: { ok: 1 } });
+      const secondWord = [t.s.deck[t.s.at % t.s.deck.length]].flat()[0];
+      assert.ok(!seen.has(secondWord), `${id} turn ${turn} repeated "${secondWord}"`);
+      seen.add(secondWord);
+      // Let the timer run out mid-word — the unfinished word must be burned, never given to the next team
+      x.tick(61_000);
+      assert.equal(t.s.ph, "rest");
+      x.tick(4000);
+    }
+    assert.equal(seen.size, 8);
+  }
 });
 
 test("no holidays or celebrations in the word lists", async () => {
   const fs = await import("node:fs");
-  const text = fs.readFileSync(new URL("../public/tables/party-games.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(text, /birthday|christmas|fiesta|wedding|halloween|valentine|new year|santa|gift|anniversar|graduat|easter/i);
+  for (const file of ["party-games.mjs", "charades-words.mjs", "taboo-words.mjs"]) {
+    const text = fs.readFileSync(new URL(`../public/tables/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /birthday|christmas|fiesta|wedding|halloween|valentine|new year|santa|gift|anniversar|graduat|easter/i, file);
+  }
 });
