@@ -265,6 +265,34 @@ test("charades and don't say it never repeat a word across team turns even when 
   }
 });
 
+test("dream cards supports 2 to 8 players with decoy cards in 2-player mode and all image assets present", async () => {
+  const fs = await import("node:fs");
+  const { DREAM_PHOTOS } = await import("../public/tables/party-games.mjs");
+  assert.ok(DREAM_PHOTOS.length >= 96, `expected >= 96 photo dream cards, got ${DREAM_PHOTOS.length}`);
+  for (const [slug] of DREAM_PHOTOS) {
+    assert.ok(fs.existsSync(new URL(`../public/dream-cards/${slug}.jpg`, import.meta.url)), `missing wall dream card ${slug}`);
+    assert.ok(fs.existsSync(new URL(`../../apps/web/public/dream-cards/${slug}.jpg`, import.meta.url)), `missing web dream card ${slug}`);
+  }
+  const g = tableGame("dream");
+  assert.deepEqual(g.n, [2, 3, 4, 5, 6, 7, 8]);
+  // 2-player round adds 2 deck decoys so 4 cards appear on the wall and guesser scores on a hit
+  const x = shop("dream", 2, { plays: true });
+  x.say(0, { t: "start" }); x.say(0, { t: "act", host: true, a: { h: "begin" } }); x.say(0, { t: "act", host: true, a: { g: "skip" } });
+  const t = x.t(), tellerId = Number(t.players[t.s.teller].id.slice(1)), guesserSeat = 1 - t.s.teller, guesserId = Number(t.players[guesserSeat].id.slice(1));
+  const realCard = t.s.hand[t.s.teller][0];
+  x.say(tellerId, { t: "act", a: { pick: realCard } });
+  x.say(tellerId, { t: "act", a: { text: "magic" } });
+  x.say(guesserId, { t: "act", a: { pick: t.s.hand[guesserSeat][0] } });
+  x.say(guesserId, { t: "act", a: {} });
+  assert.equal(t.s.ph, "vote");
+  assert.equal(t.s.row.length, 4, "2P round pads wall to 4 cards with deck decoys");
+  x.say(guesserId, { t: "act", a: { c: realCard } });
+  assert.equal(t.s.ph, "show");
+  assert.equal(t.s.sc[t.s.teller], 3);
+  assert.equal(t.s.sc[guesserSeat], 2);
+  assert.ok(wallHtml(t).includes("Deck"), "deck decoys are labeled Deck");
+});
+
 test("no holidays or celebrations in the word lists", async () => {
   const fs = await import("node:fs");
   for (const file of ["party-games.mjs", "charades-words.mjs", "taboo-words.mjs"]) {

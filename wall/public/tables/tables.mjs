@@ -117,7 +117,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     const here = t.players.filter((p) => !p.left && !p.robot);
     if (own && !t.g.hosted) { t.owner = here[0] ?? t.owner; t.s.boss = t.players.indexOf(t.owner); } // the table passes to someone still at it
     if (t.phase !== "play") return;
-    if (t.g.hosted) { if (here.length < 3) finish(t, "Too many cats left, so the game stops here."); }
+    if (t.g.hosted) { if (here.length < Math.min(3, t.g.n[0])) finish(t, "Too many cats left, so the game stops here."); }
     else if (t.players.length === 2) { t.s.winner = 1 - seat; finish(t, `${t.s.names[seat]} left, so ${t.s.names[1 - seat]} wins!`); }
   }
   function finish(t, text) { delete t.s.guide; t.s.setup = false; t.s.paused = false; t.quit = t.g.hosted; t.s.over = text; }

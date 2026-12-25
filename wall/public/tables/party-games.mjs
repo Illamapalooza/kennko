@@ -447,6 +447,54 @@ export const DREAM_PHOTOS = [
   ["dream-earthrise", ["home from afar", "tiny blue dot"]],
   ["abs-aurora-iss", ["glowing ribbon", "planet dream"]],
   ["art-turner-burning", ["dramatic fire", "stormy glow"]],
+  ["meme-gru-plan", ["backfire", "master plan"]],
+  ["meme-left-exit", ["sharp turn", "detour"]],
+  ["meme-monkey-puppet", ["looking away", "guilty"]],
+  ["meme-spiderman-triple", ["blame game", "same person"]],
+  ["meme-evil-kermit", ["inner voice", "bad influence"]],
+  ["meme-three-dragons", ["odd one out", "not serious"]],
+  ["meme-imagination", ["daydreaming", "rainbow magic"]],
+  ["meme-charlie-conspiracy", ["red string", "deep theory"]],
+  ["meme-bus-guys", ["two perspectives", "bright side"]],
+  ["meme-harold", ["hiding the pain", "forced smile"]],
+  ["meme-roll-safe", ["big brain", "loophole"]],
+  ["meme-surprised-pikachu", ["shocked", "predictable"]],
+  ["meme-domino-effect", ["chain reaction", "snowball"]],
+  ["meme-scooby-mask", ["reveal", "all along"]],
+  ["meme-undertaker", ["right behind you", "looming doom"]],
+  ["meme-flex-tape", ["quick fix", "band-aid"]],
+  ["meme-anime-terminator", ["hiding", "deadline coming"]],
+  ["meme-seagull", ["deep breath", "singing loud"]],
+  ["meme-train-bus", ["reality check", "unstoppable"]],
+  ["meme-pool-drowning", ["forgotten", "favouritism"]],
+  ["meme-grim-door", ["you are next", "knocking"]],
+  ["meme-laughing-leo", ["cheers", "smug"]],
+  ["meme-uno-25", ["stubborn", "refusing"]],
+  ["meme-they-dont-know", ["wallflower", "quiet pride"]],
+  ["meme-batman-slap", ["stop talking", "interrupted"]],
+  ["dream-jupiter-swirl", ["stormy swirls", "giant marble"]],
+  ["dream-solar-eclipse", ["ring of fire", "shadow dance"]],
+  ["dream-astronaut-float", ["adrift", "weightless"]],
+  ["dream-whirlpool-galaxy", ["spiral dream", "star whirlpool"]],
+  ["dream-carina-cliffs", ["golden cliffs", "starlit peaks"]],
+  ["dream-mars-sunset", ["alien dusk", "far horizon"]],
+  ["dream-crab-nebula", ["explosion", "electric web"]],
+  ["dream-full-moon", ["silver glow", "night watch"]],
+  ["dream-butterfly-nebula", ["cosmic wings", "rebirth"]],
+  ["dream-sombrero-galaxy", ["floating hat", "horizon of light"]],
+  ["dream-earth-night", ["glowing web", "never sleeps"]],
+  ["dream-pluto-heart", ["cold heart", "far away"]],
+  ["dream-hurricane-eye", ["calm in the storm", "spiral"]],
+  ["dream-volcano-space", ["awakening", "smoke signal"]],
+  ["art-gauguin-island", ["island dream", "vivid tropics"]],
+  ["art-monet-garden", ["soft bloom", "afternoon stroll"]],
+  ["art-degas-dance", ["graceful spin", "backstage"]],
+  ["art-van-gogh-portrait", ["quiet gaze", "painted soul"]],
+  ["art-monet-sea", ["drifting tide", "pastel horizon"]],
+  ["art-renoir-bloom", ["warm afternoon", "soft bloom"]],
+  ["art-homer-ocean", ["crashing wave", "solitude"]],
+  ["art-redon-flowers", ["mystic glow", "quiet wonder"]],
+  ["art-misty-scroll", ["above the fog", "ancient mountain"]],
 ];
 const DECK_SIZE = SC.length + DREAM_PHOTOS.length;
 const photoAt = (i) => (i >= SC.length ? DREAM_PHOTOS[i - SC.length] : null);
@@ -472,7 +520,7 @@ export const dreamCard = (i) =>
         ? `<svg viewBox="0 0 120 170" role="img" aria-label="Dream card"><rect width="120" height="170" fill="${SC[i][0]}"/>${SC[i][1].map(([k, x, y, z, r = 0]) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${z})">${ART[k]}</g>`).join("")}</svg>`
         : '<svg viewBox="0 0 120 170" role="img" aria-label="Blank card"><rect width="120" height="170" fill="#fff"/></svg>';
 const dream = {
-  id: "dream", title: "Dream Cards", n: [4, 5, 6], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
+  id: "dream", title: "Dream Cards", n: [2, 3, 4, 5, 6, 7, 8], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
   cfg: () => ({ theme: "Anything", art: [] }),
   choices: { theme: "text" },
   seePlaying: (s) => dream.see(s),
@@ -489,12 +537,19 @@ const dream = {
     const c = a.c ?? s.sel[p]; if (!s.hand[p].includes(c)) return;
     if (s.ph === "tell") { const t = String(a.text ?? "").trim().slice(0, 40); if (!t) return; s.clue = t; }
     s.play[p] = c; s.hand[p] = s.hand[p].filter((x) => x !== c); s.sel[p] = null;
-    if (s.ph === "tell") s.ph = "give"; else if (!dream.who(s).length) { s.row = shuffle(Object.values(s.play)); s.ph = "vote"; }
+    if (s.ph === "tell") s.ph = "give"; else if (!dream.who(s).length) {
+      const extra = [];
+      while (Object.values(s.play).length + extra.length < 4 && s.deck.length) extra.push(s.deck.shift());
+      s.row = shuffle([...Object.values(s.play), ...extra]);
+      s.ph = "vote";
+    }
   },
   count(s) {
     const g = Array(s.n).fill(0), real = s.play[s.teller], v = Object.entries(s.vote).map(([p, c]) => [Number(p), c]), ok = v.filter(([, c]) => c === real);
-    if (!ok.length || ok.length === v.length) v.forEach(([p]) => { g[p] += 2; }); else { g[s.teller] += 3; ok.forEach(([p]) => { g[p] += 3; }); }
-    v.forEach(([, c]) => { const o = range(s.n).find((q) => s.play[q] === c); if (o !== s.teller) g[o]++; });
+    if (v.length === 1) { if (ok.length) { g[s.teller] += 3; g[v[0][0]] += 2; } }
+    else if (!ok.length || ok.length === v.length) v.forEach(([p]) => { g[p] += 2; });
+    else { g[s.teller] += 3; ok.forEach(([p]) => { g[p] += 3; }); }
+    v.forEach(([, c]) => { const o = range(s.n).find((q) => s.play[q] === c); if (o !== undefined && o !== s.teller) g[o]++; });
     s.gain = g; g.forEach((x, p) => { s.sc[p] += x; }); s.ph = "show"; s.left = 7000;
   },
   tick(s, dt) {
@@ -508,7 +563,7 @@ const dream = {
   wall(s) {
     const t = { tell: [`${s.names[s.teller]} is thinking of a clue`, s.theme === "Anything" ? "A word, a line, a song. Anything goes" : `Tonight's concept: ${esc(s.theme)}`], give: [`"${esc(s.clue)}"`, "Play a card from your phone that fits"], vote: [`"${esc(s.clue)}"`, `Which one is ${s.names[s.teller]}'s card? Vote on your phone`], show: [s.over ?? `"${esc(s.clue)}"`, s.over ? "" : `${s.names[s.teller]}'s card is marked`] }[s.ph];
     const own = (c) => range(s.n).find((p) => s.play[p] === c);
-    const cards = s.row.length ? `<div class="cards">${s.row.map((c, i) => `<figure class="${s.ph === "show" && c === s.play[s.teller] ? "real" : ""}">${dreamCard(c)}<figcaption>${s.ph === "show" ? `${s.names[own(c)]}'s<s>${Object.entries(s.vote).filter(([, v]) => v === c).map(([p]) => cat(p)).join("")}</s>` : i + 1}</figcaption></figure>`).join("")}</div>` : `<div class="cards">${range(s.n).map((p) => `<figure class="${s.play[p] === undefined ? "empty" : "back"}"></figure>`).join("")}</div>`;
+    const cards = s.row.length ? `<div class="cards">${s.row.map((c, i) => { const o = own(c); return `<figure class="${s.ph === "show" && c === s.play[s.teller] ? "real" : ""}">${dreamCard(c)}<figcaption>${s.ph === "show" ? `${o === undefined ? "Deck" : `${s.names[o]}'s`}<s>${Object.entries(s.vote).filter(([, v]) => v === c).map(([p]) => cat(p)).join("")}</s>` : i + 1}</figcaption></figure>`; }).join("")}</div>` : `<div class="cards">${range(s.n).map((p) => `<figure class="${s.play[p] === undefined ? "empty" : "back"}"></figure>`).join("")}</div>`;
     return `<div class="party">${big(...t)}${cards}${crowd(s, range(s.n), (p) => (p === s.teller ? "now" : ""), (p) => `${s.sc[p]}${s.ph === "show" && s.gain[p] ? ` (+${s.gain[p]})` : ""}`)}</div>`;
   },
   phone(s, p) {

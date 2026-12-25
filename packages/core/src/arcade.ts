@@ -63,7 +63,7 @@ export const TABLE_GAMES = [
   { id: 'bomb', title: 'Paw Bomb', icon: '💣', kind: 'party', players: [3, 8], time: '4 to 6 min', how: 'Name something in the category, then pass the bomb. Nobody knows when it blows.' },
   { id: 'charades', title: 'Charades', icon: '🎭', kind: 'party', players: [4, 8], time: '5 to 8 min', how: 'Act out the word on your phone, no talking. Your team guesses as many as it can before time runs out.' },
   { id: 'taboo', title: "Don't Say It", icon: '🤐', kind: 'party', players: [4, 8], time: '5 to 8 min', how: 'Describe the word without the five banned ones. The other team buzzes if you slip.' },
-  { id: 'dream', title: 'Dream Cards', icon: '🌙', kind: 'party', players: [4, 6], time: '10 to 15 min', how: 'The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.' },
+  { id: 'dream', title: 'Dream Cards', icon: '🌙', kind: 'party', players: [2, 8], time: '10 to 15 min', how: 'The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.' },
 ] as const satisfies readonly TableEntry[]
 export type TableGameId = (typeof TABLE_GAMES)[number]['id']
 /** The most cats one result can hold. */
