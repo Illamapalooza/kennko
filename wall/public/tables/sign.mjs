@@ -32,11 +32,12 @@ export function createSigner(send) {
 export function createChecker() {
   const keys = new Map(); // cat id -> { raw, key, last }
   return {
-    /** Remembers the key of a cat that is not in a lobby yet. False: somebody else already joined as this cat. */
+    /** Remembers the key of a cat that is not in a lobby yet, and what it said last, so nothing from an earlier game can be
+     *  sent again in the next. False: somebody else already joined as this cat. */
     join(id, raw, seated) {
       const had = keys.get(id);
       if (seated) return !had || had.raw === raw;
-      if (typeof raw === "string" && raw.length < 120 && ready()) keys.set(id, { raw, last: 0, key: crypto.subtle.importKey("raw", fromB64(raw), ALGO, false, ["verify"]).catch(() => null) });
+      if (typeof raw === "string" && raw.length < 120 && ready()) keys.set(id, { raw, last: had?.raw === raw ? had.last : 0, key: crypto.subtle.importKey("raw", fromB64(raw), ALGO, false, ["verify"]).catch(() => null) });
       else keys.delete(id);
       return true;
     },

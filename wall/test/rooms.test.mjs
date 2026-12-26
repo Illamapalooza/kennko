@@ -76,6 +76,30 @@ test("a referee's last frame ends a game that is not on the wall, however soon a
   assert.equal(s.results.length, 1); assert.equal(s.results[0].winnerCustomerId, "cai");
 });
 
+test("a forged frame cannot crowd out the referee's, and nothing said in one game works in the next", async () => {
+  const s = shop(), [a, b, c] = ["ana", "ben", "cai"].map(s.phone), wire = [];
+  await a.join("tanks"); await b.join("hockey", { mode: "duel" }); await c.join("hockey", { room: b.room().id }); await s.run(3400);
+  const line = s.lines.get(b.room().id), hear = line.onBroadcast; line.onBroadcast = (event, p) => { wire.push([event, p]); hear(event, p); };
+  const raceId = b.state().raceId, frame = { raceId, phase: "racing", remainingMs: 9000, racers: [{ id: "ben", score: 3, rank: 1 }] };
+  hear("duel_frame", { ...frame, racers: [], n: 1e15, sig: "AAAA" });
+  await b.say("duel_frame", frame); await s.run(300);
+  assert.equal(b.state().racers.find((r) => r.id === "ben").score, 3);
+  await b.say("derby_quit"); await s.run(300);
+  assert.equal(s.rooms.list().rooms.length, 1);
+  await b.join("wild");
+  for (const [event, p] of wire) s.lines.get(b.room().id).onBroadcast(event, p);
+  await s.rooms.settled();
+  assert.equal(b.room()?.game, "wild", "the old goodbye does not end the new game");
+});
+
+test("no room lasts for ever, whatever its phones say", async () => {
+  const s = shop(), [a, b] = ["ana", "ben"].map(s.phone);
+  await a.join("hockey", { mode: "duel" }); await b.join("hockey", { room: a.room().id }); await s.run(3400);
+  const raceId = a.state().raceId;
+  for (let k = 0; k < 7; k++) { await a.say("duel_frame", { raceId, phase: "racing", remainingMs: 1e12, racers: [] }); await s.run(60e3, 2000); if (k === 3) assert.equal(s.rooms.list().rooms.length, 1); }
+  assert.equal(s.rooms.list().rooms.length, 0);
+});
+
 test("only a room's own host starts it, ends it or puts it on the wall", async () => {
   const s = shop(), [a, b, c] = ["ana", "ben", "cai"].map(s.phone);
   await a.join("tanks"); await b.join("wild"); await c.join("wild", { room: b.room().id });

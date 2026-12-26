@@ -14,6 +14,8 @@ export const ROOMS_MAX = 6;
 const STATE_EVERY_MS = 220, LIST_EVERY_MS = 10_000, LIST_GAP_MS = 250;
 /** A room nobody sees on the wall is only refereed, so it needs far fewer steps and frames. */
 const HIDDEN_STEP_MS = 100, HIDDEN_FRAME_MS = 250;
+/** No room outlives these, whatever its phones say, so a stuck or tampered one cannot hold a place all evening. */
+const LOBBY_MAX_MS = 20 * 60e3, MATCH_MAX_MS = 6 * 60e3; // the longest game, Wild Paws, calls time after four minutes
 
 function makeEngine(game, opts) {
   if (game === "tanks") return createCatTanksEngine(opts);
@@ -40,7 +42,7 @@ export function createRooms({ send, openLine, otherOnWall = () => null, onEvent,
 
   function make(game, line) {
     const seed = Math.floor(Math.random() * 1e9) || 1, id = newId();
-    const room = { id, game, seed, engine: makeEngine(game, { rand: seededRandom(seed), now }), line: null, stateAt: -Infinity, owed: 0, frames: new Map() };
+    const room = { id, game, seed, engine: makeEngine(game, { rand: seededRandom(seed), now }), line: null, stateAt: -Infinity, owed: 0, since: now(), playing: false, frames: new Map() };
     room.line = line ?? openLine(id, { onBroadcast: (event, payload) => hear(room, event, payload), onOpen: () => sendState(room, true) });
     return room;
   }
@@ -152,14 +154,16 @@ export function createRooms({ send, openLine, otherOnWall = () => null, onEvent,
     if (rooms.get(room.id) !== room) return;
     if (event === "derby_ping") { sendState(room, true); return; }
     if (!SIGNED.has(event) || !p || typeof p !== "object") return;
+    let slot = null; // off the wall, one message per sender in a while is enough
     if (room !== shown && (event === "duel_frame" ? p.phase !== "podium" : event === "player_state" && p.finishedMs == null)) {
-      const from = event === "duel_frame" ? "" : p.customerId, at = now();
-      if (at - (room.frames.get(from) ?? -Infinity) < HIDDEN_FRAME_MS) return;
-      if (room.frames.size < 20) room.frames.set(from, at);
+      slot = event === "duel_frame" ? "" : p.customerId;
+      if (now() - (room.frames.get(slot) ?? -Infinity) < HIDDEN_FRAME_MS) return;
     }
     inbox = inbox.then(async () => {
       const checked = await checker.open(event, p, event === "duel_frame" ? hostOf(room.engine.snapshot())?.id : p.customerId);
-      if (checked && rooms.get(room.id) === room) act(room, event, checked);
+      if (!checked || rooms.get(room.id) !== room) return;
+      if (slot !== null) room.frames.set(slot, now()); // only a real message uses up the turn, so a forged one cannot
+      act(room, event, checked);
     }).catch(() => { /* junk on a public channel is normal */ });
   }
 
@@ -171,6 +175,9 @@ export function createRooms({ send, openLine, otherOnWall = () => null, onEvent,
       onEvent?.(room, ev);
       if (ev.type !== "sfx") sendState(room, true); // a sound alone (every shot in Cat Tanks) must not force an extra broadcast
     }
+    const playing = engine.snapshot().phase !== "lobby";
+    if (playing !== room.playing) { room.playing = playing; room.since = now(); }
+    if (room !== demo && now() - room.since > (playing ? MATCH_MAX_MS : LOBBY_MAX_MS)) engine.reset();
     if (engine.snapshot().phase === "idle") { sendState(room, true); drop(room); } else sendState(room);
   }
 
