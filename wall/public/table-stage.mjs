@@ -12,8 +12,8 @@ const keep = {
 };
 
 /**
- * wallFree: false while a quick game or its lobby has the screen. onShow(playing): a table took the screen (true once
- * play starts, false in its lobby) or gave it back (null).
+ * wallFree: false while a quick game has the screen; tables then go on without it. onShow(playing): a table took the
+ * screen (true once play starts, false in its lobby) or gave it back (null).
  */
 export function createTableStage({ el, send, wallFree, sfx, onResult, onShow, keepResult }) {
   // Sealed messages need https or localhost. The projector app is localhost; a browser on another address goes without.
@@ -26,7 +26,6 @@ export function createTableStage({ el, send, wallFree, sfx, onResult, onShow, ke
   let html = "", cats = "", showing = null, last = performance.now();
 
   function draw() {
-    if (tables.onWall() && !tables.busy() && !wallFree()) tables.hideBoard();
     const t = tables.onWall(), now = t ? t.phase !== "lobby" : null;
     if (now !== showing) { showing = now; onShow?.(now); }
     el.hidden = !t;
@@ -46,9 +45,9 @@ export function createTableStage({ el, send, wallFree, sfx, onResult, onShow, ke
   return {
     receive: (event, payload) => desk.receive(event, payload),
     announce: () => desk.announce(),
-    /** A party game keeps the screen until it ends, its host leaves, or staff clear it. */
-    busy: () => tables.busy(),
-    clear() { tables.closeParty(); tables.hideBoard(); draw(); },
+    /** The title of the table that has the screen, or null. It keeps it until it ends, its owner takes it off, or staff clear it. */
+    onWall: () => tables.onWall()?.g.title ?? null,
+    clear() { tables.clearWall(); draw(); },
     destroy() { clearInterval(timer); el.hidden = true; el.replaceChildren(); },
   };
 }

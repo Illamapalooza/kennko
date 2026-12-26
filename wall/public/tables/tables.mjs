@@ -51,10 +51,12 @@ export function wallHtml(t) {
 }
 
 export function createTables({ now = () => Date.now(), newId = () => crypto.randomUUID(), wallFree = () => true, onResult, onSound, keep = null } = {}) {
-  let tables = [], shown = null, keptAt = 0, kept = ""; // shown: the id of the board table on the wall
+  let tables = [], shown = null, keptAt = 0, kept = ""; // shown: the id of the table on the wall
   const isOwner = (t, id) => t.owner.id === id;
   const tableOf = (id) => tables.find((t) => isOwner(t, id) || t.players.some((p) => p.id === id && !p.robot));
-  const party = () => tables.find((t) => t.g.hosted);
+  const onWall = () => tables.find((t) => t.id === shown) ?? null;
+  /** A party game that is only on phones makes no noise in the shop. */
+  const ding = (t, k) => { if (!t.g.hosted || shown === t.id) onSound?.(k); };
   const drop = (t) => { tables = tables.filter((x) => x !== t); if (shown === t.id) shown = null; };
   /** Computer cats that will sit down when the table starts. The owner can change it for games that say how many to fill. */
   const botsOf = (t) => (t.g.fill ? Math.min(t.g.n.at(-1) - t.players.length, t.bots ?? Math.max(0, t.g.fill - t.players.length)) : 0);
@@ -66,10 +68,11 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     if (!g) return "That game is not on this wall yet.";
     if (tableOf(who.id)) return null;
     if (tables.length >= TABLES_MAX) return "Every table is taken. Try again in a few minutes.";
-    if (g.hosted && (party() || !wallFree())) return "The wall is busy with another game. Try again when it ends.";
     const plays = !g.hosted || m.plays === true;
-    tables.push({ id: newId(), g, phase: "lobby", owner: who, plays, players: plays ? [who] : [], s: null, cool: 0, at: now(), seen: { [who.id]: now() }, acts: {} });
-    onSound?.("join");
+    const t = { id: newId(), g, phase: "lobby", owner: who, plays, players: plays ? [who] : [], s: null, cool: 0, at: now(), seen: { [who.id]: now() }, acts: {} };
+    tables.push(t);
+    if (g.hosted && !onWall() && wallFree()) shown = t.id; // a party game takes a free wall, and is played on phones alone when it is not
+    ding(t, "join");
     return null;
   }
   function join(who, m) {
@@ -77,7 +80,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     if (!t || t.phase !== "lobby") return "That table is not open any more.";
     if (tableOf(who.id)) return null;
     if (t.players.length >= t.g.n.at(-1)) return "That table is full.";
-    t.players.push(who); t.seen[who.id] = now(); t.at = now(); onSound?.("join");
+    t.players.push(who); t.seen[who.id] = now(); t.at = now(); ding(t, "join");
     return null;
   }
   function start(t) {
@@ -94,7 +97,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     t.s = g.init(t.players.length, t.plays);
     Object.assign(t.s, { names: t.players.map((p) => p.name), boss: g.hosted ? "H" : t.players.findIndex((p) => p.id === t.owner.id) });
     Object.assign(t, { phase: "play", cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null, cover: {} });
-    onSound?.("go");
+    ding(t, "go");
   }
   function act(t, seat, raw) {
     if (t.phase === "lobby") return;
@@ -131,7 +134,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
   function finish(t, text) { delete t.s.guide; t.s.setup = false; t.s.paused = false; t.quit = t.g.hosted; t.s.over = text; }
 
   function save(t) {
-    t.saved = true; onSound?.("win");
+    t.saved = true; ding(t, "win");
     const long = now() - (t.began ?? now());
     t.short = !t.quit && long < MIN_SAVED_MS;
     if (t.quit || t.short) return;
@@ -186,8 +189,8 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
         t.plays = !t.plays;
       } else if (m.t === "again" && own && !t.g.hosted && t.phase === "over") {
         t.players = t.players.filter((p) => !p.left && !p.robot); t.phase = "lobby"; t.at = now(); return t.players.length >= t.g.n[0] || t.hadRobot ? start(t) : null;
-      } else if (m.t === "show" && own && !t.g.hosted) {
-        if (shown === t.id) shown = null; else if (party() || !wallFree()) return "The wall is busy with another game."; else shown = t.id;
+      } else if (m.t === "show" && own) {
+        if (shown === t.id) shown = null; else if (onWall() || !wallFree()) return "The wall is busy with another game."; else shown = t.id;
       } else if (m.t === "act") act(t, m.host === true && own && t.g.hosted ? "H" : seat, m.a);
       return null;
     },
@@ -214,12 +217,10 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     },
     /** The games anyone in the shop may see or join. No ids of people. */
     list: () => tables.map((t) => ({ id: t.id, game: t.g.id, phase: t.phase, host: t.owner.name, players: t.players.length, max: t.g.n.at(-1) })),
-    busy: () => Boolean(party()),
-    /** Staff can clear the wall from the till. */
-    closeParty() { const t = party(); if (t) drop(t); },
+    /** Staff can clear the wall from the till: a party game ends, a board game goes on on its phones. */
+    clearWall() { const t = onWall(); if (t?.g.hosted) drop(t); shown = null; },
     /** The table on the wall now, if any. */
-    onWall: () => party() ?? tables.find((t) => t.id === shown) ?? null,
-    hideBoard() { shown = null; },
+    onWall,
     clock: clockOf,
     members: () => tables.flatMap((t) => [...new Set([t.owner.id, ...t.players.filter((p) => !p.robot && !p.left).map((p) => p.id)])].map((id) => [id, t])),
     /** One phone's own screen. Everything secret in it belongs to that person. */
@@ -227,13 +228,16 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
       const { g, s } = t, own = isOwner(t, id), seat = seatOf(t, id), base = {
         table: t.id, game: g.id, title: g.title, kind: g.kind, phase: t.phase, own, seat, hosting: own && g.hosted, plays: t.plays,
         players: t.players.map((p) => ({ name: p.name, look: p.look })), host: t.owner.name, min: g.n[0], max: g.n.at(-1), shown: shown === t.id,
+        wall: shown === t.id ? "here" : onWall() || !wallFree() ? "taken" : "free",
       };
       if (t.phase === "lobby") return g.fill ? { ...base, bots: botsOf(t) } : base;
       const still = range(t.players.length).filter((p) => p !== seat && quiet(t, p)).map((p) => ({ seat: p, name: t.players[p].name, covered: Boolean(t.cover?.[p]) }));
       const guide = s.guide !== undefined, over = Boolean(s.over), me = seat >= 0 ? seat : null;
       const mine = me === null ? "" : guide ? "" : g.phone ? g.phone(s, me) : g.board(s, me) + (g.extra ? g.extra(s, me) : "") + (over ? `<p class="lbl">${s.over}</p>` : `<p class="say">${g.say(s)}</p>`);
       const ctl = guide ? g.guidePhone(s, own && g.hosted ? "H" : me) : own && g.hosted ? g.hostPhone(s) : "";
-      return { ...base, html: mine, control: ctl, over, short: over && Boolean(t.short), setup: Boolean(s.setup), ...(still.length ? { quiet: still } : {}), turn: !over && !guide && me !== null && g.who(s).includes(me) };
+      // Off the wall, what everyone may see goes to each phone instead.
+      const all = g.hosted && shown !== t.id && !guide && (!s.setup || g.wallSetup) ? g.wall(s) : "";
+      return { ...base, html: mine, control: ctl, ...(all ? { all } : {}), over, short: over && Boolean(t.short), setup: Boolean(s.setup), ...(still.length ? { quiet: still } : {}), turn: !over && !guide && me !== null && g.who(s).includes(me) };
     },
     reset() { tables = []; shown = null; },
   };

@@ -69,6 +69,12 @@ up on the till walks in as a customer cat, and the wall shows the queue and call
   runs the made-up cafe until the till is back.
 - From the repo root: `npm run wall:pos`.
 
+## Arcade
+
+Customers start games from their phones. The first game gets the wall; others run at the same time on phones alone, and
+the wall app still referees them, so it has to be running. A host can tap **Show on wall** once the wall is free. See
+`docs/superpowers/specs/2026-12-26-arcade-games-side-by-side-design.md`.
+
 ## Optional: orders mode
 
 This is the stand-alone pad, for when the till is not in use. It cannot be combined with `--pos`.

@@ -16,13 +16,14 @@ const buzz = (ms: number) => {
 const howMany = ([min, max]: readonly [number, number]) => (min === max ? `${min} players` : `${min} to ${max} players`)
 
 /** Pick a board or party game, or sit down at a table somebody already opened. */
-export function TablePicker({ kind, list, arcadeBusy, say }: { kind: Kind; list: TableList | null; arcadeBusy: boolean; say: Say }) {
+export function TablePicker({ kind, list, arcadeBusy, wallTitle, say }: { kind: Kind; list: TableList | null; arcadeBusy: boolean; wallTitle: string | null; say: Say }) {
   const games = TABLE_GAMES.filter((g) => g.kind === kind)
   const [picked, setPicked] = useState<TableGameId>(games[0]!.id)
   const [plays, setPlays] = useState(true)
   const [opening, setOpening] = useState(false)
   const game = games.find((g) => g.id === picked) ?? games[0]!
   const open = (list?.tables ?? []).filter((t) => t.phase === 'lobby' && t.players < t.max && games.some((g) => g.id === t.game))
+  // Only a wall from before games could run side by side makes a party game wait.
   const taken = kind === 'party' && (arcadeBusy || Boolean(list?.busy))
 
   function start() {
@@ -74,7 +75,7 @@ export function TablePicker({ kind, list, arcadeBusy, say }: { kind: Kind; list:
           <span>
             <span className="play-pad-title">{opening ? 'Opening…' : 'Open a table'}</span>
             <span className="play-pad-sub">
-              {!list ? 'Waiting for the Kennko Wall…' : taken ? 'The wall is busy with another game' : kind === 'party' ? `${game.title} on the big wall` : `${game.title} on your phones`}
+              {!list ? 'Waiting for the Kennko Wall…' : taken ? 'The wall is busy with another game' : kind === 'party' ? (wallTitle ? `${wallTitle} has the wall, so this plays on your phones` : `${game.title} on the big wall`) : `${game.title} on your phones`}
             </span>
           </span>
         </button>
@@ -203,12 +204,13 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
   const act = (a: Record<string, unknown>) => say({ t: 'act', a })
   const hostAct = (a: Record<string, unknown>) => say({ t: 'act', host: true, a })
   const party = view.kind === 'party'
+  const canShow = view.own && (view.wall ? view.wall !== 'taken' : !party) // an older wall always shows party games
   const short = Math.max(0, view.min - view.players.length)
   const closes = view.own && (party || view.phase === 'lobby' || view.players.length === 1)
   const running = view.phase === 'play'
 
   return (
-    <section className="table-room" aria-label={view.title}>
+    <section className={`table-room${view.all ? ' has-all' : ''}`} aria-label={view.title}>
       <header className="table-head">
         <h2>{view.title}</h2>
         {running && view.left !== null ? <Clock left={view.left} /> : null}
@@ -255,6 +257,7 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
         ) : (
           <>
             {view.html && !view.setup ? <Screen html={view.html} act={act} /> : null}
+            {view.all ? <div className="table-all" role="region" aria-label="What everyone sees"><Screen html={view.all} act={act} /></div> : null}
             {view.control ? (
               <div className={view.html && !view.setup ? 'table-host' : undefined}>
                 {view.html && !view.setup ? <p className="lbl">Host controls</p> : null}
@@ -269,7 +272,7 @@ export function TableRoom({ view, reward, note, say }: { view: TableView; reward
       {view.phase === 'over' && (reward || view.short) ? <p className="play-banner" role="status">{reward ?? 'That was too quick to earn points'}</p> : null}
       <div className="table-foot">
         {view.own && !party && view.phase === 'over' ? <button type="button" className="table-btn is-go" onClick={() => say({ t: 'again' })}>Play again</button> : null}
-        {view.own && !party ? (
+        {canShow ? (
           <button type="button" className="table-btn" aria-pressed={view.shown} onClick={() => say({ t: 'show' })}>{view.shown ? 'Take off the wall' : 'Show on wall'}</button>
         ) : null}
         {leaving ? (

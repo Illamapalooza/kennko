@@ -56,6 +56,10 @@ declare module '@/lib/cafe/tables/link.mjs' {
     min: number
     max: number
     shown: boolean
+    /** Whether this table has the wall, or could. Missing on a wall from before games could run side by side. */
+    wall?: 'here' | 'free' | 'taken'
+    /** Off the wall: what the wall would show, which everyone at the table may see. */
+    all?: string
     /** Computer cats that will join when it starts, for games where the owner may choose. */
     bots?: number
     /** Phones that have gone quiet. covered: the computer is playing for that cat. */

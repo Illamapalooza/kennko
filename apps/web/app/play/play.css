@@ -505,7 +505,30 @@
   color: #0055ff;
 }
 
+/* How everyone is doing. It may be the only place that says so. */
+.pg-board { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pg-board li {
+  flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 3px 10px 3px 7px;
+  border: 2px solid #0d1b3d; border-radius: 10px; background: #ffffff; font-size: 0.82rem; font-weight: 700;
+}
+.pg-board span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-board strong { font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pg-board .is-me span { font-weight: 900; }
+.pg-board .is-me { background: #e8efff; }
+.pg-board .is-turn { background: #ffb830; }
+.pg-board .is-out { opacity: 0.55; }
+.pg-board.is-over { display: grid; }
+.pg-board.is-over li:first-child { background: #ffb830; }
+.pg-lane { flex: none; width: 12px; height: 12px; border: 2px solid #0d1b3d; border-radius: 50%; background: #0055ff; }
+.pg-lane.is-1 { background: #ffb830; }
+.pg-lane.is-2 { background: #f77293; }
+.pg-lane.is-3 { background: #7fd1ae; }
+.pg-place { flex: none; width: 1.6em; text-align: center; font-weight: 900; }
+
 .pg-mirror-note {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
   text-align: center;
   font-size: 0.76rem;
   font-weight: 700;
@@ -609,6 +632,12 @@
     gap: 6px;
     overflow: hidden;
   }
+
+  /* Held sideways there is room for one line of scores, and only when no wall shows them. */
+  .pg-shell.is-live .pg-board { flex-wrap: nowrap; justify-content: center; }
+  .pg-shell.is-live.is-on-wall .pg-board { display: none; }
+  .pg-shell.is-live:not(.is-on-wall) { grid-template-rows: auto auto 1fr; }
+  .pg-shell.is-live:not(.is-on-wall) :is(.pg-screen-wrap, .pg-side) { max-height: calc(100dvh - 90px); }
 
   .pg-shell.is-live .pg-topbar {
     justify-content: center;
@@ -746,3 +775,32 @@
 .table-btn[aria-pressed='true'] { background: var(--amber); }
 .table-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .table-screen .ph:has(+ .pad) { min-height: 0; }
+
+/* A party game that is not on the wall: its shared screen, sized for a phone. The wall's own sizes are in tables.css. */
+.table-all { border-top: 3px solid var(--ink); background: #dfe8ff; }
+.table-all .ph { min-height: 0; padding: 14px 10px; }
+.table-room.has-all .table-screen > .ph { min-height: 0; }
+.table-all .party { gap: 10px; height: auto; }
+.table-all .party h3, .table-all .party:has(.cards) h3 { font-size: 1.25rem; }
+.table-all .party p { font-size: .95rem; }
+.table-all .crowd { gap: 6px; }
+.table-all .crowd span { min-width: 66px; padding: 4px 8px; border-width: 2px; border-radius: 12px; }
+.table-all .crowd .cat, .table-all .party:has(.cards) .crowd .cat { font-size: 1.3rem; }
+.table-all .crowd b { font-size: .82rem; }
+.table-all .crowd small { font-size: .78rem; min-height: 0; }
+.table-all .teams { width: 100%; gap: 8px; }
+.table-all .teams div { padding: 8px; border-width: 2px; border-radius: 16px; }
+.table-all .teams strong { font-size: 2.4rem; }
+.table-all .teams .cat { font-size: 1.3rem; }
+.table-all .teams .names { gap: 4px; margin-top: 6px; }
+.table-all .teams .names span { gap: 6px; }
+.table-all .cards, .table-all .cards:has(> :nth-child(7)) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+.table-all .cards figure, .table-all .cards figure.back, .table-all .cards figure.empty, .table-all .cards:has(> :nth-child(7)) figure { width: 100%; }
+.table-all .cards :is(svg, img), .table-all .cards :is(.back, .empty) { border-width: 2px; border-radius: 8px; }
+.table-all .cards .back { background: repeating-linear-gradient(45deg, var(--blue) 0 8px, #2b71ff 8px 16px); }
+.table-all .cards .real :is(svg, img) { outline-width: 4px; }
+.table-all .cards figcaption { font-size: .78rem; white-space: normal; }
+.table-all .cards figcaption .cat { font-size: .95rem; }
+.table-all .cards figcaption s { min-height: 0; }
+.table-all .over { position: static; margin-top: 10px; font-size: 1rem; }
+.table-all .over b { border-width: 2px; padding: 4px 16px; box-shadow: none; }

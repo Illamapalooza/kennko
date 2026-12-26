@@ -60,7 +60,7 @@ const GUIDES = {
   ],
   dream: [
     ["Give a clue", "The storyteller picks a card and says a word or line about it.", () => cards([1])],
-    ["Play a card that fits", "Everyone else plays a card from their phone. They get mixed up on the wall.", () => cards([4, 10, 1, 20])],
+    ["Play a card that fits", "Everyone else plays a card from their phone. They get mixed up before the vote.", () => cards([4, 10, 1, 20])],
     ["Find the real one", "Vote for the storyteller's card. Clues that some cats get, but not all, score best.", () => cards([4, 10, 1, 20], 1)],
   ],
 };

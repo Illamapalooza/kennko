@@ -168,15 +168,27 @@ test("after a game, whoever opened the table can leave it and the others keep it
   d.say(1, { t: "leave" }); assert.equal(d.tables.list().length, 0);
 });
 
-test("one party at a time, board tables side by side, and the wall shows a board only when asked", () => {
-  const x = shop("chess", 2);
-  assert.equal(x.tables.onWall(), null);
+test("the first table on the wall keeps it, and every other game goes on on its phones", () => {
+  const x = shop("chess", 2), mine = (i) => x.tables.view(new Map(x.tables.members()).get(`c${i}`), `c${i}`);
+  assert.equal(x.tables.onWall(), null, "a board game only asks for the wall");
   x.say(1, { t: "show" }); assert.equal(x.tables.onWall(), null, "only whoever opened it");
   x.say(0, { t: "show" }); assert.equal(x.tables.onWall().g.id, "chess");
-  x.say(5, { t: "open", game: "impostor", plays: true }); assert.equal(x.tables.onWall().g.id, "impostor");
-  assert.match(x.say(6, { t: "open", game: "taboo", plays: true }), /busy/);
-  assert.equal(x.say(6, { t: "open", game: "dama" }), null);
-  assert.equal(x.tables.list().length, 3);
+  for (const [i, game] of [[5, "impostor"], [15, "taboo"], [25, "dama"]]) assert.equal(x.say(i, { t: "open", game, plays: true }), null);
+  assert.equal(x.tables.list().length, 4);
+  assert.equal(x.tables.onWall().g.id, "chess", "nobody takes the wall from it");
+  assert.match(x.say(5, { t: "show" }), /busy/);
+  assert.equal(mine(5).wall, "taken"); assert.equal(mine(0).wall, "here");
+  x.say(0, { t: "show" }); assert.equal(mine(5).wall, "free");
+  x.say(5, { t: "show" }); assert.equal(x.tables.onWall().g.id, "impostor");
+});
+
+test("off the wall, a party game's phones show what the wall would, and no secret with it", () => {
+  const p = shop("impostor", 5, { plays: false }), all = () => [99, 0, 1, 2, 3, 4].map((i) => p.view(i));
+  p.say(99, { t: "start" }); p.say(99, { t: "act", host: true, a: { h: "begin" } }); p.say(99, { t: "act", host: true, a: { g: "skip" } });
+  assert.ok(all().every((v) => v.all === undefined), "it is on the wall");
+  p.say(99, { t: "show" }); assert.equal(p.tables.onWall(), null);
+  const word = p.t().s.w;
+  for (const v of all()) { assert.match(v.all, /One of you does not know the word/); assert.ok(!v.all.includes(word)); }
 });
 
 test("a table nobody touches goes away, and one person alone plays the computer", () => {

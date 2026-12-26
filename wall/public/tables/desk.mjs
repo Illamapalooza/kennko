@@ -24,11 +24,11 @@ export function createDesk({ send, now = () => Date.now(), wallFree, onResult, o
   async function tell(p, body) { p.sent = ++count; send("table_view", { to: p.pub, ...(await seal(p.key, "down", { n: p.sent, ...body })) }); }
 
   async function sendList(force) {
-    const body = { tables: tables.list(), busy: tables.busy() }, json = JSON.stringify(body);
+    const body = { tables: tables.list() }, json = JSON.stringify(body);
     const age = now() - listedAt;
     if (json === listed && age < (force || asked ? ANSWER_MS : LIST_EVERY_MS)) { asked ||= force; return; } // many phones ask at once: one answer a moment later is enough
     asked = false; listed = json; listedAt = now();
-    send("table_list", { key: (await mine).pub, ...body });
+    send("table_list", { key: (await mine).pub, busy: false, ...body }); // busy: older pages wait for the wall when it is true
   }
   /** Sends a phone its screen again only when something on it changed. The clock runs on the phone. */
   async function sendViews() {

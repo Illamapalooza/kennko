@@ -64,7 +64,7 @@ const wolf = {
   ranks: (s) => s.role.map((x) => ((x === "wolf") === (s.side === "wolf") ? 1 : 2)),
   wall(s) {
     const c = crowd(s, range(s.n), (p) => (s.live[p] ? (s.did[p] !== undefined ? "did" : "") : "gone"), (p) => (s.ph === "end" || !s.live[p] ? roleOf(s, s.role[p])[0] : ""));
-    const t = { role: ["Look at your phone", "Keep your role secret"], night: [TALES[s.tale].night, "Everyone, look at your phone and choose"], talk: [`Day ${s.day}`, `${s.msg} Who is the ${TALES[s.tale].wolf.toLowerCase()}?`], vote: ["Vote now", "Choose on your phone"], out: ["The café has voted", s.msg], end: [s.over, s.msg] }[s.ph];
+    const t = { role: ["Check your role", "It is on your phone. Keep it secret"], night: [TALES[s.tale].night, "Everyone, choose on your phone"], talk: [`Day ${s.day}`, `${s.msg} Who is the ${TALES[s.tale].wolf.toLowerCase()}?`], vote: ["Vote now", "Choose on your phone"], out: ["The café has voted", s.msg], end: [s.over, s.msg] }[s.ph];
     return `<div class="party ${s.ph === "night" ? "nt" : ""}">${big(...t)}${c}</div>`;
   },
   phone(s, p) {
@@ -203,7 +203,7 @@ const impostor = {
   id: "impostor", title: "Impostor", n: [4, 5, 6, 7, 8], def: 5, time: "4 to 6 min", how: "Everyone gets the same word except one cat. Say one clue each, then vote for the faker.",
   cfg: () => ({ cat: "Any", word: "" }),
   choices: { cat: ["Any", ...Object.keys(THINGS)], word: "text" },
-  setup: (c, n, plays) => pickRow("Category", ["Any", ...Object.keys(THINGS)], c.cat, "cat") + (plays ? "<p>You are playing too, so the wall picks the word and nobody knows it early.</p>" : "") + (plays ? "" : write("word", "Or write your own word", c.word)),
+  setup: (c, n, plays) => pickRow("Category", ["Any", ...Object.keys(THINGS)], c.cat, "cat") + (plays ? "<p>You are playing too, so the word is picked for you and nobody knows it early.</p>" : "") + (plays ? "" : write("word", "Or write your own word", c.word)),
   see: (s) => `<div class="secret"><small>${esc(s.c)}</small><strong>${esc(s.w)}</strong><p>${s.names[s.bad]} is the impostor</p></div>`,
   skip(s) { if (s.ph === "clue") return impostor.act(s, impostor.turn(s), { say: "" }); if (s.ph === "guess") return impostor.act(s, s.bad, { guess: "" }); for (const p of impostor.who(s)) impostor.act(s, p, s.ph === "vote" ? { v: -1 } : {}); },
   init(n, o = impostor.cfg(), plays = false) {
@@ -235,7 +235,7 @@ const impostor = {
   ranks: (s) => range(s.n).map((p) => ((s.winner === s.bad) === (p === s.bad) ? 1 : 2)),
   wall(s) {
     const c = crowd(s, range(s.n), (p) => (s.ph === "clue" && p === impostor.turn(s) ? "now" : s.ph === "end" && p === s.bad ? "now" : s.did[p] !== undefined ? "did" : ""), (p) => (s.clue[p] ? `"${esc(s.clue[p])}"` : s.clue[p] === "" ? "said it" : ""));
-    const t = { word: ["Look at your phone", "One of you does not know the word"], clue: [`${s.names[impostor.turn(s)]}, say one clue`, `Category: ${esc(s.c)}. Round ${s.k < s.n ? 1 : 2} of 2`], vote: ["Who is faking it?", "Vote on your phone"], guess: [`Caught! ${s.names[s.bad]} was the impostor`, "One last chance: guess the word"], end: [esc(s.over ?? ""), ""] }[s.ph];
+    const t = { word: ["Check the word on your phone", "One of you does not know the word"], clue: [`${s.names[impostor.turn(s)]}, say one clue`, `Category: ${esc(s.c)}. Round ${s.k < s.n ? 1 : 2} of 2`], vote: ["Who is faking it?", "Vote on your phone"], guess: [`Caught! ${s.names[s.bad]} was the impostor`, "One last chance: guess the word"], end: [esc(s.over ?? ""), ""] }[s.ph];
     return `<div class="party">${big(...t)}${c}</div>`;
   },
   phone(s, p) {

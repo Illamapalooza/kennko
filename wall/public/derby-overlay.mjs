@@ -1,15 +1,14 @@
 // Kennko Arcade projector host: every game in ./scene/arcade-list.mjs.
-// Games play locally on players' phones at 60fps for 0ms lag; the Wall smoothly projects them at 60fps on #derby-canvas.
+// Games play locally on players' phones at 60fps for 0ms lag. rooms.mjs referees every match; this file draws the one that
+// has the wall, smoothly, on #derby-canvas.
 import { BLUE, AMBER } from "./scene/cats.mjs";
-import { createDerbyEngine } from "./scene/derby.mjs";
-import { WALL_GAMES, isWallGame } from "./scene/arcade-list.mjs";
+import { WALL_GAMES } from "./scene/arcade-list.mjs";
 import { createBotDriver } from "./scene/arcade-bots.mjs";
-import { MICRO_IDS, createMicroDuelEngine, isMicroGame } from "./scene/micro-duel.mjs";
+import { MICRO_IDS, isMicroGame } from "./scene/micro-duel.mjs";
 import { MICRO_COLORS } from "./scene/micro-render.mjs";
 import { TEAM_NAMES, isTeamGame, pointText } from "./scene/micro-games.mjs";
-import { createTugOfBrewEngine, createAirHockeyEngine } from "./scene/duel-games.mjs";
-import { createCatTanksEngine, tanksView } from "./scene/tanks.mjs";
-import { createWildEngine, wildNews } from "./scene/wild.mjs";
+import { tanksView } from "./scene/tanks.mjs";
+import { wildNews } from "./scene/wild.mjs";
 import {
   ARCADE_W as W,
   ARCADE_H as H,
@@ -17,12 +16,13 @@ import {
   DERBY_LANE_H,
   drawArcadeFrame,
   createSnapshotSmoother,
-  seededRandom,
 } from "./scene/arcade-render.mjs";
 import { createRealtimeChannel } from "./derby-realtime.mjs";
+import { createRooms } from "./rooms.mjs";
 import { createTableStage } from "./table-stage.mjs";
-import { SIGNED, createChecker } from "./tables/sign.mjs";
 
+const TOPIC = "derby:shop"; // a room's own channel is this with the room's id behind it
+const NOTHING = { phase: "idle", racers: [] };
 const CONFETTI_COLORS = [BLUE, AMBER, "#ffffff", "#ff6f91", "#3fae5a"];
 
 function formatSec(ms) {
@@ -37,25 +37,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   let themeId = theme;
   const isDoom = () => themeId === "doomsday";
 
-  let matchSeed = Math.floor(Math.random() * 1e9) || 1;
-  let prng = seededRandom(matchSeed);
-  const sharedRand = () => prng();
-  const reseed = (next = Math.floor(Math.random() * 1e9) || 1) => {
-    matchSeed = next;
-    prng = seededRandom(matchSeed);
-  };
   const smoother = createSnapshotSmoother();
-
-  const engines = {
-    derby: createDerbyEngine(),
-    tug: createTugOfBrewEngine({ rand: sharedRand }),
-    hockey: createAirHockeyEngine({ rand: sharedRand }),
-    tanks: createCatTanksEngine({ rand: sharedRand }),
-    wild: createWildEngine({ rand: sharedRand }),
-    ...Object.fromEntries(MICRO_IDS.map((id) => [id, createMicroDuelEngine(id, { rand: sharedRand })])),
-  };
-  let activeGame = "derby";
-  const currentEngine = () => engines[activeGame];
+  let drawn = null; // the room drawn last, so another one starts clean
 
   let leaderboard = {
     todayLeaders: [],
@@ -63,106 +46,36 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   };
   let audienceCats = []; // real checked-in visitors + barista cats from the cafe
   let lbTab = 0;
-  let lastBroadcast = 0;
   let lastTick = performance.now();
   let confetti = [];
   let raf = 0;
-  let demo = null; // computer cats playing by themselves, with no phones
 
-  function stopDemoSim() {
-    demo = null;
-  }
-
-  function switchGame(nextGame) {
-    const valid = isWallGame(nextGame) ? nextGame : "derby";
-    if (valid !== activeGame) {
-      currentEngine().reset();
-      smoother.reset();
-      activeGame = valid;
-    }
-  }
-
-  const checker = createChecker();
-  let inbox = Promise.resolve(); // signatures take a moment to check; keep what arrives in order
-  const matchHost = () => {
-    const snap = currentEngine().snapshot();
-    return snap.racers.find((r) => r.id === snap.hostId) ?? snap.racers.find((r) => !r.isBot) ?? null;
-  };
-  /** What one cat's own phone says, once the signature on it has been checked. */
-  function hear(event, payload) {
-    if (event === "player_state") {
-      // Phone-played Party games stream authoritative per-player state at 10Hz.
-      currentEngine().applyRemoteState?.(payload);
-    } else if (event === "duel_frame") {
-      // Phone-hosted games (2P duels, Cat Tanks) stream authoritative match frames at ~15Hz from Player 1's phone.
-      const res = currentEngine().applyHostFrame?.(payload);
-      if (res?.finished) {
-        sfx?.playArcade?.("win");
-        spawnConfetti();
-        if (res.payload) void submitRace(res.payload);
-        broadcastState(true);
-      }
-    } else if (event === "derby_input") {
-      const res = currentEngine().input(payload);
-      if (res?.boostActivated || res?.dashed) sfx?.playArcade?.("boost");
-    } else if (event === "derby_start") {
-      // Only the cat that opened the lobby may start it before it is full.
-      const snap = currentEngine().snapshot();
-      if (snap.phase === "lobby" && payload?.customerId && snap.hostId === payload.customerId) {
-        if (currentEngine().startRace().ok) sfx?.play("preparing");
-        broadcastState(true);
-      }
-    } else if (event === "derby_close_lobby") {
-      const res = currentEngine().closeLobby?.(payload?.customerId);
-      if (res?.ok) {
-        smoother.reset();
-        renderLeaderboardCard();
-        broadcastState(true);
-      }
-    } else if (event === "derby_quit") {
-      const res = currentEngine().quit?.(payload?.customerId);
-      if (res?.ok) {
-        if (res.ended) {
-          confetti = [];
-          smoother.reset();
-          renderLeaderboardCard();
-        }
-        broadcastState(true);
-      }
-    }
-  }
-
-  const channel = createRealtimeChannel({
+  const channelFor = (topic, onBroadcast, onOpen) => createRealtimeChannel({
     supabaseUrl: config?.supabaseUrl,
     anonKey: config?.supabaseAnonKey,
-    topic: "derby:shop",
-    onStatus(status) { if (status === "connected") stage?.announce(); },
-    onBroadcast(event, payload) {
-      if (typeof event === "string" && event.startsWith("table_")) { stage?.receive(event, payload); return; }
-      // A party game has the screen: no lobby can open over it.
-      if (stage?.busy() && (event === "derby_join" || event === "derby_start")) { broadcastState(true); return; }
-      if (SIGNED.has(event)) {
-        inbox = inbox.then(async () => {
-          const checked = await checker.open(event, payload, event === "duel_frame" ? matchHost()?.id : payload?.customerId);
-          if (checked) hear(event, checked);
-        }).catch(() => { /* junk on a public channel is normal */ });
-        return;
-      }
-      if (event === "derby_join") {
-        const now = currentEngine().snapshot(), id = payload?.customerId;
-        if (!checker.join(id, payload?.key, now.phase !== "idle" && now.racers.some((r) => r.id === id))) return;
-        if (payload?.game && currentEngine().snapshot().phase === "idle") {
-          switchGame(payload.game);
-        }
-        if (currentEngine().snapshot().phase === "idle") reseed();
-        const res = currentEngine().join({ ...payload, isBot: false });
-        if (res.ok && res.lobbyStarted) sfx?.play("join");
-        broadcastState(true);
-      } else if (event === "derby_ping") {
-        broadcastState(true);
-      } else if (event === "cat_action") {
-        onCatAction?.(payload);
-      }
+    topic,
+    onBroadcast,
+    onStatus(status) { if (status === "connected") onOpen(); },
+  });
+  const channel = channelFor(TOPIC, (event, payload) => {
+    if (typeof event === "string" && event.startsWith("table_")) stage?.receive(event, payload);
+    else if (event === "cat_action") onCatAction?.(payload);
+    else rooms.receive(event, payload);
+  }, () => { stage?.announce(); rooms.announce(); });
+
+  const rooms = createRooms({
+    send: (event, payload) => channel.send(event, payload),
+    openLine: (id, { onBroadcast, onOpen }) => channelFor(`${TOPIC}:${id}`, onBroadcast, onOpen),
+    otherOnWall: () => stage?.onWall() ?? null,
+    onResult: (result) => void submitRace(result),
+    onEvent(room, ev) {
+      if (room !== rooms.screen()) return; // a game that is only on phones makes no noise in the shop
+      if (ev.type === "opened") sfx?.play("join");
+      else if (ev.type === "started") sfx?.play("preparing");
+      else if (ev.type === "countdown") sfx?.playArcade?.("countdown");
+      else if (ev.type === "raceStarted") sfx?.playArcade?.("go");
+      else if (ev.type === "sfx") sfx?.playArcade?.(ev.kind);
+      else if (ev.type === "raceFinished") { sfx?.playArcade?.("win"); spawnConfetti(); }
     },
   });
 
@@ -171,62 +84,13 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   const stage = createTableStage({
     el: tableEl,
     send: (event, payload) => channel.send(event, payload),
-    wallFree: () => currentEngine().snapshot().phase === "idle",
+    wallFree: () => rooms.free(),
     sfx,
     // Without its own login the wall hands the result to the players, whose phones save it.
     keepResult: !(config?.apiUrl && config?.deviceToken),
     onResult: (result) => { if (config?.apiUrl && config?.deviceToken) void submitRace(result); else refreshLeaderboardSoon(); },
     onShow(playing) { tableShown = playing; onLive?.(live || playing === true); renderLeaderboardCard(); },
   });
-
-  function broadcastState(force = false) {
-    const now = performance.now();
-    if (!force && now - lastBroadcast < 220) return;
-    lastBroadcast = now;
-    const snap = currentEngine().snapshot();
-    const firstHuman = snap.racers.find((r) => !r.isBot) ?? null;
-    channel.send("derby_state", {
-      game: activeGame,
-      mode: snap.mode ?? "party",
-      maxPlayers: snap.maxPlayers ?? 6,
-      roomCode: snap.roomCode ?? null,
-      seed: matchSeed,
-      hostId: snap.hostId ?? firstHuman?.id ?? null,
-      lobbyOwnerId: snap.hostId ?? null,
-      autoStart: Boolean(snap.autoStart),
-      phase: snap.phase,
-      raceId: snap.raceId,
-      remainingMs: snap.remainingMs,
-      round: snap.round ?? null,
-      totalRounds: snap.totalRounds ?? null,
-      drink: snap.drink ? { name: snap.drink.name, color: snap.drink.color, foam: snap.drink.foam, targetMin: snap.drink.targetMin, targetMax: snap.drink.targetMax } : null,
-      rope: snap.rope ?? null,
-      puck: snap.puck ?? null,
-      winner: snap.winner,
-      racers: snap.racers.map((r) => ({
-        id: r.id,
-        name: r.name,
-        look: r.look,
-        lane: r.lane,
-        x: r.x,
-        y: r.y,
-        dir: r.dir,
-        facing: r.facing,
-        fill: r.fill,
-        pouring: Boolean(r.pouring),
-        progress: r.progress,
-        score: r.score ?? 0,
-        rank: r.rank,
-        boosted: Boolean(r.boosted),
-        usedBoost: Boolean(r.usedBoost),
-        dizzy: Boolean(r.dizzy),
-        locked: Boolean(r.locked),
-        roundResult: r.roundResult ?? null,
-        finishedMs: r.finishedMs ?? null,
-        isBot: r.isBot,
-      })),
-    });
-  }
 
   async function fetchLeaderboard() {
     if (!config?.apiUrl) return;
@@ -275,8 +139,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
 
   function renderLeaderboardCard() {
     if (!boardEl) return;
-    const snap = currentEngine().snapshot();
-    const active = snap.phase !== "idle" || tableShown !== null;
+    const active = rooms.screen() !== null || tableShown !== null;
     const todayRows = leaderboard.todayLeaders ?? leaderboard.todayFastest ?? [];
     const weekRows = leaderboard.weeklyChamps ?? [];
     const hasAny = todayRows.length > 0 || weekRows.length > 0;
@@ -328,7 +191,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   }
 
   // ---------- Crisp Vector HTML HUD (Razor-Sharp Text!) ----------
-  function renderHud(snap) {
+  function renderHud(activeGame, snap) {
     if (!uiEl) return;
     const active = snap.phase !== "idle";
     if (live !== (active && snap.phase !== "lobby")) {
@@ -540,9 +403,8 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
       drawFrame(now);
     } catch (err) {
       console.error("[arcade] game stopped:", err);
-      demo = null;
-      currentEngine().reset();
-      smoother.reset();
+      const room = rooms.screen();
+      if (room) rooms.drop(room);
       canvas.hidden = true;
     }
     raf = requestAnimationFrame(frame);
@@ -552,25 +414,10 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
     const dtMs = Math.min(100, Math.max(0, now - lastTick));
     lastTick = now;
 
-    const eng = currentEngine();
-    demo?.step(eng, dtMs);
-    const events = eng.tick(dtMs);
-    for (const ev of events) {
-      if (ev.type === "countdown") sfx?.playArcade?.("countdown");
-      if (ev.type === "raceStarted") sfx?.playArcade?.("go");
-      if (ev.type === "sfx") sfx?.playArcade?.(ev.kind);
-      if (ev.type === "raceFinished") {
-        sfx?.playArcade?.("win");
-        spawnConfetti();
-        if (ev.payload && !demo) void submitRace(ev.payload);
-        demo = null;
-      }
-      if (ev.type === "lobbyTimeout" || ev.type === "idle") {
-        renderLeaderboardCard();
-      }
-    }
+    rooms.tick(dtMs);
 
-    const snap = eng.snapshot();
+    const room = rooms.screen(), activeGame = room?.game ?? null, snap = room?.engine.snapshot() ?? NOTHING;
+    if (room !== drawn) { drawn = room; smoother.reset(); renderLeaderboardCard(); }
     const showCanvas = snap.phase === "countdown" || snap.phase === "racing" || snap.phase === "podium";
     canvas.hidden = !showCanvas;
 
@@ -596,12 +443,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
       }
     }
 
-    renderHud(snap);
-    const forceIdleSync = events.some((ev) => ev.type === "lobbyTimeout" || ev.type === "idle");
-    if (snap.phase !== "idle" || forceIdleSync) {
-      // A sound alone (every shot in Cat Tanks) must not force an extra broadcast.
-      broadcastState(events.some((ev) => ev.type !== "sfx"));
-    }
+    renderHud(activeGame, snap);
   }
 
   raf = requestAnimationFrame(frame);
@@ -612,7 +454,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
     renderLeaderboardCard();
   }, 10_000);
   const pollInterval = setInterval(() => {
-    if (currentEngine().snapshot().phase === "idle") void fetchLeaderboard();
+    if (!rooms.screen()) void fetchLeaderboard();
   }, 60_000);
 
   return {
@@ -631,55 +473,27 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
       }
       audienceCats = next;
     },
-    openLobbyFromPos(game = "derby") {
-      if (stage?.busy()) return; // staff can clear the party game first
-      stopDemoSim();
-      switchGame(game);
-      reseed();
-      const res = currentEngine().openLobby();
-      if (res.ok && !res.alreadyOpen) sfx?.play("join");
-      broadcastState(true);
-      renderLeaderboardCard();
-    },
-    startRaceFromPos(game) {
-      stopDemoSim();
-      if (game && currentEngine().snapshot().phase === "idle") switchGame(game);
-      const res = currentEngine().startRace();
-      if (res.ok) sfx?.play("preparing");
-      broadcastState(true);
-      renderLeaderboardCard();
-    },
+    /** Staff games are for the wall: with something else on it, they clear that first. */
+    openLobbyFromPos(game = "derby") { rooms.openFromTill(game); },
+    startRaceFromPos() { rooms.startFromTill(); },
     cancelFromPos() {
       stage?.clear();
-      stopDemoSim();
-      currentEngine().reset();
-      smoother.reset();
-      broadcastState(true);
-      renderLeaderboardCard();
+      rooms.stopDemo();
+      rooms.clearFromTill();
     },
     openLobbyDemo(game = "derby") {
-      stopDemoSim();
-      switchGame(game);
-      reseed();
-      const eng = currentEngine();
-      eng.reset();
-      eng.join({ customerId: "demo-1", name: "Mochi", look: { coat: "ginger", neck: "checkered-scarf" } });
-      eng.join({ customerId: "demo-2", name: "Biko", look: { coat: "tuxedo", hat: "beanie" } });
+      rooms.startDemo(game, [
+        { customerId: "demo-1", name: "Mochi", look: { coat: "ginger", neck: "checkered-scarf" } },
+        { customerId: "demo-2", name: "Biko", look: { coat: "tuxedo", hat: "beanie" } },
+      ], null);
       sfx?.play("join");
-      renderLeaderboardCard();
     },
     /** Steps through the one-button games, each played by computer cats. */
     startDuelDemo(step = 1) {
-      const at = MICRO_IDS.indexOf(activeGame);
+      const at = MICRO_IDS.indexOf(rooms.demoGame());
       this.startDemo(MICRO_IDS[at < 0 ? 0 : (at + step + MICRO_IDS.length) % MICRO_IDS.length]);
     },
     startDemo(game = "derby") {
-      stopDemoSim();
-      switchGame(game);
-      reseed();
-      const eng = currentEngine();
-      eng.reset();
-      smoother.reset();
       const demoRacers = themeId === "doomsday"
         ? [
             { customerId: "demo-1", name: "Iron Cat", look: { coat: "ginger", hat: "iron-helm" } },
@@ -693,16 +507,11 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
             { customerId: "demo-3", name: "Yuzu", look: { coat: "calico", hat: "flower-crown" } },
             { customerId: "demo-4", name: "Nori", look: { coat: "cream", face: "round-glasses", neck: "bow-tie" } },
           ];
-      for (const r of demoRacers) eng.join({ ...r, mode: "party" });
-      eng.startRace();
-
-      const driver = createBotDriver(activeGame, demoRacers.map((r) => r.customerId));
-      demo = driver;
-      renderLeaderboardCard();
+      rooms.startDemo(game, demoRacers, createBotDriver);
     },
     destroy() {
-      stopDemoSim();
       cancelAnimationFrame(raf);
+      rooms.destroy();
       clearInterval(lbInterval);
       clearInterval(pollInterval);
       stage?.destroy();

@@ -13,6 +13,7 @@ import { createBotDriver } from '@/lib/cafe/scene/arcade-bots.mjs'
 import { AimPad, type Aim } from './AimPad'
 import { TankStick, type TankStickValue } from './TankStick'
 import { TurnPad } from './TurnPad'
+import { standings, type Standing } from './standings'
 import {
   ARCADE_W,
   ARCADE_H,
@@ -99,6 +100,12 @@ type PhoneGameStageProps = {
   remoteDuelInputsRef: React.MutableRefObject<Array<Record<string, unknown>>>
   onQuit?: () => void
   quitting?: boolean
+  /** This match has the big screen. Without it the phones show everything. */
+  onWall?: boolean
+  /** What has the big screen now, if anything. */
+  wallTitle?: string | null
+  /** The host puts the match on the big screen, or takes it off. Missing with an older wall. */
+  onShow?: () => void
 }
 
 // One phone referees every game except Cat Derby, where each phone runs its own cat.
@@ -140,6 +147,9 @@ export function PhoneGameStage({
   remoteDuelInputsRef,
   onQuit,
   quitting = false,
+  onWall = true,
+  wallTitle = null,
+  onShow,
 }: PhoneGameStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const engineRef = useRef<LocalEngine | null>(null)
@@ -150,6 +160,8 @@ export function PhoneGameStage({
   const p2PredictedYRef = useRef<number | null>(null)
   const wallStateRef = useRef<WallGameState>(wallState)
   wallStateRef.current = wallState
+  const onWallRef = useRef(onWall)
+  onWallRef.current = onWall
 
   const [hud, setHud] = useState<{
     rank: number
@@ -174,6 +186,7 @@ export function PhoneGameStage({
     stamina: number
     gun: string
     banner: string | null
+    board: Standing[]
   }>({
     rank: 1,
     progress: 0,
@@ -197,6 +210,7 @@ export function PhoneGameStage({
     stamina: 100,
     gun: '',
     banner: null,
+    board: [],
   })
   const stickRef = useRef<TankStickValue>(null)
   const shotsRef = useRef(0)
@@ -482,7 +496,7 @@ export function PhoneGameStage({
         const smoothSnap =
           isMirrored(game) ? renderSnap : smootherRef.current.smooth(renderSnap, dtMs / 1000, { skipId: cat.customerId })
         ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-        drawArcadeFrame(ctx, game, smoothSnap, tSec, { highlightId: cat.customerId, closeUp: true })
+        drawArcadeFrame(ctx, game, smoothSnap, tSec, { highlightId: cat.customerId, closeUp: onWallRef.current }) // Wild Paws: only the wall shows the distance, when it can
       }
 
       // 4) Refresh React HUD badges at ~10Hz (lightweight, zero re-render jank!)
@@ -522,6 +536,7 @@ export function PhoneGameStage({
           myTurn: wild?.stage === 'aim' && wild.turn === mine?.lane,
           turnName: racers.find((r) => r.lane === wild?.turn)?.name ?? '',
           stamina: Math.round((mine?.stamina ?? 1) * 100),
+          board: standings(game, racers, cat.customerId, { over: ws.phase === 'podium', turn: wild?.stage === 'aim' ? wild.turn : null }),
           gun: POWER_NAMES[arena?.guns?.[mine?.lane ?? -1]?.[1] ?? 0] ?? '',
           banner: wild
             ? wildNews(renderSnap)?.text ?? null
@@ -775,7 +790,7 @@ export function PhoneGameStage({
             : `${ordinal(hud.rank)} · ${hud.score} pts`
 
   return (
-    <div className={`pg-shell${isRacing || isCountdown ? ' is-live' : ''}`} data-game={game}>
+    <div className={`pg-shell${isRacing || isCountdown ? ' is-live' : ''}${onWall ? ' is-on-wall' : ''}`} data-game={game}>
       <div className="pg-topbar">
         <span className="pg-pill pg-pill-blue">
           {wallGameTitle(game)}
@@ -816,6 +831,18 @@ export function PhoneGameStage({
         </div>
       ) : null}
 
+      {hud.board.length > 1 ? (
+        <ol className={`pg-board${isPodium ? ' is-over' : ''}`} aria-label={isPodium ? 'Final standings' : 'Standings'}>
+          {hud.board.map((x) => (
+            <li key={x.key} className={`${x.me ? 'is-me' : ''}${x.out ? ' is-out' : ''}${x.turn ? ' is-turn' : ''}`}>
+              {x.place !== null ? <b className="pg-place">{x.place}</b> : x.lane !== null ? <i className={`pg-lane is-${x.lane % 4}`} aria-hidden="true" /> : null}
+              <span>{x.name}</span>
+              <strong>{x.value}</strong>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+
       <div className="pg-console">
         <div className="pg-side pg-side-left">{leftControls}</div>
 
@@ -848,7 +875,14 @@ export function PhoneGameStage({
       </div>
 
       <div className="pg-mirror-note">
-        {game === 'wild' ? 'Look at the big screen to judge the distance' : 'Everyone can watch this match on the Kennko Wall'}
+        <span>
+          {onWall
+            ? game === 'wild' ? 'Look at the big screen to judge the distance' : 'Everyone can watch this match on the Kennko Wall'
+            : wallTitle ? `${wallTitle} has the wall, so this match is on your phones` : 'This match is on your phones'}
+        </span>
+        {onShow && isMatchHost && !isPodium && (onWall || !wallTitle) ? (
+          <button type="button" className="table-btn" onClick={onShow}>{onWall ? 'Take off the wall' : 'Show on wall'}</button>
+        ) : null}
       </div>
     </div>
   )

@@ -28,7 +28,7 @@ export const ONE_BUTTON_GAMES = [
 /** Every game the wall can open, in the order players see them. */
 export const WALL_GAMES = [
   { id: 'tanks', title: 'Cat Tanks', icon: '🎯', how: 'Drive, aim, and fire. Crates hold power-ups. Last cat standing.', modes: ['duel', 'party'] },
-  { id: 'wild', title: 'Wild Paws', icon: '🧁', how: 'Take turns. Judge the distance on the big screen, then throw.', modes: ['duel', 'party'] },
+  { id: 'wild', title: 'Wild Paws', icon: '🧁', how: 'Take turns. Judge the distance, then throw.', modes: ['duel', 'party'] },
   ...ONE_BUTTON_GAMES,
   { id: 'tug', title: 'Tug-of-Brew', icon: '🪢', how: 'Tap fast to pull the latte to your side. Four cats make two teams.', modes: ['duel', 'party'] },
   { id: 'hockey', title: 'Cafe Air Hockey', icon: '🏒', how: 'Move your paddle. First to 5 goals.', modes: ['duel'] },
@@ -50,7 +50,7 @@ export type TableEntry = {
 }
 
 /**
- * Board games and the long Game Night games are played on phones, and the wall shows one only when asked. Party games take the wall and have a host.
+ * Board games and the long Game Night games are played on phones, and the wall shows one only when asked. Party games have a host, and take the wall when it is free.
  * The rules are in wall/public/tables; the same website test keeps this list in step with them.
  */
 export const TABLE_GAMES = [
