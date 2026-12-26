@@ -30,14 +30,15 @@ export function createSigner(send) {
 
 /** The wall's end. A cat that joined without a key (a page from before this) is taken at its word, as before. */
 export function createChecker() {
-  const keys = new Map(); // cat id -> { raw, key, last }
+  const keys = new Map(); // cat id -> { raw, key }
+  const said = new Map(); // key -> the number of its last message, kept when the cat leaves or another phone takes its name
+  const heard = (raw, n) => { said.delete(raw); said.set(raw, n); if (said.size > 500) said.delete(said.keys().next().value); };
   return {
-    /** Remembers the key of a cat that is not in a lobby yet, and what it said last, so nothing from an earlier game can be
-     *  sent again in the next. False: somebody else already joined as this cat. */
+    /** Remembers the key of a cat that is not in a lobby yet. False: somebody else already joined as this cat. */
     join(id, raw, seated) {
       const had = keys.get(id);
       if (seated) return !had || had.raw === raw;
-      if (typeof raw === "string" && raw.length < 120 && ready()) keys.set(id, { raw, last: had?.raw === raw ? had.last : 0, key: crypto.subtle.importKey("raw", fromB64(raw), ALGO, false, ["verify"]).catch(() => null) });
+      if (typeof raw === "string" && raw.length < 120 && ready()) keys.set(id, { raw, key: crypto.subtle.importKey("raw", fromB64(raw), ALGO, false, ["verify"]).catch(() => null) });
       else keys.delete(id);
       return true;
     },
@@ -47,13 +48,13 @@ export function createChecker() {
       const { sig, ...body } = payload, k = keys.get(id);
       const { n, ...rest } = body;
       if (!k) return rest;
-      if (typeof sig !== "string" || !(n > k.last)) return null;
+      if (typeof sig !== "string" || !(n > (said.get(k.raw) ?? 0))) return null;
       const key = await k.key;
       if (!key || !(await crypto.subtle.verify(HASH, key, fromB64(sig), words(event, body)))) return null;
-      if (!(n > k.last)) return null;
-      k.last = n;
+      if (!(n > (said.get(k.raw) ?? 0))) return null;
+      heard(k.raw, n);
       return rest;
     },
-    forget() { keys.clear(); },
+    forget() { keys.clear(); said.clear(); },
   };
 }

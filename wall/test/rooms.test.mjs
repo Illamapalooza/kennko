@@ -86,8 +86,10 @@ test("a forged frame cannot crowd out the referee's, and nothing said in one gam
   assert.equal(b.state().racers.find((r) => r.id === "ben").score, 3);
   await b.say("derby_quit"); await s.run(300);
   assert.equal(s.rooms.list().rooms.length, 1);
+  const thief = s.phone("ben"); await thief.join("wild"); await thief.say("derby_quit"); // somebody borrows the name in between
   await b.join("wild");
   for (const [event, p] of wire) s.lines.get(b.room().id).onBroadcast(event, p);
+  for (let k = 0; k < 50; k++) s.lines.get(b.room().id).onBroadcast("player_state", { customerId: `nobody-${k}`, progress: 1 });
   await s.rooms.settled();
   assert.equal(b.room()?.game, "wild", "the old goodbye does not end the new game");
 });

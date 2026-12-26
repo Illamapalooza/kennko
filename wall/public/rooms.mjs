@@ -150,18 +150,21 @@ export function createRooms({ send, openLine, otherOnWall = () => null, onEvent,
     sendState(room, true);
   }
 
+  const tooSoon = (room, slot) => now() - (room.frames.get(slot) ?? -Infinity) < HIDDEN_FRAME_MS;
   function hear(room, event, p) {
     if (rooms.get(room.id) !== room) return;
     if (event === "derby_ping") { sendState(room, true); return; }
     if (!SIGNED.has(event) || !p || typeof p !== "object") return;
+    if (event !== "duel_frame" && !room.engine.snapshot().racers.some((r) => !r.isBot && r.id === p.customerId)) return; // not in this game
     let slot = null; // off the wall, one message per sender in a while is enough
     if (room !== shown && (event === "duel_frame" ? p.phase !== "podium" : event === "player_state" && p.finishedMs == null)) {
       slot = event === "duel_frame" ? "" : p.customerId;
-      if (now() - (room.frames.get(slot) ?? -Infinity) < HIDDEN_FRAME_MS) return;
+      if (tooSoon(room, slot)) return;
     }
     inbox = inbox.then(async () => {
       const checked = await checker.open(event, p, event === "duel_frame" ? hostOf(room.engine.snapshot())?.id : p.customerId);
       if (!checked || rooms.get(room.id) !== room) return;
+      if (slot !== null && tooSoon(room, slot)) return;
       if (slot !== null) room.frames.set(slot, now()); // only a real message uses up the turn, so a forged one cannot
       act(room, event, checked);
     }).catch(() => { /* junk on a public channel is normal */ });
