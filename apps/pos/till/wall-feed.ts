@@ -1,5 +1,6 @@
-import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, findVisitor, isShopOpenNow, manilaDay, parseCafeTheme, sameLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus, type WallGameId } from '@kennko/core'
+import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, isShopOpenNow, manilaDay, parseCafeTheme, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus, type WallGameId } from '@kennko/core'
 import { storedSkew, type WallCheckin } from './checkin.ts'
+import { orderVisitorKey } from './order-cat.ts'
 import type { Store } from './store.ts'
 import { buildWallTvQueue, type WallTvState } from './wall-tv.ts'
 
@@ -62,12 +63,7 @@ export function wallOrders(
   const here = new Map(visitors.map((v) => [v.key, v]))
   return orders.map((order) => {
     const cat = order.customerCode && catFor ? catFor(order.customerCode) : null
-    // The cat to look for when the order carries no live key: the look on the order (with the card's cat name only
-    // when it is that same cat), else the card's own cat.
-    const wanted = order.catLook
-      ? { look: order.catLook, name: cat && sameLook(cat.look, order.catLook) ? cat.name : null }
-      : cat
-    const key = order.visitorKey && here.has(order.visitorKey) ? order.visitorKey : wanted ? findVisitor(visitors, wanted) : null
+    const key = orderVisitorKey(order, cat, visitors)
     const look = (key ? here.get(key)!.look : null) ?? order.catLook ?? cat?.look ?? null
     return {
       id: order.id,

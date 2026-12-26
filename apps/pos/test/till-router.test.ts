@@ -261,6 +261,53 @@ describe('createTill router', () => {
       x.sql.close()
     })
 
+    /** A finished dine-in sale of the visiting cat `key`: its cat sits at a table. */
+    function seat(till: Awaited<ReturnType<typeof withCats>>['till'], key: string) {
+      const menu = builtInMenu(T)
+      const latte = menu.categories[0]!.items.find((i) => i.name === 'Café Latte')!
+      if (!till.store.openShift()) till.store.startShift(0, T, null)
+      const order = till.store.createOrder(menu, {
+        lines: [{ menuItemId: latte.id, size: 'M', modifierIds: [], quantity: 1, iceLevel: 'regular', iceServe: 'mixed', note: '' }],
+        type: 'dine_in', payment: { method: 'cash', tenderedCentavos: 20000 }, visitorKey: key,
+      }, T, null)
+      for (let i = 0; i < 3; i++) till.store.advance(order.id, T, null)
+      expect(till.store.recentlyFinished(0).map((o) => o.id)).toContain(order.id)
+      return order.id
+    }
+    const seated = (till: Awaited<ReturnType<typeof withCats>>['till']) => till.store.recentlyFinished(0).map((o) => o.id)
+
+    it('"Remove cat" on a seated order also ends the visit, so the cat does not walk back in as a visitor', async () => {
+      const x = await withCats(ok(true))
+      const first = seat(x.till, 'v-1')
+      seat(x.till, 'v-1') // a second round: one tap must clear both
+      const other = seat(x.till, 'v-2')
+      expect((await x.post(`/api/orders/${first}/wall-remove`, {})).status).toBe(200)
+      expect(x.asked).toEqual([`${API}/v1/checkin/visitors/v-1 Bearer ${TOKEN}`])
+      expect(x.inside()).toEqual(['v-2'])
+      expect(seated(x.till)).toEqual([other])
+      x.sql.close()
+    })
+
+    it('"Remove cat" while the website cannot be reached: the cat stays where it is and the barista is told', async () => {
+      const x = await withCats(async () => { throw new TypeError('fetch failed') })
+      const id = seat(x.till, 'v-1')
+      expect((await x.post(`/api/orders/${id}/wall-remove`, {})).status).toBe(502)
+      expect(x.inside()).toEqual(['v-1', 'v-2'])
+      expect(seated(x.till)).toEqual([id])
+      x.sql.close()
+    })
+
+    it('"Remove" in the check-in window also clears the seat of a cat that had an order', async () => {
+      const x = await withCats(ok(true))
+      seat(x.till, 'v-1')
+      const other = seat(x.till, 'v-2')
+      await x.post('/api/visitors/remove', { key: 'v-1' })
+      expect(seated(x.till)).toEqual([other])
+      await x.post('/api/visitors/clear', {})
+      expect(seated(x.till)).toEqual([])
+      x.sql.close()
+    })
+
     it('needs an open till: without a session nothing happens', async () => {
       const x = await withCats(ok(2))
       expect((await x.till.request({ method: 'POST', path: '/api/visitors/clear', body: {}, client: 'z' })).status).toBe(401)

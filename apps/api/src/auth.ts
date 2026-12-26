@@ -96,6 +96,13 @@ export function requireStaff(deps: AppDeps, role?: 'owner' | 'manager'): Middlew
   }
 }
 
+/** A paired till, or anyone on the staff signed in to admin. */
+export function requireDeviceOrStaff(deps: AppDeps): MiddlewareHandler<AppEnv> {
+  const device = requireDevice(deps)
+  const staff = requireStaff(deps)
+  return (c, next) => (bearer(c.req.header('Authorization'))?.startsWith('kd_') ? device : staff)(c, next)
+}
+
 const digest = (s: string) => createHash('sha256').update(s, 'utf8').digest()
 
 /**

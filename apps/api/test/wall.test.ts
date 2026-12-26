@@ -155,6 +155,35 @@ describe('GET /v1/wall', () => {
     expect(JSON.stringify(bobBody)).not.toContain('Spanish Latte')
   })
 
+  it('a finished order keeps its cat until that cat is taken out', async () => {
+    const dave = randomUUID()
+    const id = randomUUID()
+    const before = new Date(NOW.getTime() - 60_000)
+    await db.sql`insert into auth.users (id, email) values (${dave}, 'dave@x.test')`
+    await db.sql`insert into customers (id, public_code, display_name, age_confirmed_at, privacy_accepted_at, privacy_version, created_at) values (${dave}, 'ABCDEFGHJ', 'Dave', ${NOW}, ${NOW}, '2026-11', ${NOW})`
+    await db.sql`
+      insert into orders (
+        id, channel, order_code, fulfilment, fulfil_at, prep_status, payment_status, business_day, ticket_series, ticket_number,
+        customer_user_id, customer_name, customer_email, customer_phone, subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos,
+        created_at, updated_at
+      ) values (
+        ${id}, 'online', 'KNK-WALL09', 'pickup', ${before}, 'completed', 'paid', '2026-11-21', 'W', 9,
+        ${dave}, 'Dave', 'dave@x.test', '09171234567', 12000, 0, 0, 12000, ${before}, ${before}
+      )`
+    const shown = async () => ((await (await app.request('/v1/wall')).json()) as PublicWallSnapshot).orders.some((o) => o.number === 9)
+    const visitEnds = (endsAt: Date) => db.sql`
+      insert into visits (customer_id, visit_key, source, started_at, ends_at)
+      values (${dave}, ${randomUUID()}, 'checkin', ${new Date(before.getTime() - 7_200_000)}, ${endsAt})
+      on conflict (customer_id) do update set ends_at = excluded.ends_at`
+    expect(await shown()).toBe(true) // never scanned in
+    await visitEnds(new Date(NOW.getTime() + 60_000))
+    expect(await shown()).toBe(true) // still in
+    await visitEnds(new Date(before.getTime() - 3_600_000))
+    expect(await shown()).toBe(true) // an old visit, over before this order
+    await visitEnds(NOW)
+    expect(await shown()).toBe(false) // taken out after it
+  })
+
   it('reflects cafe_theme updates on /v1/wall', async () => {
     await db.sql`update shop_settings set cafe_theme = 'doomsday' where id = 1`
     const res = await app.request('/v1/wall')

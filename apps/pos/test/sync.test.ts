@@ -820,6 +820,34 @@ describe('the wall check-in from the pull (Plan 8)', () => {
     }
   })
 
+  it('a pull asked for before a cat was taken out does not bring it back', async () => {
+    const t = till()
+    t.store.replaceVisitors([mochi, kape], T)
+    t.api.onPull(() => {
+      t.store.removeVisitor('v-1', T) // the barista taps Remove while this older answer is on its way
+      return json(200, { ...base, visitors: [mochi, kape] })
+    })
+    await t.sync.runOnce()
+    expect(t.store.activeVisitors(T).map((v) => v.key)).toEqual(['v-2'])
+    t.api.onPull(() => json(200, { ...base, visitors: [kape] }))
+    await t.sync.runOnce()
+    expect(t.store.activeVisitors(T).map((v) => v.key)).toEqual(['v-2'])
+  })
+
+  it('a cat taken out on its phone or in admin leaves its seat too, but not when a full wall only pushed it off the list', async () => {
+    const full = Array.from({ length: 12 }, (_, i) => ({ ...kape, key: `n-${i}`, name: `N${i}`, look: { coat: 'black' } }))
+    for (const [next, seats] of [[[kape], 0], [full, 1]] as const) {
+      const t = till()
+      t.store.startShift(0, T, null)
+      t.store.replaceVisitors([mochi, kape] as any, T)
+      const order = t.store.createOrder(menu, { ...sale, type: 'dine_in', visitorKey: 'v-1' }, T, null)
+      for (let i = 0; i < 3; i++) t.store.advance(order.id, T, null)
+      t.api.onPull(() => json(200, { ...base, visitors: next }))
+      await t.sync.runOnce()
+      expect(t.store.recentlyFinished(0)).toHaveLength(seats)
+    }
+  })
+
   it('a visitor that is not one is skipped, and at most 12 are kept', async () => {
     const t = till()
     const many = Array.from({ length: 14 }, (_, i) => ({ ...mochi, key: `v-${i}` }))

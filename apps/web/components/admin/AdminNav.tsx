@@ -18,6 +18,7 @@ const LINKS: NavLink[] = [
   { href: '/admin/menu', label: 'Menu' },
   { href: '/admin/stock', label: 'Stock' },
   { href: '/admin/vouchers', label: 'Vouchers' },
+  { href: '/admin/cats', label: 'Cats' },
   { href: '/admin/qr', label: 'Check-in QR' },
   { href: '/admin/cosmetics', label: 'Cosmetics', minRole: 'owner' },
   { href: '/admin/staff', label: 'Staff', minRole: 'owner' },
@@ -57,6 +58,8 @@ function NavIcon({ href }: { href: string }) {
       return <svg {...props}><path d="M4 8l8-4 8 4v8l-8 4-8-4V8Z" /><path d="M4 8l8 4 8-4M12 12v8" /></svg>
     case '/admin/vouchers':
       return <svg {...props}><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" /><path d="M13 5v2M13 17v2M13 11v2" /></svg>
+    case '/admin/cats':
+      return <svg {...props}><path d="M4 4l4 3h8l4-3v9a8 8 0 0 1-16 0Z" /><path d="M9 12h.01M15 12h.01M11 16h2" /></svg>
     case '/admin/qr':
       return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h7" /></svg>
     case '/admin/cosmetics':

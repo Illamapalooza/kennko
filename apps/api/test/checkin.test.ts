@@ -288,8 +288,8 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       for (const p of people) expect((await checkin(p.jwt, s)).status).toBe(200)
       await db.sql`update cats set show_on_wall = false where customer_id = ${people[0]!.id}`
 
-      // Only a till may: a customer's own sign-in is refused and nobody leaves.
-      expect((await clear(people[0]!.jwt)).status).toBe(401)
+      // Only a till or staff may: a customer's own sign-in is refused and nobody leaves.
+      expect((await clear(people[0]!.jwt)).status).toBe(403)
       expect((await pull()).visitors!).toHaveLength(MAX_VISITORS)
 
       const res = await clear(device)
@@ -302,6 +302,40 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       now = at(2 * MIN)
       await checkin(people[1]!.jwt, s)
       expect((await pull()).visitors!).toHaveLength(1)
+      now = T
+    })
+
+    it('staff see every cat that is in and can take one or all out from admin; customers and guests cannot', async () => {
+      now = T
+      await db.sql`delete from visits`
+      const s = await staticWallCode(secret)
+      const a = await person()
+      const b = await person()
+      expect((await checkin(a.jwt, s)).status).toBe(200)
+      now = at(MIN)
+      expect((await checkin(b.jwt, s)).status).toBe(200)
+      await db.sql`update cats set show_on_wall = false where customer_id = ${a.id}`
+      const boss = await person(false)
+      await db.sql`insert into staff (user_id, email, full_name, role) values (${boss.id}, 'bea@x.test', 'Bea', 'barista')`
+
+      expect((await call('GET', '/v1/checkin/visitors')).status).toBe(401)
+      expect((await call('GET', '/v1/checkin/visitors', a.jwt)).status).toBe(403)
+      const list = await call('GET', '/v1/checkin/visitors', boss.jwt)
+      expect(list.status).toBe(200)
+      const va = (await visitOf(a.id))!
+      const vb = (await visitOf(b.id))!
+      // Newest first, the one set to stay off the wall included, and nothing about the person.
+      expect(list.body).toEqual({ cats: [
+        { key: vb.visit_key, name: (await catOf(b.id)).name, look: expect.any(Object), since: at(MIN).toISOString(), onWall: true },
+        { key: va.visit_key, name: (await catOf(a.id)).name, look: expect.any(Object), since: T.toISOString(), onWall: false },
+      ] })
+
+      expect((await call('DELETE', `/v1/checkin/visitors/${vb.visit_key}`, a.jwt)).status).toBe(403)
+      expect((await call('DELETE', '/v1/checkin/visitors/not-a-key', boss.jwt)).body).toEqual({ ok: true, removed: false })
+      expect((await call('DELETE', `/v1/checkin/visitors/${vb.visit_key}`, boss.jwt)).body).toEqual({ ok: true, removed: true })
+      expect((await pull()).visitors!).toEqual([])
+      expect((await call('DELETE', '/v1/checkin/visitors', boss.jwt)).body).toEqual({ ok: true, removed: 1 })
+      expect((await call('GET', '/v1/checkin/visitors', boss.jwt)).body).toEqual({ cats: [] })
       now = T
     })
   })

@@ -1,12 +1,12 @@
 import { CHECKIN_URL, CHECKINS_PER_MINUTE, checkinLink, POINTS_PER_CHECKIN, staticWallCode } from '@kennko/core'
 import { Hono } from 'hono'
-import { requireDevice, requireStaff, requireUser, type AppEnv } from '../auth.js'
+import { requireDeviceOrStaff, requireStaff, requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
 import { creditDailyArcadeBonus } from '../loyalty/points.js'
-import { checkinSecret, codeMatches, endAllVisits, endVisit, endVisitByKey, startVisit } from '../loyalty/visits.js'
+import { checkinSecret, codeMatches, endAllVisits, endVisit, endVisitByKey, readCatsIn, startVisit } from '../loyalty/visits.js'
 import { hit } from '../rate-limit.js'
 
 const BAD_WALL_CODE = () => apiError(400, 'BAD_WALL_CODE', 'That code has changed. Scan the wall again.')
@@ -60,14 +60,20 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
     return c.json({ ok: true, removed })
   })
 
-  /** Closing time: the till takes every cat out, also those past the 12 the wall shows and those set to stay home. */
-  app.delete('/visitors', requireDevice(deps), async (c) => {
+  /** Admin's list of the cats that are in, also those the wall does not show. */
+  app.get('/visitors', requireStaff(deps), async (c) => {
+    c.header('cache-control', 'no-store')
+    return c.json({ cats: await readCatsIn(deps.sql, deps.now()) })
+  })
+
+  /** Closing time: the till or admin takes every cat out, also those past the 12 the wall shows and those set to stay home. */
+  app.delete('/visitors', requireDeviceOrStaff(deps), async (c) => {
     const removed = await endAllVisits(deps.sql, deps.now())
     c.header('cache-control', 'no-store')
     return c.json({ ok: true, removed })
   })
 
-  app.delete('/visitors/:key', requireDevice(deps), async (c) => {
+  app.delete('/visitors/:key', requireDeviceOrStaff(deps), async (c) => {
     const key = c.req.param('key').trim()
     if (!key || key.length > 64) {
       throw apiError(400, 'INVALID', 'Invalid visitor key.')

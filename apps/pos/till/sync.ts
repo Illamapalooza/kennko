@@ -252,6 +252,7 @@ export function createSync(opts: {
     // Pull, even after a failed push: the sold-out replay keeps the till's own unsent marks on top (Ruling 14).
     const loaded = loadSnapshot(files)
     menuVersion = loaded?.version ?? null
+    const takenOut = store.visitorsTakenOut()
     const a = await call(device, `/v1/sync/pull${loaded ? `?version=${loaded.version}` : ''}`, { method: 'GET' })
     if (a.kind === 'stale') return changed
     if (a.kind === 'revoked') return revoke()
@@ -285,7 +286,8 @@ export function createSync(opts: {
       if (state.customers !== undefined) store.replaceCustomerCache(state.customers, now())
       // No key = an API from before Plan 8: keep the secret and the visiting cats the till has (Ruling 9).
       if (state.checkin !== undefined) store.setCheckin(state.checkin === null ? null : { secret: state.checkin.secret, url: state.checkin.url })
-      if (state.visitors !== undefined) store.replaceVisitors(state.visitors)
+      // A cat taken out while this answer was on its way is still in it: leave the list to the next pull.
+      if (state.visitors !== undefined && store.visitorsTakenOut() === takenOut) store.replaceVisitors(state.visitors, now())
       if (state.shopStatus !== undefined && state.shopStatus.updatedAt >= store.shopStatus().updatedAt) {
         store.setShopStatus(state.shopStatus)
       }

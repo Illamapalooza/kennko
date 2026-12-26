@@ -136,7 +136,10 @@ export async function readPublicWall(
       where (o.payment_status = 'paid' or (o.channel = 'online' and o.payment_status = 'unpaid' and o.fulfilment = 'pickup'))
         and (
           (o.prep_status in ('placed', 'preparing', 'ready', 'out_for_delivery') and o.updated_at >= ${activeSince})
-          or (o.prep_status = 'completed' and o.updated_at >= ${since})
+          -- A finished order keeps its cat at the table, unless that cat was taken out since.
+          or (o.prep_status = 'completed' and o.updated_at >= ${since} and not exists (
+            select 1 from visits v
+            where v.customer_id = coalesce(o.customer_id, o.customer_user_id) and v.ends_at <= ${now} and v.ends_at >= o.updated_at))
         )
       order by o.created_at asc, o.ticket_number asc
       limit 50`,

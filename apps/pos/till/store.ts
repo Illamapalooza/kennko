@@ -8,8 +8,12 @@ import {
   type OrderType, type PaymentMethod, type PendingPaymentOrder, type PrepStatus, type PricedLine, type Shift, type Summary, type SyncEvent, type SyncEventKind,
   type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook,
 } from '@kennko/core'
+import { orderVisitorKey } from './order-cat.ts'
 import type { CachedStaff } from './pins.ts'
 import { DEFAULT_WALL_TV, normalizeWallTv, type WallTvState } from './wall-tv.ts'
+
+/** How far back a finished order can still have a cat at a table (the wall keeps them 2 hours). */
+const SEAT_LOOKBACK_MS = 3 * 60 * 60 * 1000
 
 export type NewOrder = {
   lines: LineInput[]
@@ -617,6 +621,33 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     if (!cat) return null
     const key = findVisitor(here, cat)
     return key === null ? null : here.find((v) => v.key === key) ?? null
+  }
+
+  /** Counts the cats taken out on this till, so a pull asked for before one cannot bring it back. */
+  let visitorsTakenOut = 0
+
+  /** Every cat on the till's list, ended visits included. */
+  const allVisitors = (): WallVisitor[] => (db.prepare('select data from visitors order by rowid').all() as any[]).map((r) => JSON.parse(r.data))
+
+  const visitorKeyOf = (order: Order, visitors: readonly WallVisitor[]): string | null => {
+    const c = order.customerCode ? cachedCustomer(order.customerCode) : null
+    return orderVisitorKey(order, c ? { name: c.catName, look: c.catLook ?? null } : null, visitors)
+  }
+
+  /**
+   * Cats that went home leave their seats: a finished dine-in order would otherwise keep its cat at the table. An order
+   * still being made keeps its cat until the drink is done, then that cat leaves too. `visitors` is the list from
+   * before they left, which is what ties an order to its cat.
+   */
+  const clearSeats = (gone: ReadonlySet<string>, visitors: readonly WallVisitor[], now: number): void => {
+    if (gone.size === 0) return
+    const orders = (db.prepare(`${ORDERS} where o.status <> 'voided' and coalesce(o.wall_dismissed, 0) = 0
+      and (o.status <> 'done' or o.updated_at >= ?)`).all(now - SEAT_LOOKBACK_MS) as any[]).map(toOrder)
+    const dismiss = db.prepare('update orders set wall_dismissed = 1 where id = ?')
+    for (const order of orders) {
+      const key = visitorKeyOf(order, visitors)
+      if (key !== null && gone.has(key)) dismiss.run(order.id)
+    }
   }
 
   /** The customer as last pulled or looked up, or null. Only `TillCustomer` fields are ever stored. */
@@ -1397,9 +1428,12 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     /**
      * The visiting cats from the pull, in its order (rowid keeps it). Each is rebuilt field by field; one that is not a
      * visitor, or has no readable end time, is skipped, a repeated key keeps the first, and at most MAX_VISITORS stay.
+     * A cat no longer listed was taken out (on its phone or in admin), so it leaves its seat as well. A full list says
+     * nothing about the cats missing from it: newer ones may only have pushed them off.
      */
-    replaceVisitors(list: WallVisitor[]): void {
+    replaceVisitors(list: WallVisitor[], now = Date.now()): void {
       tx(() => {
+        const before = allVisitors()
         db.prepare('delete from visitors').run()
         const add = db.prepare('insert or ignore into visitors (key, data, ends_at) values (?, ?, ?)')
         let kept = 0
@@ -1412,6 +1446,9 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
           const v: WallVisitor = { key: x.key, name: x.name, look, endsAt: x.endsAt }
           if (Number(add.run(v.key, JSON.stringify(v), endsAt).changes) > 0) kept++
         }
+        if (kept >= MAX_VISITORS) return
+        const still = new Set(allVisitors().map((v) => v.key))
+        clearSeats(new Set(before.map((v) => v.key).filter((key) => !still.has(key))), before, now)
       })
     },
 
@@ -1420,10 +1457,30 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return (db.prepare('select data from visitors where ends_at > ? order by rowid').all(now) as any[]).map((r) => JSON.parse(r.data))
     },
 
-    /** Manually removes a walked-in cat from the local wall cache right away. */
-    removeVisitor(key: string): boolean {
-      const res = db.prepare('delete from visitors where key = ?').run(key)
-      return Number(res.changes) > 0
+    /** How many times cats were taken out on this till; compare before and after a pull. */
+    visitorsTakenOut: (): number => visitorsTakenOut,
+
+    /** The visit key of the cat an order belongs to, when that cat is in; else null. */
+    visitorOfOrder: (id: number, now: number): string | null => visitorKeyOf(getOrder(id), visitorsAt(now)),
+
+    /** Takes one cat out: off the list, and out of its seat if it had an order. */
+    removeVisitor(key: string, now = Date.now()): boolean {
+      return tx(() => {
+        visitorsTakenOut++
+        clearSeats(new Set([key]), allVisitors(), now)
+        return Number(db.prepare('delete from visitors where key = ?').run(key).changes) > 0
+      })
+    },
+
+    /** Takes every cat out, the ones seated with a finished order included. */
+    removeAllVisitors(now = Date.now()): void {
+      tx(() => {
+        visitorsTakenOut++
+        const all = allVisitors()
+        clearSeats(new Set(all.map((v) => v.key)), all, now)
+        db.prepare("update orders set wall_dismissed = 1 where status = 'done' and updated_at >= ?").run(now - SEAT_LOOKBACK_MS)
+        db.prepare('delete from visitors').run()
+      })
     },
 
     /**

@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { MAX_VISITORS, parseLook, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, WALL_CODE_LENGTH, type WallVisitor } from '@kennko/core'
+import { MAX_VISITORS, parseLook, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, WALL_CODE_LENGTH, type CatLook, type WallVisitor } from '@kennko/core'
 import type postgres from 'postgres'
 
 type Tx = postgres.TransactionSql
 type Sql = postgres.Sql | postgres.TransactionSql
 
+const VISIT_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WALL_CODE = new RegExp(`^[a-z2-7]{${WALL_CODE_LENGTH}}$`)
 
 /**
@@ -45,7 +46,7 @@ export async function codeMatches(secret: string, code: string, now: Date): Prom
 }
 
 /**
- * A check-in: the cat is in until its owner takes it out (`endVisit`) or the till does (`endVisitByKey`); no clock ends
+ * A check-in: the cat is in until its owner takes it out (`endVisit`) or the till or admin does (`endVisitByKey`); no clock ends
  * it. A visit that has ended (or none) starts over with a new key; an active one keeps its key. `started_at` is always
  * the latest check-in, so a cat whose owner has just scanned counts as the newest on a full wall. The caller holds the
  * customer lock. Answers the end that phones, tills and walls are given.
@@ -83,6 +84,19 @@ export async function readVisitors(sql: Sql, now: Date): Promise<WallVisitor[]> 
   return out
 }
 
+/** One cat that is in, for the staff's list in admin. Nothing about its owner. */
+export type CatIn = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean }
+
+/** Every cat that is in at `now`, newest first: no limit, and those kept off the wall are listed too (`onWall` false). */
+export async function readCatsIn(sql: Sql, now: Date): Promise<CatIn[]> {
+  const rows = await sql<{ visit_key: string; name: string; equipped: unknown; started_at: Date; on_wall: boolean }[]>`
+    select v.visit_key, c.name, c.equipped, v.started_at, (c.show_on_wall and not c.hidden_by_admin) as on_wall
+    from visits v join cats c on c.customer_id = v.customer_id
+    where v.ends_at > ${now}
+    order by v.started_at desc, v.customer_id`
+  return rows.map((r) => ({ key: r.visit_key, name: r.name, look: parseLook(r.equipped), since: r.started_at.toISOString(), onWall: r.on_wall }))
+}
+
 /** Ends a customer's active visit early so their cat walks off the wall right away. */
 export async function endVisit(sql: Sql, customerId: string, now: Date): Promise<boolean> {
   const rows = await sql<{ visit_key: string }[]>`
@@ -94,8 +108,9 @@ export async function endVisit(sql: Sql, customerId: string, now: Date): Promise
   return rows.length > 0
 }
 
-/** Ends an active visit by its public `visit_key` (used by the POS till to remove a walked-in cat). */
+/** Ends an active visit by its public `visit_key` (the till or admin takes a cat out). Anything that is not a key ends nothing. */
 export async function endVisitByKey(sql: Sql, visitKey: string, now: Date): Promise<boolean> {
+  if (!VISIT_KEY.test(visitKey)) return false
   const rows = await sql<{ visit_key: string }[]>`
     update visits
     set started_at = least(started_at, ${now}::timestamptz - interval '1 millisecond'),
@@ -105,7 +120,7 @@ export async function endVisitByKey(sql: Sql, visitKey: string, now: Date): Prom
   return rows.length > 0
 }
 
-/** Ends every active visit (the till's "Take all cats out"). Answers how many ended. */
+/** Ends every active visit ("Take all cats out" on the till or in admin). Answers how many ended. */
 export async function endAllVisits(sql: Sql, now: Date): Promise<number> {
   const rows = await sql`
     update visits
