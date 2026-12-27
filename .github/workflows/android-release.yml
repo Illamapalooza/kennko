@@ -109,7 +109,14 @@ jobs:
 
       - name: Build Kennko Wall release APK
         if: steps.target.outputs.app != 'pos'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.WALL_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.WALL_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
+          if [[ -z "$NEXT_PUBLIC_SUPABASE_URL" || -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ]]; then
+            echo "::error::Wall needs the public Supabase URL and publishable key for table lobbies"
+            exit 1
+          fi
           rm -rf android/kennko-kit/build
           npm run wall:apk -- --release
           cp apps/wall-app/android/app/build/outputs/apk/release/app-release.apk /tmp/kennko-wall.apk
