@@ -515,7 +515,142 @@ export const DREAM_PHOTOS = [
   ["free-blue-lagoon", ["secret pool", "an eye"]],
 ];
 const DECK_SIZE = SC.length + DREAM_PHOTOS.length;
-const photoAt = (i) => (i >= SC.length ? DREAM_PHOTOS[i - SC.length] : null);
+// Keep Scrambled's original IDs stable. Reuse its memes in the dedicated pack.
+const watercolors = [
+  ["dreamy-01", ["night fishing", "wishes"]],
+  ["dreamy-02", ["warm nap", "orbit"]],
+  ["dreamy-03", ["weightless", "last seed"]],
+  ["dreamy-04", ["tea weather", "clouds"]],
+  ["dreamy-05", ["reflection", "moonlight"]],
+  ["dreamy-06", ["rowing", "ripe"]],
+  ["dreamy-07", ["neighbors", "nest"]],
+  ["dreamy-08", ["high tide", "open window"]],
+  ["dreamy-09", ["late shift", "lantern"]],
+  ["dreamy-10", ["overflow", "tea time"]],
+  ["dreamy-11", ["traveling shop", "deep blue"]],
+  ["dreamy-12", ["next chapter", "doorway"]],
+  ["dreamy-13", ["petal beacon", "safe harbor"]],
+  ["dreamy-14", ["rain shelter", "moving house"]],
+  ["dreamy-15", ["noon", "bloom"]],
+  ["dreamy-16", ["collecting wishes", "drift"]],
+  ["dreamy-17", ["seasons", "quiet hall"]],
+  ["dreamy-18", ["midnight snack", "half full"]],
+  ["dreamy-19", ["tug of war", "fluffy"]],
+  ["dreamy-20", ["autumn", "tail"]],
+  ["dreamy-21", ["hot bath", "morning mist"]],
+  ["dreamy-22", ["small lake", "footsteps"]],
+  ["dreamy-23", ["guardian", "winter sleep"]],
+  ["dreamy-24", ["hanging stars", "reach"]],
+  ["dreamy-25", ["sky swimmer", "meadow"]],
+  ["dreamy-26", ["crescent", "antlers"]],
+  ["dreamy-27", ["last leaf", "delivery"]],
+  ["dreamy-28", ["paper pilot", "summit"]],
+  ["dreamy-29", ["message", "adrift"]],
+  ["dreamy-30", ["shoreline", "other side"]],
+  ["dreamy-31", ["gentle rain", "sway"]],
+  ["dreamy-32", ["winding road", "tied up"]],
+  ["dreamy-33", ["city pond", "circling"]],
+  ["dreamy-34", ["slow light", "home"]],
+  ["dreamy-35", ["night swing", "still water"]],
+  ["dreamy-36", ["looking in", "tiny island"]],
+  ["dreamy-37", ["unlock dawn", "first light"]],
+  ["dreamy-38", ["sleeping sky", "blanket"]],
+  ["dreamy-39", ["chasing shadows", "friend"]],
+  ["dreamy-40", ["marshmallow", "comfort"]],
+  ["dreamy-41", ["lullaby", "nest"]],
+  ["dreamy-42", ["rain boat", "tiny pond"]],
+  ["dreamy-43", ["under petals", "village"]],
+  ["dreamy-44", ["wind", "blue ribbon"]],
+  ["dreamy-45", ["paper fleet", "high waves"]],
+  ["dreamy-46", ["empty seat", "stargazing"]],
+  ["dreamy-47", ["old roots", "escape"]],
+  ["dreamy-48", ["citrus", "sunrise"]],
+  ["dreamy-49", ["small flame", "new wings"]],
+  ["dreamy-50", ["soft landing", "drizzle"]],
+  ["dreamy-51", ["last ride", "sunset"]],
+  ["dreamy-52", ["dew drop", "tiny home"]],
+  ["dreamy-53", ["open letter", "freedom"]],
+  ["dreamy-54", ["storm in a glass", "courage"]],
+  ["dreamy-55", ["curled up", "moon bed"]],
+  ["dreamy-56", ["spiral", "steps"]],
+  ["dreamy-57", ["quiet music", "blue bells"]],
+  ["dreamy-58", ["thin ice", "reflection"]],
+  ["dreamy-59", ["slow orbit", "roots"]],
+  ["dreamy-60", ["meeting halfway", "two seasons"]],
+  ["dreamy-61", ["pocket cloud", "peek"]],
+  ["dreamy-62", ["light luggage", "lift"]],
+  ["dreamy-63", ["night watch", "reading light"]],
+  ["dreamy-64", ["tea crossing", "bridge"]],
+  ["dreamy-65", ["string of pearls", "tide"]],
+  ["dreamy-66", ["old guest", "tea break"]],
+  ["dreamy-67", ["climbing", "sweet hideout"]],
+  ["dreamy-68", ["rainy evening", "floating home"]],
+  ["dreamy-69", ["butterfly sails", "breeze"]],
+  ["dreamy-70", ["trail of light", "raincoat"]],
+  ["dreamy-71", ["first sip", "sunshine"]],
+  ["dreamy-72", ["round and round", "old song"]],
+  ["dreamy-73", ["star fishing", "paper boat"]],
+  ["dreamy-74", ["last light", "tea break"]],
+  ["dreamy-75", ["waiting", "secret door"]],
+  ["dreamy-76", ["floating lantern", "dusk"]],
+  ["dreamy-77", ["new growth", "cold feet"]],
+  ["dreamy-78", ["moving day", "kite"]],
+  ["dreamy-79", ["galaxy", "cozy"]],
+  ["dreamy-80", ["following the flock", "soft sky"]],
+  ["dreamy-81", ["rainbow", "playtime"]],
+  ["dreamy-82", ["pond", "quiet company"]],
+];
+const extraMemes = [
+  ["meme-aag", ["wild theory", "visitors"]],
+  ["meme-bernie", ["asking again", "favor"]],
+  ["meme-blb", ["bad timing", "unlucky"]],
+  ["meme-boardroom", ["bright idea", "meeting"]],
+  ["meme-bongo", ["drumroll", "rhythm"]],
+  ["meme-both", ["both", "why choose"]],
+  ["meme-change-my-mind", ["debate", "convince me"]],
+  ["meme-cheers", ["toast", "celebrate"]],
+  ["meme-disappointed", ["high hopes", "letdown"]],
+  ["meme-doge", ["wow", "side eye"]],
+  ["meme-drake", ["upgrade", "preferences"]],
+  ["meme-ermg", ["too excited", "reading"]],
+  ["meme-fwp", ["tiny problem", "tears"]],
+  ["meme-grandma", ["zoom in", "confusion"]],
+  ["meme-grumpycat", ["bad mood", "monday"]],
+  ["meme-headaches", ["stress", "pressure"]],
+  ["meme-hipster", ["before it was cool", "underground"]],
+  ["meme-icanhas", ["snack please", "hungry"]],
+  ["meme-khaby-lame", ["simple solution", "obvious"]],
+  ["meme-kombucha", ["second thoughts", "taste test"]],
+  ["meme-ll", ["suspicion", "watching"]],
+  ["meme-mini-keanu", ["small talk", "awkward"]],
+  ["meme-noidea", ["first day", "improvising"]],
+  ["meme-oag", ["too close", "obsessed"]],
+  ["meme-oprah", ["everyone wins", "generous"]],
+  ["meme-panik", ["false alarm", "panic"]],
+  ["meme-pawn-shop", ["bargain", "final offer"]],
+  ["meme-persian", ["explain", "what now"]],
+  ["meme-red-button", ["temptation", "push"]],
+  ["meme-saltbae", ["finishing touch", "seasoning"]],
+  ["meme-sarcasticbear", ["slow clap", "impressed"]],
+  ["meme-scc", ["sudden clarity", "concert"]],
+  ["meme-shaq", ["wake up", "surprise"]],
+  ["meme-snek", ["tiny threat", "hiss"]],
+  ["meme-stonks", ["profit", "going up"]],
+  ["meme-success", ["small victory", "nailed it"]],
+  ["meme-thinking", ["awake at night", "doubt"]],
+  ["meme-trade-offer", ["deal", "exchange"]],
+  ["meme-two-paths", ["crossroads", "choice"]],
+  ["meme-where-monkey", ["lost", "searching"]],
+  ["meme-yodawg", ["one more", "inside another"]],
+];
+const photos = [...DREAM_PHOTOS, ...watercolors, ...extraMemes];
+const photoAt = (i) => photos[i - SC.length] ?? null;
+const packs = {
+  Scrambled: range(DECK_SIZE),
+  Dreamy: watercolors.map((_, i) => DECK_SIZE + i),
+  Meme: photos.flatMap(([name], i) => name.startsWith("meme-") ? [SC.length + i] : []),
+};
+const packChoices = Object.entries(packs).map(([name, ids]) => [name, name + " · " + ids.length]);
 /** Cards the host drew: strokes of [colour, width, x, y, x, y, ...], kept as numbers so they are small to send. */
 const DRAWN = new Map();
 const DRAWN_MAX = 200;
@@ -539,14 +674,27 @@ export const dreamCard = (i) =>
         : '<svg viewBox="0 0 120 170" role="img" aria-label="Blank card"><rect width="120" height="170" fill="#fff"/></svg>';
 const dream = {
   id: "dream", title: "Dream Cards", n: [4, 5, 6, 7, 8], def: 4, time: "10 to 15 min", how: "The storyteller gives a clue for a strange picture. Everyone plays a card that fits, then votes for the real one.",
-  cfg: () => ({ theme: "Anything", goal: 30, art: [] }),
-  choices: { theme: "text", goal: [20, 30] },
+  cfg: () => ({ category: "Scrambled", theme: "Anything", goal: 30, art: [] }),
+  choices: { category: Object.keys(packs), theme: "text", goal: [20, 30] },
   seePlaying: (s) => dream.see(s),
-  setup: (c) => pickRow("Points to win", [20, 30], c.goal, "goal") + pickRow("Concept for the clues", THEMES, c.theme, "theme") + write("theme", "Or write a concept", THEMES.includes(c.theme) ? "" : c.theme) + `${pad}${c.art.length ? `<div class="hand mini">${c.art.map((i) => `<span>${dreamCard(i)}</span>`).join("")}</div>` : ""}`,
-  see: (s) => `<p class="lbl">Concept: ${esc(s.theme)}</p>${s.ph === "tell" ? write("theme", "Change the concept", "") : ""}<p>Draw a card. It's dealt next round.</p>${pad}`,
+  setup: (c) => pickRow("Picture deck", packChoices, c.category, "category")
+    + pickRow("Points to win", [20, 30], c.goal, "goal")
+    + pickRow("Concept for the clues", THEMES, c.theme, "theme")
+    + write("theme", "Or write a concept", THEMES.includes(c.theme) ? "" : c.theme)
+    + (c.category === "Scrambled" ? pad + (c.art.length ? `<div class="hand mini">${c.art.map((i) => `<span>${dreamCard(i)}</span>`).join("")}</div>` : "")
+      : `<div class="hand mini">${packs[c.category].slice(0, 3).map(i => `<span>${dreamCard(i)}</span>`).join("")}</div>`),
+  see: (s) => `<p class="lbl">${s.category} · Concept: ${esc(s.theme)}</p>${s.ph === "tell" ? write("theme", "Change the concept", "") : ""}`
+    + (s.category === "Scrambled" ? `<p>Draw a card. It's dealt next round.</p>${pad}` : ""),
   host(s, a) { if (a.h === "theme" && String(a.v).trim()) s.theme = String(a.v).trim().slice(0, 30); if (a.h === "drawn") s.deck.unshift(a.v); },
   skip(s) { if (s.ph === "show") { s.left = 1; return; } for (const p of dream.who(s)) dream.act(s, p, dream.bot(s, p)); },
-  init(n, c = dream.cfg()) { const all = [...c.art, ...shuffle(range(DECK_SIZE)).slice(0, Math.max(n * 4, DECK_SIZE - c.art.length))], d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)]; /* what the host drew is always in the first hands */ return { n, theme: c.theme, goal: c.goal, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
+  init(n, c = dream.cfg()) {
+    const category = c.category ?? "Scrambled";
+    const art = category === "Scrambled" ? c.art : [];
+    const pool = packs[category];
+    const all = [...art, ...shuffle([...pool]).slice(0, pool.length - art.length)];
+    // Deal host drawings in the first hands.
+    const d = [...shuffle(all.slice(0, n * 4)), ...all.slice(n * 4)];
+    return { n, category, theme: c.theme, goal: c.goal, teller: 0, ph: "tell", hand: range(n).map((p) => d.slice(p * 4, p * 4 + 4)), deck: d.slice(n * 4), clue: "", play: {}, row: [], vote: {}, sc: Array(n).fill(0), gain: [], left: 0, sel: Array(n).fill(null) }; },
   who: (s) => (s.ph === "tell" ? [s.teller] : range(s.n).filter((p) => p !== s.teller && (s.ph === "give" ? s.play[p] === undefined : s.ph === "vote" && s.vote[p] === undefined))),
   act(s, p, a) {
     if (!dream.who(s).includes(p)) return;
@@ -581,7 +729,7 @@ const dream = {
     const t = { tell: [`${s.names[s.teller]} is thinking of a clue`, s.theme === "Anything" ? "A word, a line, a song. Anything goes" : `Tonight's concept: ${esc(s.theme)}`], give: [`"${esc(s.clue)}"`, "Play a card from your phone that fits"], vote: [`"${esc(s.clue)}"`, `Which one is ${s.names[s.teller]}'s card? Vote on your phone`], show: [s.over ?? `"${esc(s.clue)}"`, s.over ? "" : `${s.names[s.teller]}'s card is marked. First to ${s.goal} points wins`] }[s.ph];
     const own = (c) => range(s.n).find((p) => s.play[p] === c);
     const cards = s.row.length ? `<div class="cards">${s.row.map((c, i) => { const o = own(c); return `<figure class="${s.ph === "show" && c === s.play[s.teller] ? "real" : ""}">${dreamCard(c)}<figcaption>${s.ph === "show" ? `${o === undefined ? "Deck" : `${s.names[o]}'s`}<s>${Object.entries(s.vote).filter(([, v]) => v === c).map(([p]) => cat(p)).join("")}</s>` : i + 1}</figcaption></figure>`; }).join("")}</div>` : `<div class="cards">${range(s.n).map((p) => `<figure class="${s.play[p] === undefined ? "empty" : "back"}"></figure>`).join("")}</div>`;
-    return `<div class="party">${big(...t)}${cards}${crowd(s, range(s.n), (p) => (p === s.teller ? "now" : ""), (p) => `${s.sc[p]}${s.ph === "show" && s.gain[p] ? ` (+${s.gain[p]})` : ""}`)}</div>`;
+    return `<div class="party">${big(...t)}<p class="lbl">${s.category}</p>${cards}${crowd(s, range(s.n), (p) => (p === s.teller ? "now" : ""), (p) => `${s.sc[p]}${s.ph === "show" && s.gain[p] ? ` (+${s.gain[p]})` : ""}`)}</div>`;
   },
   phone(s, p) {
     const hand = (live) => `<div class="hand">${s.hand[p].map((c) => (live ? `<button class="${s.sel[p] === c ? "sel" : ""}" ${act({ pick: c })}>${dreamCard(c)}</button>` : `<span>${dreamCard(c)}</span>`)).join("")}</div>`;
@@ -611,7 +759,7 @@ const hosted = (g) => {
       if (p !== "H") { if (!idle(s)) g.act(s, p, a); return; }
       const v = typeof a.v === "string" ? a.v.trim() : a.v;
       if (a.h === "drawn") {
-        if (g.id !== "dream" || (s.setup && s.cfg.art.length >= ART_MAX)) return;
+        if (g.id !== "dream" || s.cfg.category !== "Scrambled" || (s.setup && s.cfg.art.length >= ART_MAX)) return;
         const id = addDrawing(v); if (id === null) return;
         if (s.setup) s.cfg.art.push(id); else g.host(s, { h: "drawn", v: id });
         return;

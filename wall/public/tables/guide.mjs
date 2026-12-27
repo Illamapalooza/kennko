@@ -59,7 +59,7 @@ const GUIDES = {
     ["Beat the clock", "Everyone gets a turn. The team with the most points wins.", () => `<div class="teams"><div class="p0"><b>Blue team</b><strong>6</strong></div><div class="p1"><b>Yellow team</b><strong>8</strong></div></div>`],
   ],
   dream: [
-    ["Give a clue", "The storyteller picks a card and says a word or line about it.", () => cards([1])],
+    ["Give a clue", "The host chooses Scrambled for mixed pictures and drawings, Dreamy for watercolors, or Meme for internet reactions. The storyteller gives a clue about one card.", () => cards([1])],
     ["Play a card that fits", "Everyone else plays a card from their phone. They get mixed up before the vote.", () => cards([4, 10, 1, 20])],
     ["Find the real one", "Vote for the storyteller's card. Clues that some cats get, but not all, score best.", () => cards([4, 10, 1, 20], 1)],
   ],
