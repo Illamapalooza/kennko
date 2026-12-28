@@ -9,10 +9,13 @@ import { WHY_TEXT } from '@/lib/cafe/scene/pickleball.mjs'
 import { isTeamGame, TEAM_NAMES } from '@/lib/cafe/scene/micro-games.mjs'
 import { createMicroDuelEngine } from '@/lib/cafe/scene/micro-duel.mjs'
 import { createWildEngine, wildNews } from '@/lib/cafe/scene/wild.mjs'
+import { createSmashEngine, SMASH_ITEM_ICONS, SMASH_ITEM_NAMES } from '@/lib/cafe/scene/smash.mjs'
 import { createBotDriver } from '@/lib/cafe/scene/arcade-bots.mjs'
 import { AimPad, type Aim } from './AimPad'
+import { SteerPad } from './SteerPad'
 import { TankStick, type TankStickValue } from './TankStick'
 import { TurnPad } from './TurnPad'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 import { standings, type Standing } from './standings'
 import {
   ARCADE_W,
@@ -111,7 +114,7 @@ type PhoneGameStageProps = {
 // One phone referees every game except Cat Derby, where each phone runs its own cat.
 const isRefereed = (g: ArcadeGame) => g !== 'derby'
 // In these, the other phones run the game too and are corrected by the referee, so their own cat answers at once.
-const isMirrored = (g: ArcadeGame) => g === 'tanks' || g === 'wild' || isOneButtonGame(g)
+const isMirrored = (g: ArcadeGame) => g === 'tanks' || g === 'wild' || g === 'smash' || isOneButtonGame(g)
 
 const LANE_COLORS = [
   { name: 'blue', button: 'pg-btn-primary' },
@@ -131,6 +134,7 @@ function makeEngine(game: ArcadeGame, seed: number, mirror: boolean, selfId: str
   const rand = seededRandom(seed)
   if (game === 'tanks') return createCatTanksEngine({ rand, mirror, selfId }) as unknown as LocalEngine
   if (game === 'wild') return createWildEngine({ rand, mirror, selfId }) as unknown as LocalEngine
+  if (game === 'smash') return createSmashEngine({ rand, mirror, selfId }) as unknown as LocalEngine
   if (isOneButtonGame(game)) return createMicroDuelEngine(game, { rand, mirror, selfId }) as unknown as LocalEngine
   if (game === 'tug') return createTugOfBrewEngine({ rand }) as unknown as LocalEngine
   if (game === 'hockey') return createAirHockeyEngine({ rand }) as unknown as LocalEngine
@@ -152,6 +156,10 @@ export function PhoneGameStage({
   onShow,
 }: PhoneGameStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const leftPadRef = useRef<HTMLDivElement | null>(null)
+  const rightPadRef = useRef<HTMLDivElement | null>(null)
+  usePreventTouchSelect(leftPadRef)
+  usePreventTouchSelect(rightPadRef)
   const engineRef = useRef<LocalEngine | null>(null)
   const raceBootIdRef = useRef<string | null>(null)
   const smootherRef = useRef(createSnapshotSmoother())
@@ -185,6 +193,9 @@ export function PhoneGameStage({
     turnName: string
     stamina: number
     gun: string
+    smashAir: boolean
+    smashItem: number
+    smashStocks: number
     banner: string | null
     board: Standing[]
   }>({
@@ -209,6 +220,9 @@ export function PhoneGameStage({
     turnName: '',
     stamina: 100,
     gun: '',
+    smashAir: false,
+    smashItem: 0,
+    smashStocks: 3,
     banner: null,
     board: [],
   })
@@ -216,6 +230,7 @@ export function PhoneGameStage({
   const shotsRef = useRef(0)
   const aimRef = useRef<Aim | null>(null)
   const walkRef = useRef<-1 | 0 | 1>(0)
+  const smashRef = useRef({ move: 0 as -1 | 0 | 1, jumps: 0, attacks: 0, specials: 0 })
   const [firstAim, setFirstAim] = useState<Aim>({ angle: -Math.PI / 4, power: 0.6 })
   const buttonRef = useRef({ down: false, presses: 0, dir: -1 })
   const lastSendRef = useRef({ key: '', at: 0 })
@@ -274,6 +289,7 @@ export function PhoneGameStage({
     shotsRef.current = 0
     aimRef.current = null
     walkRef.current = 0
+    smashRef.current = { move: 0, jumps: 0, attacks: 0, specials: 0 }
     buttonRef.current = { down: false, presses: 0, dir: -1 }
     const eng = makeEngine(game, wallState.seed ?? 1, isDuel && !isDuelHost, cat.customerId)
     // Cat Derby adds its own computer cats; everywhere else they take a seat like anyone else.
@@ -378,6 +394,21 @@ export function PhoneGameStage({
         }
       }
 
+      // Cat Smash: move + jump/attack/special counters
+      if (game === 'smash' && eng && ws.phase === 'racing') {
+        const cmd = { ...smashRef.current }
+        eng.input({ customerId: cat.customerId, ...cmd })
+        if (!isDuelHost) {
+          const last = lastSendRef.current
+          const key = `${cmd.move}|${cmd.jumps}|${cmd.attacks}|${cmd.specials}`
+          const gap = now - last.at
+          if ((key !== last.key && gap >= 45) || gap >= (cmd.move !== 0 ? 300 : 1000)) {
+            lastSendRef.current = { key, at: now }
+            realtime.send('duel_input', { raceId: ws.raceId, customerId: cat.customerId, ...cmd })
+          }
+        }
+      }
+
       // One-button duels: the same, for a single button. Presses are counted, so a lost message never loses a tap.
       if (isOneButtonGame(game) && eng && ws.phase === 'racing') {
         const cmd = { customerId: cat.customerId, ...buttonRef.current }
@@ -444,6 +475,7 @@ export function PhoneGameStage({
             tanks: localSnap.tanks ?? null,
             micro: localSnap.micro ?? null,
             wild: localSnap.wild ?? null,
+            smash: localSnap.smash ?? null,
             winner: localSnap.winner ?? null,
             racers: localRacers.map((r) => ({
               id: r.id,
@@ -512,6 +544,8 @@ export function PhoneGameStage({
         const why = game === 'pickleball' ? WHY_TEXT[micro?.state?.why ?? 0] ?? '' : ''
         const roundWinner = racers.find((r) => r.lane === (arena ? arena.winnerLane : micro?.point))
         const wild = renderSnap.wild as { stage: string; turn: number } | null | undefined
+        const smash = renderSnap.smash as { cats?: number[][]; banner?: string | null } | null | undefined
+        const smashRow = mine ? smash?.cats?.[mine.lane] : undefined
         // A walking button that gets disabled under the thumb never reports its release.
         if (wild?.stage !== 'aim' || wild.turn !== mine?.lane || mine?.stamina === 0) walkRef.current = 0
         const remMs = Number(renderSnap.remainingMs ?? ws.remainingMs ?? 0)
@@ -538,19 +572,24 @@ export function PhoneGameStage({
           stamina: Math.round((mine?.stamina ?? 1) * 100),
           board: standings(game, racers, cat.customerId, { over: ws.phase === 'podium', turn: wild?.stage === 'aim' ? wild.turn : null }),
           gun: POWER_NAMES[arena?.guns?.[mine?.lane ?? -1]?.[1] ?? 0] ?? '',
-          banner: wild
-            ? wildNews(renderSnap)?.text ?? null
-            : roundOver
-              ? teams && typeof micro?.point === 'number'
-                ? `${why} ${mine && micro.point % 2 === mine.lane % 2 ? 'Your team’s point!' : `Point to ${TEAM_NAMES[micro.point % 2]}`}`.trim()
-              : roundWinner && why
-                ? `${why} ${roundWinner.id === cat.customerId ? 'Your point!' : `Point to ${roundWinner.name}`}`
-              : roundWinner
-                ? roundWinner.id === cat.customerId
-                  ? arena ? 'You win the round!' : 'Your point!'
-                  : arena ? `${roundWinner.name} wins the round` : `Point to ${roundWinner.name}`
-                : arena ? 'Everyone’s dizzy!' : 'No point!'
-              : null,
+          smashAir: smashRow ? smashRow[3] === 0 : false,
+          smashItem: smashRow?.[8] ?? 0,
+          smashStocks: smashRow?.[1] ?? mine?.hits ?? 3,
+          banner: smash?.banner
+            ? smash.banner
+            : wild
+              ? wildNews(renderSnap)?.text ?? null
+              : roundOver
+                ? teams && typeof micro?.point === 'number'
+                  ? `${why} ${mine && micro.point % 2 === mine.lane % 2 ? 'Your team’s point!' : `Point to ${TEAM_NAMES[micro.point % 2]}`}`.trim()
+                : roundWinner && why
+                  ? `${why} ${roundWinner.id === cat.customerId ? 'Your point!' : `Point to ${roundWinner.name}`}`
+                : roundWinner
+                  ? roundWinner.id === cat.customerId
+                    ? arena ? 'You win the round!' : 'Your point!'
+                    : arena ? `${roundWinner.name} wins the round` : `Point to ${roundWinner.name}`
+                  : arena ? 'Everyone’s dizzy!' : 'No point!'
+                : null,
         })
       }
 
@@ -634,6 +673,45 @@ export function PhoneGameStage({
     if (way !== null) vibrate(8)
   }
 
+  function handleSmashAction(kind: 'jumps' | 'attacks' | 'specials') {
+    if (wallState.phase !== 'racing' || hud.out) return
+    vibrate(kind === 'jumps' ? 8 : 14)
+    smashRef.current = { ...smashRef.current, [kind]: smashRef.current[kind] + 1 }
+  }
+
+  // Desktop keyboard bindings for Cat Smash playtesting
+  useEffect(() => {
+    if (game !== 'smash') return
+    const down = new Set<string>()
+    const syncDir = () => {
+      const l = down.has('ArrowLeft') || down.has('KeyA')
+      const r = down.has('ArrowRight') || down.has('KeyD')
+      smashRef.current = { ...smashRef.current, move: l === r ? 0 : l ? -1 : 1 }
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (wallStateRef.current.phase !== 'racing') return
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(e.code)) e.preventDefault()
+      const first = !down.has(e.code)
+      down.add(e.code)
+      syncDir()
+      if (first) {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') smashRef.current = { ...smashRef.current, jumps: smashRef.current.jumps + 1 }
+        if (e.code === 'KeyJ' || e.code === 'KeyZ' || e.code === 'KeyF') smashRef.current = { ...smashRef.current, attacks: smashRef.current.attacks + 1 }
+        if (e.code === 'KeyK' || e.code === 'KeyX' || e.code === 'KeyE') smashRef.current = { ...smashRef.current, specials: smashRef.current.specials + 1 }
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      down.delete(e.code)
+      syncDir()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [game])
+
   const oneButton = ONE_BUTTON_GAMES.find((g) => g.id === game)
   const isRacing = wallState.phase === 'racing'
   const isCountdown = wallState.phase === 'countdown'
@@ -675,10 +753,11 @@ export function PhoneGameStage({
         type="button"
         className="pg-btn pg-btn-primary"
         disabled={!isRacing}
-        onPointerDown={() => handleHockeyDir(-1)}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); handleHockeyDir(-1) }}
         onPointerUp={() => handleHockeyDir(0)}
-        onPointerLeave={() => handleHockeyDir(0)}
         onPointerCancel={() => handleHockeyDir(0)}
+        onLostPointerCapture={() => handleHockeyDir(0)}
       >
         <span className="pg-btn-title">▲</span>
         <span className="pg-btn-sub">UP</span>
@@ -689,14 +768,58 @@ export function PhoneGameStage({
         type="button"
         className="pg-btn pg-btn-primary"
         disabled={!isRacing}
-        onPointerDown={() => handleHockeyDir(1)}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); handleHockeyDir(1) }}
         onPointerUp={() => handleHockeyDir(0)}
-        onPointerLeave={() => handleHockeyDir(0)}
         onPointerCancel={() => handleHockeyDir(0)}
+        onLostPointerCapture={() => handleHockeyDir(0)}
       >
         <span className="pg-btn-title">▼</span>
         <span className="pg-btn-sub">DOWN</span>
       </button>
+    )
+  }
+
+  if (game === 'smash') {
+    const itemIcon = SMASH_ITEM_ICONS[hud.smashItem] ?? ''
+    const itemName = SMASH_ITEM_NAMES[hud.smashItem] ?? ''
+    leftControls = (
+      <SteerPad
+        disabled={!isRacing || hud.out}
+        label="Move left or right"
+        onChange={(dir) => { smashRef.current = { ...smashRef.current, move: dir } }}
+      />
+    )
+    rightControls = (
+      <div className="pg-smash-actions">
+        <button
+          type="button"
+          className="pg-btn pg-btn-primary pg-smash-jump"
+          disabled={!isRacing || hud.out}
+          onPointerDown={() => handleSmashAction('jumps')}
+        >
+          <span className="pg-btn-title">▲ JUMP</span>
+          <span className="pg-btn-sub">Double jump</span>
+        </button>
+        <button
+          type="button"
+          className="pg-btn pg-btn-amber"
+          disabled={!isRacing || hud.out}
+          onPointerDown={() => handleSmashAction('attacks')}
+        >
+          <span className="pg-btn-title">{hud.smashItem === 2 ? '🔨 WHISK' : 'ATTACK'}</span>
+          <span className="pg-btn-sub">Run + tap = Smash</span>
+        </button>
+        <button
+          type="button"
+          className="pg-btn pg-btn-pink"
+          disabled={!isRacing || hud.out}
+          onPointerDown={() => handleSmashAction('specials')}
+        >
+          <span className="pg-btn-title">{hud.smashItem === 1 ? `${itemIcon} BOMB` : hud.smashAir ? '🚀 UP-B' : '☕ SPECIAL'}</span>
+          <span className="pg-btn-sub">{hud.smashItem === 1 ? itemName : hud.smashAir ? 'Recover!' : 'Hot Cup'}</span>
+        </button>
+      </div>
     )
   }
 
@@ -723,10 +846,10 @@ export function PhoneGameStage({
               aria-label={label}
               disabled={!isRacing || !hud.myTurn || hud.stamina === 0}
               onContextMenu={(e) => e.preventDefault()}
-              onPointerDown={() => handleWalk(dir)}
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); handleWalk(dir) }}
               onPointerUp={() => handleWalk(0)}
-              onPointerLeave={() => handleWalk(0)}
               onPointerCancel={() => handleWalk(0)}
+              onLostPointerCapture={() => handleWalk(0)}
             >
               <span className="pg-btn-title">{arrow}</span>
             </button>
@@ -764,10 +887,10 @@ export function PhoneGameStage({
         className={`pg-btn pg-btn-hold ${LANE_COLORS[inTeam ? myLane % 2 : myLane]?.button ?? 'pg-btn-primary'}${held ? ' is-pressed' : ''}`}
         disabled={!isRacing}
         onContextMenu={(e) => e.preventDefault()}
-        onPointerDown={() => holdButton(true)}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); holdButton(true) }}
         onPointerUp={() => holdButton(false)}
-        onPointerLeave={() => holdButton(false)}
         onPointerCancel={() => holdButton(false)}
+        onLostPointerCapture={() => holdButton(false)}
       >
         <span className="pg-btn-title">{oneButton.how.startsWith('Hold') ? 'Hold' : 'Tap'}</span>
       </button>
@@ -787,6 +910,8 @@ export function PhoneGameStage({
             ? `${hud.progress} health`
           : game === 'tanks'
             ? `${hud.score} of 3 wins`
+          : game === 'smash'
+            ? hud.out ? 'KO’d' : `${hud.smashStocks}★ · ${hud.progress}%`
             : `${ordinal(hud.rank)} · ${hud.score} pts`
 
   return (
@@ -844,7 +969,7 @@ export function PhoneGameStage({
       ) : null}
 
       <div className="pg-console">
-        <div className="pg-side pg-side-left">{leftControls}</div>
+        <div ref={leftPadRef} className="pg-side pg-side-left">{leftControls}</div>
 
         <div className="pg-screen-wrap">
           <canvas
@@ -871,7 +996,7 @@ export function PhoneGameStage({
           ) : null}
         </div>
 
-        <div className="pg-side pg-side-right">{rightControls}</div>
+        <div ref={rightPadRef} className="pg-side pg-side-right">{rightControls}</div>
       </div>
 
       <div className="pg-mirror-note">

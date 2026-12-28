@@ -3,6 +3,7 @@
 import { isMicroGame, microBotInput } from "./micro-duel.mjs";
 import { tankBotInput } from "./tanks.mjs";
 import { wildBotInput } from "./wild.mjs";
+import { smashBotInput } from "./smash.mjs";
 
 /** Call step(engine, dtMs) once per frame, before the engine's own tick. */
 export function createBotDriver(game, ids, rand = Math.random) {
@@ -16,6 +17,7 @@ export function createBotDriver(game, ids, rand = Math.random) {
     }
     if (game === "tanks") { eng.input(tankBotInput(snap, cat.id, cat.memo, rand)); return 90 + rand() * 160; }
     if (game === "wild") { eng.input(wildBotInput(snap, cat.id, cat.memo, rand)); return 150; }
+    if (game === "smash") { eng.input(smashBotInput(snap, cat.id, cat.memo, rand)); return 90 + rand() * 50; }
     if (game === "tug" || game === "derby") {
       eng.input({ customerId: cat.id, taps: 1, boost: snap.remainingMs < 14_000 });
       return 120 + rand() * 70;

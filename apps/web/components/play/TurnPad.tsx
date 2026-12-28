@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 
 /** Right, down, left, up: the same numbers the games use. */
 const WAYS = [['▶', 'right'], ['▼', 'down'], ['◀', 'left'], ['▲', 'up']] as const
@@ -15,7 +16,9 @@ type TurnPadProps = {
 
 /** Four arrows under one thumb: tap one, or keep the thumb down and slide between them. */
 export function TurnPad({ disabled, onTurn }: TurnPadProps) {
+  const wrapRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLDivElement>(null)
+  usePreventTouchSelect(wrapRef, !disabled)
   const pointerRef = useRef<number | null>(null)
   const wayRef = useRef<number | null>(null)
   const [way, setWay] = useState<number | null>(null)
@@ -49,6 +52,7 @@ export function TurnPad({ disabled, onTurn }: TurnPadProps) {
 
   return (
     <div
+      ref={wrapRef}
       className={`pg-turn${disabled ? ' is-disabled' : ''}`}
       role="application"
       aria-label="Turning pad: tap an arrow, slide between them, or use the arrow keys"

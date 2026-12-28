@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 
 export type Aim = { angle: number; power: number }
 
@@ -18,7 +19,9 @@ const at = ({ angle, power }: Aim, radius: number) => {
 
 /** Drag the way you want to throw; further out is harder. The aim stays where you leave it. */
 export function AimPad({ disabled, start, onChange }: AimPadProps) {
+  const wrapRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLDivElement>(null)
+  usePreventTouchSelect(wrapRef, !disabled)
   const knobRef = useRef<HTMLDivElement>(null)
   const pointerRef = useRef<number | null>(null)
 
@@ -45,6 +48,7 @@ export function AimPad({ disabled, start, onChange }: AimPadProps) {
 
   return (
     <div
+      ref={wrapRef}
       className={`pg-stick${disabled ? ' is-disabled' : ''}`}
       role="application"
       aria-label="Aiming pad: drag the way you want to throw, further out to throw harder"

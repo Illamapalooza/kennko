@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { drawFatCat } from '@kennko/cats/pixel'
 import type { CatLook, OneButtonGameId } from '@kennko/core'
 import { SoloDuel } from './SoloDuel'
+import { SoloArena } from './SoloArena'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 
-export type SoloGameId = 'hop' | 'rush' | 'duel'
+export type SoloGameId = 'smash' | 'hop' | 'rush' | 'duel'
 
 type SoloReward = {
   arcadePointsEarned: number
@@ -36,6 +38,7 @@ const RUSH_TICKETS = [
 ] as const
 
 const SOLO_GAMES: { id: SoloGameId; icon: string; title: string; desc: string }[] = [
+  { id: 'smash', icon: '💥', title: 'Cat Smash', desc: 'Platform brawler — knock rivals off!' },
   { id: 'hop', icon: '⚡', title: 'Espresso Hop', desc: 'One-tap jump over cafe obstacles' },
   { id: 'rush', icon: '🧾', title: 'Barista Rush', desc: 'Build drink tickets fast for combos' },
   { id: 'duel', icon: '🕹️', title: 'Vs computer', desc: 'Any one-button duel, first to 5' },
@@ -72,6 +75,8 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
 
   // Espresso Hop state
   const hopCanvasRef = useRef<HTMLCanvasElement>(null)
+  const hopPadRef = useRef<HTMLButtonElement>(null)
+  usePreventTouchSelect(hopPadRef, running && game === 'hop')
   const hopStateRef = useRef({
     y: 0,
     vy: 0,
@@ -97,7 +102,7 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
   const rushMetaRef = useRef({ startedAt: 0, endsAt: 0, taps: 0, score: 0, finished: false })
 
   const submitSoloResult = useCallback(
-    async (gameId: 'hop' | 'rush' | OneButtonGameId, score: number, won: boolean, startedAt: number, taps: number, token: number) => {
+    async (gameId: 'hop' | 'rush' | 'smash' | OneButtonGameId, score: number, won: boolean, startedAt: number, taps: number, token: number) => {
       setSubmitting(true)
       const endedAt = Date.now()
       const elapsed = Math.max(5000, Math.min(60_000, endedAt - startedAt))
@@ -537,8 +542,10 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
             }}
           />
           <button
+            ref={hopPadRef}
             type="button"
             className="play-pad"
+            onContextMenu={(e) => e.preventDefault()}
             onPointerDown={running ? jumpHop : undefined}
             onClick={!running ? startHop : undefined}
           >
@@ -613,6 +620,23 @@ export function SoloArcade({ cat, theme = 'doomsday', onReward }: SoloArcadeProp
             </button>
           )}
         </div>
+      ) : null}
+
+      {game === 'smash' ? (
+        <SoloArena
+          cat={cat}
+          running={running}
+          onStart={() => {
+            runTokenRef.current += 1
+            setFinished(null)
+            setRunning(true)
+          }}
+          onFinish={(r) => {
+            setRunning(false)
+            setFinished({ score: r.score, label: r.label, won: r.won })
+            void submitSoloResult(r.game, r.score, r.won, r.startedAt, r.presses, runTokenRef.current)
+          }}
+        />
       ) : null}
 
       {game === 'duel' ? (

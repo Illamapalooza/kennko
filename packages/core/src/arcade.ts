@@ -27,6 +27,7 @@ export const ONE_BUTTON_GAMES = [
 
 /** Every game the wall can open, in the order players see them. */
 export const WALL_GAMES = [
+  { id: 'smash', title: 'Cat Smash', icon: '💥', how: 'Move, double-jump, attack, and Up-B recover. Higher % flies further. Knock rivals off the stage!', modes: ['duel', 'party'] },
   { id: 'tanks', title: 'Cat Tanks', icon: '🎯', how: 'Drive, aim, and fire. Crates hold power-ups. Last cat standing.', modes: ['duel', 'party'] },
   { id: 'wild', title: 'Wild Paws', icon: '🧁', how: 'Take turns. Judge the distance, then throw.', modes: ['duel', 'party'] },
   ...ONE_BUTTON_GAMES,

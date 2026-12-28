@@ -7,6 +7,7 @@ import { MICRO_IDS, createMicroDuelEngine } from "./scene/micro-duel.mjs";
 import { createTugOfBrewEngine, createAirHockeyEngine } from "./scene/duel-games.mjs";
 import { createCatTanksEngine } from "./scene/tanks.mjs";
 import { createWildEngine } from "./scene/wild.mjs";
+import { createSmashEngine } from "./scene/smash.mjs";
 import { seededRandom } from "./scene/arcade-render.mjs";
 import { SIGNED, createChecker } from "./tables/sign.mjs";
 
@@ -20,6 +21,7 @@ const LOBBY_MAX_MS = 20 * 60e3, MATCH_MAX_MS = 6 * 60e3; // the longest game, Wi
 function makeEngine(game, opts) {
   if (game === "tanks") return createCatTanksEngine(opts);
   if (game === "wild") return createWildEngine(opts);
+  if (game === "smash") return createSmashEngine(opts);
   if (game === "tug") return createTugOfBrewEngine(opts);
   if (game === "hockey") return createAirHockeyEngine(opts);
   return MICRO_IDS.includes(game) ? createMicroDuelEngine(game, opts) : createDerbyEngine(opts);
@@ -225,9 +227,21 @@ export function createRooms({ send, openLine, otherOnWall = () => null, onEvent,
     /** Computer cats, for showing a game off with no phones. makeDriver: null leaves them in the lobby. */
     startDemo(game, cats, makeDriver) {
       demo = make(isWallGame(game) ? game : "derby", { send() {}, close() {} });
+      demo.cats = cats;
+      demo.makeDriver = makeDriver;
+      demo.human = false;
       for (const c of cats) demo.engine.join({ ...c, mode: "party" });
       if (makeDriver) { demo.engine.startRace(); demo.driver = makeDriver(demo.game, cats.map((c) => c.customerId)); }
     },
+    demoInput(payload) {
+      if (!demo || !demo.cats?.length) return;
+      if (!demo.human && demo.makeDriver) {
+        demo.human = true;
+        demo.driver = demo.makeDriver(demo.game, demo.cats.slice(1).map((c) => c.customerId));
+      }
+      demo.engine.input({ customerId: demo.cats[0].customerId, ...payload });
+    },
+    demoHuman: () => Boolean(demo?.human),
     stopDemo() { demo = null; },
     demoGame: () => demo?.game ?? null,
     settled: () => inbox,

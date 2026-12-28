@@ -3,6 +3,7 @@
 import { drawFatCat, BLUE, AMBER, INK } from "./cats.mjs";
 import { drawMicroFrame } from "./micro-render.mjs";
 import { drawWildFrame } from "./wild-render.mjs";
+import { drawSmashFrame } from "./smash-render.mjs";
 import { TRACK_LENGTH } from "./derby.mjs";
 import { buildMaze, laserPath, tanksView, TANKS_WINS_TO_FINISH, POWER, SHOT } from "./tanks.mjs";
 
@@ -560,6 +561,7 @@ export function drawArcadeFrame(ctx, game, snap, tSec, opts = {}) {
     return;
   }
   if (snap.wild) { drawWildFrame(ctx, snap, tSec, opts); return; }
+  if (snap.smash) { drawSmashFrame(ctx, snap, tSec, opts); return; }
   const view = game === "tanks" ? tanksView(snap.racers?.length) : { w: W, h: H };
   if (ctx.canvas && ctx.canvas.width !== view.w) { ctx.canvas.width = view.w; ctx.canvas.height = view.h; }
   ctx.imageSmoothingEnabled = false;

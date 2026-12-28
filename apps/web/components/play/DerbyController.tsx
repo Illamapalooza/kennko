@@ -464,7 +464,7 @@ export function DerbyController({
     padTitle = 'Wall is busy'
     padSub = 'A party game is on. Join it under Party games, or play solo'
   } else if (wallState.phase === 'lobby' && inRace) {
-    padTitle = activeGame === 'tanks' || activeGame === 'wild' ? 'You’re in!' : `Lane ${(me?.lane ?? 0) + 1} Ready!`
+    padTitle = activeGame === 'tanks' || activeGame === 'wild' || activeGame === 'smash' ? 'You’re in!' : `Lane ${(me?.lane ?? 0) + 1} Ready!`
     padSub = `${wallState.racers.length}/${maxP} cats in ${wallGameTitle(activeGame)} · Waiting for players${lobbyTimerSuffix}`
   } else if (wallState.phase === 'lobby' && !inRace) {
     padTitle = joining ? 'Joining Lobby…' : `Join ${wallGameTitle(activeGame)} Lobby`
@@ -490,6 +490,8 @@ export function DerbyController({
   const hudBadge = me
     ? activeGame === 'derby'
       ? `${ordinal(me.rank)} · ${Math.round(me.progress)}%`
+      : activeGame === 'smash'
+        ? `${ordinal(me.rank)} · ${me.score ?? 0} ${me.score === 1 ? 'KO' : 'KOs'}`
       : `${ordinal(me.rank)} · ${me.score ?? 0} ${activeGame === 'tanks' ? (me.score === 1 ? 'win' : 'wins') : activeGame === 'wild' ? 'damage' : 'pts'}`
     : connected
       ? (hasRooms ? 'Ready to play' : 'Live on Wall')

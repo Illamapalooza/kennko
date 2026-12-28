@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 
 /** `drive: false` means the thumb is near the middle: turn to aim without moving. */
 export type TankStickValue = { angle: number; drive: boolean } | null
@@ -15,7 +16,9 @@ const DEAD_ZONE = 0.16
 const DRIVE_FROM = 0.52
 
 export function TankStick({ disabled, onChange }: TankStickProps) {
+  const wrapRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLDivElement>(null)
+  usePreventTouchSelect(wrapRef, !disabled)
   const knobRef = useRef<HTMLDivElement>(null)
   const pointerRef = useRef<number | null>(null)
   const onChangeRef = useRef(onChange)
@@ -54,6 +57,7 @@ export function TankStick({ disabled, onChange }: TankStickProps) {
 
   return (
     <div
+      ref={wrapRef}
       className={`pg-stick${disabled ? ' is-disabled' : ''}`}
       role="application"
       aria-label="Steering stick: push gently to aim, push further to drive"

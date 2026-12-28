@@ -494,14 +494,46 @@ function open() {
 }
 $("open").addEventListener("click", open);
 
+let demoState = { jumps: 0, attacks: 0, specials: 0 };
+const demoKeys = new Set();
+function pushDemoInput() {
+  if (derby?.demoGame?.() !== "smash") return;
+  const l = demoKeys.has("ArrowLeft") || demoKeys.has("KeyA");
+  const r = demoKeys.has("ArrowRight") || demoKeys.has("KeyD");
+  const dir = l === r ? 0 : l ? -1 : 1;
+  derby.demoInput({ move: dir, jumps: demoState.jumps, attacks: demoState.attacks, specials: demoState.specials });
+}
+
 addEventListener("keydown", (e) => {
-  if (!opened || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!opened && e.key === "6") {
+    opened = true;
+    const startOverlay = $("start");
+    if (startOverlay) startOverlay.hidden = true;
+  }
+  if (!opened) return;
+  if (derby?.demoGame?.() === "smash") {
+    const playCodes = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "Space", "KeyA", "KeyD", "KeyW", "KeyE", "KeyJ", "KeyK", "KeyZ", "KeyX", "KeyF"]);
+    if (playCodes.has(e.code)) {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
+      const first = !demoKeys.has(e.code);
+      demoKeys.add(e.code);
+      if (first) {
+        if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") demoState.jumps += 1;
+        if (e.code === "KeyJ" || e.code === "KeyZ" || e.code === "KeyF") demoState.attacks += 1;
+        if (e.code === "KeyK" || e.code === "KeyX" || e.code === "KeyE") demoState.specials += 1;
+      }
+      pushDemoInput();
+      return;
+    }
+  }
   const key = e.key.toLowerCase();
   if (key === "m") { sfx.muted = !sfx.muted; }
   else if (key === "d" || key === "1") { initDerby(); derby?.startDemo("derby"); }
   else if (key === "2") { initDerby(); derby?.startDuelDemo(1); }
   else if (key === "3") { initDerby(); derby?.startDuelDemo(-1); }
   else if (key === "4") { initDerby(); derby?.startDemo("tanks"); }
+  else if (key === "6") { initDerby(); demoState = { jumps: 0, attacks: 0, specials: 0 }; derby?.startDemo("smash"); }
   else if (key === "l") { initDerby(); derby?.openLobbyDemo(); }
   else if (key === "s") {
     if (sim) stopSimulation();
@@ -517,6 +549,11 @@ addEventListener("keydown", (e) => {
     if (document.fullscreenElement) document.exitFullscreen?.();
     else document.documentElement.requestFullscreen?.().catch(() => {});
   }
+});
+addEventListener("keyup", (e) => {
+  if (!demoKeys.has(e.code)) return;
+  demoKeys.delete(e.code);
+  pushDemoInput();
 });
 document.addEventListener("fullscreenchange", fit);
 
@@ -556,6 +593,15 @@ async function start() {
     hint.append("Order pad for the counter tablet: ", el("b", boot.padUrls[0]));
   } else hint.textContent = "No wifi found. The order pad only works on this computer for now.";
   hint.append(el("br"), "Keys: S simulate · T theme · M mute · F full screen");
+  const urlDemoParam = new URLSearchParams(location.search).get("demo");
+  if (urlDemoParam === "smash" || urlDemoParam === "tanks" || urlDemoParam === "derby") {
+    opened = true;
+    const startOverlay = $("start");
+    if (startOverlay) startOverlay.hidden = true;
+    initDerby(true);
+    demoState = { jumps: 0, attacks: 0, specials: 0 };
+    derby?.startDemo(urlDemoParam);
+  }
   if (urlSimParam === "1" || urlSimParam === "true") startSimulation(themeOverride ?? activeTheme);
   listen();
 }

@@ -22,6 +22,7 @@ describe('standings', () => {
     const rows = standings('wild', [cat(0, { progress: 40 }), cat(1, { out: true }), cat(2, { progress: 90 })], 'c0', { turn: 2 })
     expect(rows.map((r) => [r.value, r.out, r.turn])).toEqual([['40 health', false, false], ['Out', true, false], ['90 health', false, true]])
     expect(standings('tanks', [cat(0, { score: 1 }), cat(1, { out: true, score: 2 })], 'c0').map((r) => r.value)).toEqual(['1 win', 'Dizzy'])
+    expect(standings('smash', [cat(0, { hits: 2, progress: 64 }), cat(1, { hits: 0, out: true, score: 1 })], 'c0').map((r) => r.value)).toEqual(['2★ · 64%', 'KO’d'])
   })
 
   it('orders a race by place, and every game by place once it is over', () => {

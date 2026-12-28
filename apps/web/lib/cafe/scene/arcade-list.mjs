@@ -4,6 +4,7 @@ import { MICRO_GAMES } from "./micro-games.mjs";
 
 export const WALL_GAMES = {
   derby: "Cat Derby",
+  smash: "Cat Smash",
   tanks: "Cat Tanks",
   wild: "Wild Paws",
   tug: "Tug-of-Brew",

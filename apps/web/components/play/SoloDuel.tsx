@@ -6,6 +6,7 @@ import { createMicroMatch, pointsToWin } from '@/lib/cafe/scene/micro-games.mjs'
 import { microBotInput } from '@/lib/cafe/scene/micro-duel.mjs'
 import { drawMicroFrame } from '@/lib/cafe/scene/micro-render.mjs'
 import { TurnPad } from './TurnPad'
+import { usePreventTouchSelect } from './usePreventTouchSelect'
 import { HOUSE_CATS } from '@/lib/cafe/scene/derby.mjs'
 
 export type SoloDuelResult = { game: OneButtonGameId; score: number; won: boolean; startedAt: number; presses: number }
@@ -24,6 +25,8 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
   const [game, setGame] = useState<OneButtonGameId>('shootout')
   const [held, setHeld] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const holdBtnRef = useRef<HTMLButtonElement>(null)
+  usePreventTouchSelect(holdBtnRef, running && game !== 'longcats')
   const buttonRef = useRef({ down: false, tapped: false, presses: 0, ways: [] as number[] })
   const lookRef = useRef(cat.look)
   const finishRef = useRef(onFinish)
@@ -95,13 +98,14 @@ export function SoloDuel({ cat, running, onStart, onFinish }: SoloDuelProps) {
       <canvas ref={canvasRef} width={288} height={152} aria-label={`${info.title} game screen`} />
       {running && game === 'longcats' ? <TurnPad disabled={false} onTurn={steer} /> : running ? (
         <button
+          ref={holdBtnRef}
           type="button"
           className={`pg-btn pg-btn-primary pg-btn-hold${held ? ' is-pressed' : ''}`}
           onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={() => hold(true)}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); hold(true) }}
           onPointerUp={() => hold(false)}
-          onPointerLeave={() => hold(false)}
           onPointerCancel={() => hold(false)}
+          onLostPointerCapture={() => hold(false)}
         >
           <span className="pg-btn-title">{info.how.startsWith('Hold') ? 'Hold' : 'Tap'}</span>
         </button>

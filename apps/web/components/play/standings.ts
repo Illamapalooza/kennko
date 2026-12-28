@@ -20,6 +20,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 function valueOf(game: ArcadeGame, r: SyncedRacer, over: boolean): string {
   const score = r.score ?? 0
   if (game === 'derby') return r.finishedMs ? `${(r.finishedMs / 1000).toFixed(1)}s` : `${Math.round(r.progress)}%`
+  if (game === 'smash') return over ? count(score, 'KO', 'KOs') : r.out ? 'KO’d' : `${r.hits ?? 0}★ · ${Math.round(r.progress)}%`
   if (game === 'tanks') return r.out && !over ? 'Dizzy' : count(score, 'win', 'wins')
   if (game === 'wild') return over ? `${score} damage` : r.out ? 'Out' : `${Math.round(r.progress)} health`
   if (game === 'tug') return `${Math.round(r.progress)}%`
