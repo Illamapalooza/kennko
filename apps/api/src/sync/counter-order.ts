@@ -12,6 +12,7 @@ import {
 } from '@kennko/core'
 import type postgres from 'postgres'
 import { creditOrderPoints } from '../loyalty/points.js'
+import { recordVoucherSale } from '../loyalty/vouchers.js'
 import { readMenuVersion } from '../menu/read.js'
 import { PREP_PUSH_EVENTS } from '../push/notify.js'
 import type { Applied } from './apply.js'
@@ -157,6 +158,7 @@ export async function applyOrderCreated(
       status, device_id, recorded_at)
     values (${pay.id}, ${p.orderId}, ${pay.method}, ${p.totalCentavos}, ${pay.tenderedCentavos}, ${pay.changeCentavos},
       ${pay.reference}, 'recorded', ${deviceId}, ${event.occurredAt})`
+  if (p.voucherId) await recordVoucherSale(tx, p.voucherId, p.orderId, now)
 
   const reason = flags.length > 0 ? flags.join(',') : null
   await tx`

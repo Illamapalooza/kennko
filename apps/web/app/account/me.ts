@@ -31,8 +31,8 @@ const dayFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', mo
 export type StampCircle = { filled: boolean; date: string | null }
 
 /**
- * Always 8 circles. The open card's stamps come first, with their dates. A full card waiting for its claim
- * fills all eight and raises "Free drink ready".
+ * Always 10 circles. The open card's stamps come first, with their dates. A full card waiting for its claim
+ * fills all ten and raises "Free drink ready".
  */
 export function stampCircles(card: Card): { circles: StampCircle[]; freeDrinkReady: boolean } {
   const ready = card.fullCards > 0

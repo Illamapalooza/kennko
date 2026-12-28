@@ -15,8 +15,9 @@ vi.mock('@kennko/core', async (importOriginal) => {
     },
   }
 })
-import { createApp } from '../src/create-app.js'
+import { createApp, type AppDeps } from '../src/create-app.js'
 import { verifierFromJwks, type AppEnv } from '../src/auth.js'
+import { cancelOrder } from '../src/orders/actions.js'
 import { generateOrderCode } from '../src/orders/create.js'
 import { publishMenu } from '../src/menu/snapshot.js'
 import { fakeAuthAdmin, fakeProofs, inlineDefer, type FakeProofStore } from './fakes.js'
@@ -627,6 +628,48 @@ describe('POST /v1/orders', () => {
         null,
       )
       expectError(retry, 409, 'VOUCHER_USED')
+    })
+
+    it('cancelling an online order gives back its 10th-stamp voucher and the full card', async () => {
+      await db.sql`
+        insert into customers (id, public_code, display_name, age_confirmed_at, privacy_accepted_at, privacy_version, created_at)
+        values (${CUSTOMER}, '23456789A', 'Ana', ${NOW}, ${NOW}, '2026-11', ${NOW})
+        on conflict (id) do nothing`
+      const [card] = await db.sql<{ id: string }[]>`
+        insert into stamp_cards (customer_id, started_at, filled_at) values (${CUSTOMER}, ${NOW}, ${NOW}) returning id`
+      for (let i = 0; i < 10; i++) {
+        const [o] = await db.sql<{ id: string }[]>`
+          insert into orders (channel, order_code, fulfilment, prep_status, payment_status, business_day, ticket_series,
+            ticket_number, customer_name, customer_phone, customer_email, fulfil_at, subtotal_centavos, total_centavos, customer_id)
+          values ('online', ${`KNK-BACK${i}`}, 'pickup', 'completed', 'paid', '2026-11-20', 'W', ${900 + i}, 'Ana',
+            '09170000000', 'ana@x.test', ${NOW}, 100, 100, ${CUSTOMER}) returning id`
+        await db.sql`
+          insert into stamps (id, customer_id, card_id, order_id, stamped_at, received_at)
+          values (${crypto.randomUUID()}, ${CUSTOMER}, ${card!.id}, ${o!.id}, ${NOW}, ${NOW})`
+      }
+      await db.sql`
+        insert into customer_vouchers (
+          code, customer_id, voucher_id, name, discount_kind, discount_value,
+          min_order_centavos, points_spent, status, redeemed_at, stamp_card_id, stamp_milestone
+        ) values (
+          'KV-BACK22', ${CUSTOMER}, null, '10th Stamp — Free Drink', 'free_drink', 1,
+          0, 0, 'active', ${NOW}, ${card!.id}, 10
+        )`
+      const buy = () =>
+        post(pickup({ paymentMethod: 'cash', gcashReference: '', voucherCode: 'KV-BACK22', claimedTotalCentavos: 18000 }), null)
+      const first = await buy()
+      expect(first.status).toBe(201)
+
+      const [staff] = await db.sql<{ id: string }[]>`
+        insert into staff (email, full_name, role) values (null, 'Zed', 'barista') returning id`
+      const deps = { sql: db.sql, now: () => NOW, push: null, defer: inlineDefer, proofs, authAdmin: fakeAuthAdmin(), webKey: null }
+      const out = await cancelOrder(deps as unknown as AppDeps, { orderId: first.body.orderId!, staffId: staff!.id, reason: 'Out of milk' })
+      expect(out.ok).toBe(true)
+
+      const [after] = await db.sql<{ status: string; claimed_at: Date | null }[]>`
+        select v.status, c.claimed_at from customer_vouchers v join stamp_cards c on c.id = v.stamp_card_id where v.code = 'KV-BACK22'`
+      expect(after).toEqual({ status: 'active', claimed_at: null })
+      expect((await buy()).status).toBe(201)
     })
   })
 })

@@ -164,7 +164,13 @@ export type MeView = {
     joinedAt: string
     stampMode: StampMode
     /** Null while the customer is on a paper card. */
-    card: { stamps: { stampedAt: string }[]; fullCards: number; completedCards?: number } | null
+    card: {
+      stamps: { stampedAt: string }[]
+      fullCards: number
+      completedCards?: number
+      /** The open card's 5th-stamp upsize was used. Its stamps stay. Absent = older API. */
+      upsizeUsed?: boolean
+    } | null
     /** Order points (earned from orders & bonuses; spent only on vouchers). */
     points: number
     /** Minigame / Arcade points (earned in the Arcade; spent only on cat cosmetics). */

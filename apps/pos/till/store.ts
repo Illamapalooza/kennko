@@ -33,6 +33,8 @@ export type NewOrder = {
   expectedTotalCentavos?: number | null
   /** One key per payment screen, so a repeated tap or a lost answer never saves the same sale twice. */
   checkoutKey?: string | null
+  /** The customer voucher used up for this sale. Sent with the sale, so voiding it gives the voucher back. */
+  voucherId?: string | null
 }
 
 /** The menu changed between the total the cashier saw and the payment. Nothing was saved. */
@@ -991,6 +993,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
           businessDay: day, ticketNumber: number, fulfilment: type, customerName, menuVersion, lines, discount,
           subtotalCentavos: sums.subtotalCentavos, discountCentavos: sums.discountCentavos, totalCentavos: sums.totalCentavos,
           payment: { method, tenderedCentavos: tendered, changeCentavos: change, reference: ref },
+          ...(typeof input.voucherId === 'string' && UUID.test(input.voucherId) ? { voucherId: input.voucherId } : {}),
         })
         if (customerCode !== null) record('customer.linked', id, by, now, { publicCode: customerCode })
         if (claimId !== null) record('reward.used', id, by, now, { claimId })
@@ -1504,7 +1507,10 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       if (c) db.prepare('insert or replace into customer_cache (code, data, updated_at) values (?, ?, ?)').run(c.bare, JSON.stringify(c.customer), now)
     },
 
-    /** Drops a used voucher from every cached customer record immediately so it can never be offered twice on POS. */
+    /**
+     * Drops a used voucher from every cached customer record immediately so it can never be offered twice on POS. A
+     * 10th-stamp voucher closes its full card, so that card stops showing "Free drink ready" too.
+     */
     removeCachedVoucher(voucherId: string): void {
       tx(() => {
         const rows = db.prepare('select code, data from customer_cache').all() as { code: string; data: string }[]
@@ -1515,7 +1521,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
             if (!Array.isArray(parsed.vouchers)) continue
             const next = parsed.vouchers.filter((v) => v.id !== voucherId)
             if (next.length === parsed.vouchers.length) continue
-            const updated: TillCustomer = { ...parsed }
+            const closesCard = parsed.vouchers.some((v) => v.id === voucherId && v.stampMilestone === 10)
+            const updated: TillCustomer = { ...parsed, fullCards: Math.max(0, parsed.fullCards - (closesCard ? 1 : 0)) }
             if (next.length > 0) updated.vouchers = next
             else delete updated.vouchers
             update.run(JSON.stringify(updated), r.code)

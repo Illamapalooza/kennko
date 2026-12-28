@@ -41,11 +41,14 @@ export async function syncUsedFreeDrinkCards(tx: Tx, customerId: string): Promis
       and cv.status = 'used'`
 }
 
-/** The stamps on the open card, oldest first, how many full cards wait for a claim, and total completed cards. Read-only safe. */
+/**
+ * The stamps on the open card, oldest first, whether its 5th-stamp upsize was used (the stamps stay), how many full cards
+ * wait for a claim, and total completed cards. Read-only safe.
+ */
 export async function cardSummary(
   tx: Tx,
   id: string,
-): Promise<{ stamps: { stampedAt: string }[]; fullCards: number; completedCards: number }> {
+): Promise<{ stamps: { stampedAt: string }[]; fullCards: number; completedCards: number; upsizeUsed: boolean }> {
   const stamps = await tx<{ stamped_at: Date }[]>`
     select s.stamped_at from stamps s join stamp_cards c on c.id = s.card_id
     where c.customer_id = ${id} and c.filled_at is null and not ('forgiven' = any(s.flags))
@@ -62,10 +65,15 @@ export async function cardSummary(
       count(*)::int as completed_cards
     from stamp_cards sc
     where sc.customer_id = ${id} and sc.filled_at is not null`
+  const [upsize] = await tx`
+    select 1 from customer_vouchers cv join stamp_cards sc on sc.id = cv.stamp_card_id
+    where sc.customer_id = ${id} and sc.filled_at is null and cv.stamp_milestone = 5 and cv.status = 'used'
+    limit 1`
   return {
     stamps: stamps.map((s) => ({ stampedAt: s.stamped_at.toISOString() })),
     fullCards: counts!.full_cards,
     completedCards: counts!.completed_cards,
+    upsizeUsed: upsize !== undefined,
   }
 }
 

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import type { CustomerDetail } from '@kennko/core'
+import { STAMPS_PER_CARD, type CustomerDetail } from '@kennko/core'
 import { requireManager } from '@/lib/auth/session'
 import { staffFetch } from '@/lib/api/client'
 import { isNoSuchOrder } from '@/lib/api/not-found'
@@ -128,7 +128,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <p>
                   <strong>{card.claimedAt ? 'Claimed' : card.filledAt ? 'Full' : 'Open'}</strong>
                   {' · '}
-                  {card.stamps.length} of 8 stamps · started {manilaStamp(card.startedAt)}
+                  {card.stamps.length} of {STAMPS_PER_CARD} stamps · started {manilaStamp(card.startedAt)}
                 </p>
                 {card.claimedAt ? (
                   <p className="report-note">

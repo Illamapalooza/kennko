@@ -376,11 +376,33 @@ export async function voidUnusedCompletedCardsXlVoucher(tx: Tx, stampCardId: str
       and status = 'active'`
 }
 
-/** Restores a voucher used on an online order when that order is cancelled or payment rejected. */
+/**
+ * Notes which counter sale used a voucher, on the voucher and on the stamp card it closed, so a void gives both back.
+ * The till used the voucher up online just before saving the sale. It reads active here only when an earlier sale from
+ * the same checkout was voided in between (that void gave it back), so this sale uses it up again.
+ * The caller holds the order lock.
+ */
+export async function recordVoucherSale(tx: Tx, voucherId: string, orderId: string, now: Date): Promise<void> {
+  const [owner] = await tx<{ customer_id: string }[]>`select customer_id from customer_vouchers where id = ${voucherId}`
+  if (!owner) return
+  await tx`select id from customers where id = ${owner.customer_id} for update`
+  const [v] = await tx<{ stamp_card_id: string | null; stamp_milestone: number | null }[]>`
+    update customer_vouchers
+    set status = 'used', used_at = coalesce(used_at, ${now}), used_order_id = ${orderId}
+    where id = ${voucherId} and status in ('active', 'used') and used_order_id is null
+    returning stamp_card_id, stamp_milestone`
+  if (v?.stamp_milestone !== 10 || !v.stamp_card_id) return
+  await tx`
+    update stamp_cards
+    set claimed_at = coalesce(claimed_at, ${now}), claim_id = ${voucherId}, claimed_order_id = ${orderId}
+    where id = ${v.stamp_card_id} and claimed_order_id is null and (claimed_at is null or claim_id = ${voucherId})`
+}
+
+/** Restores the voucher an order used when that order is cancelled, voided or its payment rejected. */
 export async function restoreOrderVoucher(tx: Tx, orderId: string): Promise<void> {
   await tx`
     update customer_vouchers
-    set status = 'active', used_at = null, used_order_id = null, used_note = null
+    set status = 'active', used_at = null, used_order_id = null, used_note = null, used_by_staff = null, use_key = null
     where used_order_id = ${orderId} and status = 'used'`
 }
 

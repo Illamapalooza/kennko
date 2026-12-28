@@ -10,6 +10,7 @@ import { CatRemote } from '@/components/account/CatRemote'
 import { WallVisitBanner } from '@/components/account/WallVisitBanner'
 import { VouchersPanel } from '@/components/account/VouchersPanel'
 import { DeleteAccount } from '@/components/account/DeleteAccount'
+import { RefreshOnReturn } from '@/components/account/RefreshOnReturn'
 import { RenameCard } from '@/components/account/RenameCard'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { OrderNav } from '@/components/order/OrderNav'
@@ -89,6 +90,7 @@ export default async function AccountPage({
   ])
   return (
     <Shell signedIn name={customer.name} wide>
+      <RefreshOnReturn />
       <div className="panel account-card kcard area-card">
         <h1>Your Kennko card</h1>
         <div className="qr" role="img" aria-label={`QR code for ${card.publicCode}`} dangerouslySetInnerHTML={{ __html: svg }} />

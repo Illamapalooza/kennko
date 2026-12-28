@@ -626,3 +626,104 @@ describe('a linked counter sale and the wall visit (Ruling 8)', () => {
     expect(await visitOf(c.id)).toEqual(before)
   })
 })
+
+describe('stamp vouchers used at the till', () => {
+  const call = async (method: string, path: string, as: string, body?: unknown) => {
+    const res = await api.app.request(path, {
+      method,
+      headers: { Authorization: `Bearer ${as}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: res.status, body: (await res.json()) as any }
+  }
+  const meOf = async (c: { id: string }) => (await call('GET', '/v1/me', c.id)).body.customer
+  const use = (id: string, useKey: string = randomUUID()) => call('POST', `/v1/vouchers/pos/${id}/use`, token, { useKey })
+  const voucherOf = (me: any, milestone: 5 | 10) => me.vouchers.find((v: any) => v.stampMilestone === milestone)
+
+  /** A counter sale for the customer's card, paid with a voucher when one is given. */
+  function saleFor(c: { code: string }, voucherId?: string) {
+    const made = sale([latte()])
+    const orderId = made.payload.orderId
+    return { orderId, events: [voucherId ? { ...made, payload: { ...made.payload, voucherId } } : made, customerLinked({ orderId, publicCode: c.code })] }
+  }
+  async function stampedCustomer(stamps: number) {
+    const c = await customer()
+    for (let i = 0; i < stamps; i++) {
+      const { orderId, events } = saleFor(c)
+      expect(answers(await api.push(token, [...events, stampAdded({ orderId })]))).toEqual([['applied', null], ['applied', null], ['applied', null]])
+    }
+    return c
+  }
+
+  test('the 5th-stamp upsize keeps the stamps, says it was used, and the card still fills at 10', async () => {
+    const c = await stampedCustomer(5)
+    const before = await meOf(c)
+    expect(before.card.upsizeUsed).toBe(false)
+    expect((await use(voucherOf(before, 5).id)).status).toBe(200)
+    const after = await meOf(c)
+    expect(after.card).toMatchObject({ fullCards: 0, upsizeUsed: true })
+    expect(after.card.stamps).toHaveLength(5)
+    for (let i = 0; i < 5; i++) {
+      const { orderId, events } = saleFor(c)
+      await api.push(token, [...events, stampAdded({ orderId })])
+    }
+    expect((await meOf(c)).card).toMatchObject({ stamps: [], fullCards: 1, upsizeUsed: false })
+  })
+
+  test('voiding the sale gives back the 10th-stamp voucher and its card, and the voucher works again', async () => {
+    const c = await stampedCustomer(10)
+    const id = voucherOf(await meOf(c), 10).id
+    expect((await use(id)).status).toBe(200)
+    const { orderId, events } = saleFor(c, id)
+    await api.push(token, events)
+    expect((await meOf(c)).card).toMatchObject({ stamps: [], fullCards: 0 })
+
+    await api.push(token, [orderCancelled({ orderId })])
+    const back = await meOf(c)
+    expect(back.card).toMatchObject({ stamps: [], fullCards: 1 })
+    expect(voucherOf(back, 10)).toMatchObject({ id, status: 'active' })
+
+    expect((await use(id)).status).toBe(200)
+    expect((await meOf(c)).card).toMatchObject({ stamps: [], fullCards: 0 })
+  })
+
+  test('voiding the sale gives back an upsize voucher too', async () => {
+    const c = await stampedCustomer(5)
+    const id = voucherOf(await meOf(c), 5).id
+    await use(id)
+    const { orderId, events } = saleFor(c, id)
+    await api.push(token, [...events, orderCancelled({ orderId })])
+    const back = await meOf(c)
+    expect(voucherOf(back, 5)).toMatchObject({ id, status: 'active' })
+    expect(back.card).toMatchObject({ upsizeUsed: false })
+  })
+
+  test('a sale voided and charged again before the till synced leaves the voucher used, once', async () => {
+    const c = await stampedCustomer(10)
+    const id = voucherOf(await meOf(c), 10).id
+    const key = randomUUID()
+    expect((await use(id, key)).status).toBe(200)
+    const first = saleFor(c, id)
+    // The same checkout asks again after a void the website has not heard about yet.
+    expect((await use(id, key)).status).toBe(200)
+    const second = saleFor(c, id)
+    await api.push(token, [...first.events, orderCancelled({ orderId: first.orderId }), ...second.events])
+    const me = await meOf(c)
+    expect(voucherOf(me, 10).status).toBe('used')
+    expect(me.card).toMatchObject({ stamps: [], fullCards: 0 })
+    const [v] = await db.sql<{ used_order_id: string }[]>`select used_order_id from customer_vouchers where id = ${id}`
+    expect(v!.used_order_id).toBe(second.orderId)
+    expect((await use(id)).status).toBe(409)
+  })
+
+  test('a voucher given back is not free for the old checkout once someone else used it', async () => {
+    const c = await stampedCustomer(10)
+    const id = voucherOf(await meOf(c), 10).id
+    const key = randomUUID()
+    await use(id, key)
+    const { orderId, events } = saleFor(c, id)
+    await api.push(token, [...events, orderCancelled({ orderId })])
+    const [v] = await db.sql<{ use_key: string | null }[]>`select use_key from customer_vouchers where id = ${id}`
+    expect(v!.use_key).toBeNull()
+  })
+})

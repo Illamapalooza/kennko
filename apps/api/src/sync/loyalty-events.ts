@@ -196,12 +196,13 @@ export async function applyRewardUsed(
 
 /**
  * Everything loyalty an order loses when it is cancelled: its points are reversed, its stamp removed (Ruling 7) and a
- * free-drink claim it used released (Ruling 12). Used by the till's void, admin's cancel or refund, and a rejected
+ * free-drink claim or voucher it used given back (Ruling 12). Used by the till's void, admin's cancel or refund, and a rejected
  * payment. The caller holds the order's row lock.
  */
 export async function onOrderCancelled(tx: Tx, orderId: string, now: Date): Promise<void> {
   await reverseOrderPoints(tx, orderId, now)
   await removeOrderStamp(tx, orderId, now)
-  await unclaim(tx, { orderId }, now)
+  // The voucher first: `unclaim` repacks the cards, which closes a full card again while its voucher still reads used.
   await restoreOrderVoucher(tx, orderId)
+  await unclaim(tx, { orderId }, now)
 }

@@ -99,6 +99,7 @@ export const orderCreatedPayload = z.object({
     changeCentavos: orderCentavos.nullable(),
     reference: z.string().max(NAME_MAX).nullable(),
   }),
+  voucherId: z.uuid().optional(),
 }).refine(
   (p) => {
     const rewards = p.lines.filter((l) => l.reward)

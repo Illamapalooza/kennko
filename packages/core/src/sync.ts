@@ -67,6 +67,8 @@ export type CounterOrderPayload = {
     changeCentavos: number | null
     reference: string | null
   }
+  /** The customer voucher this sale used up, so a void can give it back. Absent = none, or an older till. */
+  voucherId?: string
 }
 
 export type SyncEvent = { id: string; seq: number; occurredAt: string; staffId: string | null } & (

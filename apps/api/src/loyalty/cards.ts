@@ -22,7 +22,7 @@ async function mustLock(tx: Tx, customerId: string) {
 }
 
 /**
- * Lays the customer's live stamps on unclaimed cards onto those cards in stamp order, 8 per card (Ruling 6).
+ * Lays the customer's live stamps on unclaimed cards onto those cards in stamp order, 10 per card (Ruling 6).
  * Full cards keep or get `filled_at`, the last card may be partial, and empty extra cards are deleted. Claimed cards
  * are frozen. Full cards are written before the partial one, so the one-open-card index never sees two open cards.
  * The caller holds the customer lock.

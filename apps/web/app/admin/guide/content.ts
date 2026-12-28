@@ -351,7 +351,7 @@ export const TOPICS: GuideTopic[] = [
     slug: 'kennko-card',
     title: 'Kennko card, stamps and points',
     audience: ['Barista', 'Manager', 'Owner'],
-    summary: 'Add the card to a sale, stamp it, give the free drink at 8 stamps, and handle paper cards.',
+    summary: 'Add the card to a sale, stamp it, give the free drink at 10 stamps, and handle paper cards.',
     sections: [
       {
         heading: 'Add the card and stamp it',
@@ -375,8 +375,17 @@ export const TOPICS: GuideTopic[] = [
         ],
       },
       {
-        heading: 'The free drink (8 stamps)',
+        heading: 'The free upsize (5 stamps)',
         steps: [
+          'The 5th stamp gives the customer a free upsize voucher.',
+          'Using it does not reset the card. Their stamps stay and keep counting to 10.',
+        ],
+      },
+      {
+        heading: 'The free drink (10 stamps)',
+        steps: [
+          'The 10th stamp gives a free drink voucher. Using it closes the card, and the next stamp starts a new one.',
+          'Without the voucher, use Make one drink free instead. Either way the customer gets one free drink per full card.',
           'With a full card on the sale, the cart offers Make one drink free.',
           'Pick which drink is free. Its base price becomes ₱0; add-ons are still charged.',
           'Charging asks for a manager PIN. It needs the internet.',
@@ -391,6 +400,7 @@ export const TOPICS: GuideTopic[] = [
             fix: 'It was already used. A stuck claim comes back after 30 minutes.',
           },
         ],
+        tips: ['Voiding a sale gives back the voucher it used, and the full card with it.'],
       },
       {
         heading: 'Paper cards',

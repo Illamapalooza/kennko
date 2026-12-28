@@ -251,4 +251,24 @@ describe('the till router', () => {
     expect(calls.filter((c) => c === 'use')).toHaveLength(1)
     t.close()
   })
+
+  it('a stamp voucher is sent with its sale, and the full card is no longer offered as a free drink', async () => {
+    const code = formatPublicCode(makePublicCode((n) => 7 % n))
+    const id = '55555555-5555-4555-8555-555555555555'
+    const voucher = (over: object) => ({ id, code: 'KV-ABCDEF', name: '10th Stamp', discountKind: 'free_drink' as const, discountValue: 1, minOrderCentavos: 0, stampMilestone: 10 as const, ...over })
+    const other = voucher({ id: '66666666-6666-4666-8666-666666666666', code: 'KV-GHJKMN', name: '5th Stamp', discountKind: 'free_upsize', stampMilestone: 5 })
+    const t = setup(() => json({ ok: true }))
+    const cached = () => JSON.parse((t.till.store.db.prepare('select data from customer_cache').get() as any).data)
+    t.till.store.cacheCustomer({ code, catName: null, stampMode: 'digital', stamps: 2, fullCards: 1, vouchers: [voucher({}), other] } as any, T)
+    expect((await t.pay({ ...sale(), customerCode: code, voucherId: id })).status).toBe(200)
+    expect(cached()).toMatchObject({ stamps: 2, fullCards: 0, vouchers: [{ id: other.id }] })
+    const created = t.till.store.outboxEvents().find((e) => e.kind === 'order.created')!
+    expect(created.payload).toMatchObject({ voucherId: id })
+
+    // An upsize voucher leaves the card alone.
+    t.till.store.cacheCustomer({ code, catName: null, stampMode: 'digital', stamps: 5, fullCards: 1, vouchers: [other] } as any, T)
+    t.till.store.removeCachedVoucher(other.id)
+    expect(cached()).toMatchObject({ stamps: 5, fullCards: 1 })
+    t.close()
+  })
 })

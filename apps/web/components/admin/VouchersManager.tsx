@@ -163,7 +163,7 @@ export function VouchersManager({
           <h2>Create a voucher</h2>
           <p className="report-note">
             Order points are earned at <strong>1 pt per ₱50 spent</strong> (plus tagged story bonus).
-            As a guide, <strong>8 pts for ₱20 off</strong> is a ~5% return (on top of the 8-stamp free drink).
+            As a guide, <strong>8 pts for ₱20 off</strong> is a ~5% return (on top of the 10-stamp free drink).
           </p>
           <form onSubmit={onCreate} style={{ display: 'grid', gap: 10, maxWidth: 520, marginTop: 10 }}>
             <label>

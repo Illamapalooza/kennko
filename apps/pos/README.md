@@ -62,7 +62,7 @@ and their cat walks in at the next sync (about 15 seconds).
 - **The secret stays on this computer.** The till keeps it in `data/pos.db` and uses it only to make the code; it is not
   sent to the tablets or the wall, not logged, and not in the daily backup. If it ever leaks, delete the
   `shop_secrets` row in Supabase; the next sync brings a new one.
-- On the till, a customer line shows the cat's name first: "Mochi · KC-7F3-…-XAM · 5 of 8 stamps".
+- On the till, a customer line shows the cat's name first: "Mochi · KC-7F3-…-XAM · 5 of 10 stamps".
 
 ## Install it as an app
 
@@ -179,7 +179,7 @@ is never required: **Skip** is always one tap, and a sale never waits for it.
   open the camera there. If the camera is denied or unavailable the window says so and **typing always works**.
 - **Stamp:** after the sale tap **Stamp card** on the paid screen, on the order's ticket in **Orders**, or in **History**.
   One stamp per sale; a sale of only the free drink earns none. Stamps are saved on the till and sent when the internet is back.
-- **Free drink** needs the internet: once a card has 8 stamps the cart offers **Make one drink free** (base ₱0, add-ons
+- **Free drink** needs the internet: once a card has 10 stamps the cart offers **Make one drink free** (base ₱0, add-ons
   still charged). Charging asks for a manager PIN and claims it with Kennko at once. If that cannot be done nothing is
   saved; charge the drink normally.
 - **Offline:** a code typed with no internet shows "Will confirm when back online" (the lookup gives up after 3 seconds).
