@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { drawFatCat } from '@kennko/cats/pixel'
-import type { CatLook, OneButtonGameId } from '@kennko/core'
+import type { CatLook, CatMess, OneButtonGameId } from '@kennko/core'
 import { SoloDuel } from './SoloDuel'
 import { SoloArena } from './SoloArena'
 import { usePreventTouchSelect } from './usePreventTouchSelect'
@@ -17,6 +17,7 @@ type SoloReward = {
   soloDailyArcadeCap?: number
   derbyWins: number
   unlockedScarfNow: boolean
+  mess?: CatMess
 }
 
 const HOP_MAX_SECONDS = 45

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import {
-  drawCat, drawFatCat, catBounds, COSMETICS, COAT_COLOURS, COAT_KEYS, SLOTS, CAT_ACTIONS, FAT_CAT_SPRITES, isKnownKey, CAT_W, CAT_H,
+  drawCat, drawFatCat, catBounds, COSMETICS, COAT_COLOURS, COAT_KEYS, SLOTS, CAT_ACTIONS, FAT_CAT_SPRITES, isKnownKey, messOf, CAT_W, CAT_H,
 } from "../src/pixel-cats.js";
 
 /** A fake canvas context that records every fillRect with the fillStyle at that moment. */
@@ -175,4 +175,29 @@ test("drawFatCat supports sip coffee and all canonical cafe actions with rectang
   assert.ok(r1.calls.length > 100);
   assert.ok(r2.calls.length > 100);
   assert.notDeepEqual(r1.calls, r2.calls, "sip alternates between holding cup and raising cup to drink");
+});
+
+const fat = (look, o) => { const r = recorder(); drawFatCat(r.ctx, 20, 30, look, o); return paint(r.calls); };
+const changed = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k));
+
+test("each stage of mess adds more to every coat, in every pose; clean cats paint as before", () => {
+  for (const coat of COAT_KEYS) for (const state of ["idle", "walk", "awake_loaf", "sleep_loaf", "happy", "sip"]) {
+    const clean = fat({ coat }, { state }), by = [1, 2, 3].map((mess) => changed(clean, fat({ coat, mess }, { state })).length);
+    assert.deepEqual(fat({ coat, mess: 0 }, { state }), clean);
+    assert.ok(by[0] > 0 && by[1] > by[0] && by[2] > by[1], `${coat} ${state}: ${by}`);
+  }
+});
+
+test("dirt never lands on clothes, a barista is never dirty, and a bath ends clean", () => {
+  const look = { coat: "ginger", hat: "crown", neck: "bow-tie" };
+  const bare = fat({ coat: "ginger" }, {}), dressed = fat(look, {}), messy = fat({ ...look, mess: 2 }, {});
+  const clothes = changed(bare, dressed).filter((k) => messy.get(k) !== dressed.get(k));
+  // Only the leaf may sit over them.
+  assert.ok(clothes.every((k) => ["#6fae3f", "#4c8a2b", "#6b4a2b"].includes(messy.get(k))), clothes.join(" "));
+  assert.deepEqual(fat({ coat: "ginger", mess: 3 }, { apron: true }), fat({ coat: "ginger" }, { apron: true }));
+  assert.deepEqual(fat({ coat: "ginger" }, { mess: 3, bath: 1 }), bare);
+});
+
+test("messOf reads only the three stages", () => {
+  assert.deepEqual([undefined, null, {}, { mess: 1 }, { mess: 3 }, { mess: 4 }, { mess: "2" }, "ginger"].map(messOf), [0, 0, 0, 1, 3, 0, 0, 0]);
 });

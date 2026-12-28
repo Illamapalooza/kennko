@@ -56,3 +56,8 @@ test("a voided order gives []", () => {
   const next = { orders: [order(1, "cancelled")], visitors: [] };
   assert.deepEqual(sceneEvents(prev, next), []);
 });
+
+test("the scene and every file it draws with load together", async () => {
+  assert.equal(typeof (await import("../public/scene/scene.mjs")).createScene, "function");
+  assert.equal(typeof (await import("../public/tables/faces.mjs")).setFaces, "function");
+});

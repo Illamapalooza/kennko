@@ -1524,6 +1524,85 @@ export const FAT_CAT_SPRITES = {
   sleepB: FAT_SLEEP_B,
 };
 
+// ---- How a cat looks when nobody has looked after it. 0 clean, 1 scruffy, 2 dirty, 3 very messy. Dirt only ever lands on
+// fur, never over the eyes, nose, outline or clothes, so a cat stays easy to recognise.
+/** The stage a look carries (`mess`), 0 when it has none or a wrong one. */
+export const messOf = (look) => ([1, 2, 3].includes(look?.mess) ? look.mess : 0);
+const FUR = "fdckwst";
+const span = (r, a, b = a) => Array.from({ length: b - a + 1 }, (_, i) => [r, a + i]);
+/** Dirt as [row, col] on the head (seen from the seated cat) and on each kind of body. */
+const HEAD_DIRT = { 2: [...span(3, 9, 10), ...span(6, 2, 3), [7, 3]], 3: [...span(2, 6, 8), ...span(3, 3, 5), [3, 11], [5, 11], [5, 12], ...span(6, 10, 12), [7, 10], [7, 4]] };
+const BODY_DIRT = {
+  seat: {
+    2: [...span(10, 12, 13), ...span(11, 11, 13), [12, 12], ...span(11, 1, 2), ...span(12, 1, 3), ...span(13, 1, 4), ...span(12, 6, 7), [11, 7], [11, 17]],
+    3: [[8, 3], ...span(9, 2, 4), ...span(10, 1, 4), ...span(9, 8, 9), [10, 9], ...span(12, 11, 14), ...span(13, 0, 14), ...span(14, 0, 14), [13, 17], [10, 17], [12, 5], [12, 8]],
+  },
+  loaf: {
+    2: [...span(10, 2, 4), ...span(11, 2, 5), ...span(12, 3, 6), ...span(7, 14, 16), ...span(8, 14, 17), [9, 15], [9, 7], ...span(10, 7, 8)],
+    3: [[8, 2], [9, 2], [9, 3], ...span(11, 6, 15), ...span(12, 2, 15), ...span(5, 13, 15), ...span(4, 14, 16), ...span(10, 11, 15), [8, 9]],
+  },
+  walk: {
+    2: [...span(7, 5, 7), ...span(8, 5, 8), [9, 6], ...span(11, 11, 14), ...span(12, 7, 10), [12, 13]],
+    3: [...span(9, 5, 9), ...span(10, 5, 7), [10, 12], ...span(11, 5, 17), ...span(12, 5, 17), ...span(13, 5, 17), ...span(14, 5, 17), ...span(15, 5, 17), [5, 6], [5, 7]],
+  },
+};
+/** Loose fur that sticks out: "f" is fur, "o" outline. Head tufts, then one on each side. */
+const TUFTS = [[-1, 5, "o"], [0, 4, "o"], [0, 5, "f"], [0, 6, "o"], [1, 5, "f"], [-1, 8, "o"], [0, 7, "o"], [0, 8, "f"], [0, 9, "o"], [1, 8, "f"]];
+const SIDE_TUFTS = { seat: [[8, 1, "f"], [8, 0, "o"], [9, 13, "f"], [9, 14, "o"]], loaf: [[7, 1, "f"], [7, 0, "o"], [3, 16, "f"], [3, 17, "o"]], walk: [[4, 6, "f"], [3, 6, "o"], [4, 8, "f"], [3, 8, "o"]] };
+/** Fur lying the wrong way, in the coat's own darker shade. */
+const STRANDS = { seat: [[7, 9], [8, 2], [8, 10], [9, 3], [9, 11], [10, 2], [11, 12], [12, 2], [12, 13], [5, 2], [6, 11]], loaf: [[5, 2], [6, 11], [8, 3], [9, 12], [10, 13], [11, 3], [7, 12]], walk: [[7, 7], [8, 9], [9, 6], [10, 9], [11, 7], [9, 11], [6, 17]] };
+const LEAF = { rows: ["..gG", ".gGg", "oGg."], colours: { g: "#6fae3f", G: "#4c8a2b", o: "#6b4a2b" } };
+const LEAF_AT = { seat: [8, 11], loaf: [2, 12], walk: [4, 5] };
+const DARK_COATS = ["black", "tuxedo"];
+
+function messParts(state, walkStep) {
+  if (state === "walk") return { body: "walk", hx: 6, hy: walkStep === 1 || walkStep === 3 ? 1 : 2, by: walkStep === 1 || walkStep === 3 ? -1 : 0 };
+  if (state === "sleep_loaf") return { body: "loaf", hx: 0, hy: 1, by: 0 };
+  return { body: state === "awake_loaf" ? "loaf" : "seat", hx: 0, hy: 0, by: 0 };
+}
+/** On the fur, under the clothes. dot(col, row, colour) paints one pixel of the sprite. */
+function drawMess(dot, rows, pal, coat, mess, part) {
+  const dark = DARK_COATS.includes(coat), mud = dark ? "#8f6f4a" : "#7b5535", dry = dark ? "#b4926a" : "#a37a50";
+  const at = (r, c) => rows[r]?.[c] ?? ".";
+  for (const [r, c, ch] of [...TUFTS.map(([r, c, ch]) => [r + part.hy, c + part.hx, ch]), ...SIDE_TUFTS[part.body].map(([r, c, ch]) => [r + part.by, c, ch])]) dot(c, r, ch === "o" ? pal.o : pal.f);
+  for (const [r, c] of STRANDS[part.body]) if (FUR.includes(at(r + part.by, c))) dot(c, r + part.by, pal.s);
+  for (let k = 2; k <= mess; k++) {
+    const spots = [...HEAD_DIRT[k].map(([r, c]) => [r + part.hy, c + part.hx]), ...BODY_DIRT[part.body][k].map(([r, c]) => [r + part.by, c])];
+    for (const [r, c] of spots) if (FUR.includes(at(r, c))) dot(c, r, (Math.floor(c / 2) * 3 + r * 5) % 11 < 2 ? dry : mud);
+  }
+}
+/** Over everything: the leaf, then the smell and a fly. */
+function drawMessExtras(dot, mess, part, t, seed) {
+  const [lr, lc] = LEAF_AT[part.body];
+  LEAF.rows.forEach((line, r) => { for (let c = 0; c < line.length; c++) if (line[c] !== ".") dot(lc + c, lr + r + part.by, LEAF.colours[line[c]]); });
+  if (mess < 3) return;
+  const step = Math.floor(t * 3 + seed);
+  for (const [col, top] of [[part.body === "walk" ? 2 : -2, 2], [part.body === "seat" ? 16 : 19, 3]]) for (let k = 0; k < 5; k++) dot(col + ((k + step) % 4 < 2 ? 0 : 1), top + k + part.by, k % 5 === 4 ? "#b9c77a" : "#93a552");
+  const a = t * 2.6 + seed, fx = Math.round(7 + part.hx + Math.cos(a) * 9), fy = Math.round(-4 + part.hy + Math.sin(a * 1.7) * 2);
+  const up = Math.floor(t * 12) % 2;
+  dot(fx, fy, INK); dot(fx + 1, fy, INK); dot(fx, fy + 1, INK); dot(fx + 1, fy + 1, INK); dot(fx - 1, fy - up, "#9fb6dd"); dot(fx + 2, fy - up, "#9fb6dd");
+}
+/** A bath, p from 0 to 1: into the tub, scrubbed, then out and sparkling. The cat is clean from the half on. */
+function drawBath(dot, p, part, t) {
+  const x0 = -4, x1 = part.body === "seat" ? 19 : 20;
+  if (p < 0.68) {
+    const line = (r, a, b, colour) => { for (let c = a; c <= b; c++) dot(c, r, colour); };
+    // foam, a row of bumps that wobbles, then the tub in front of it
+    for (let c = x0 + 1; c < x1; c++) { const top = 9 - [0, 1, 2, 1][(c + 40 + Math.floor(t * 4)) % 4]; for (let r = top; r <= 10; r++) dot(c, r, r === top ? "#8fb4ff" : WHITE); }
+    line(10, x0, x1, INK);
+    for (let r = 11; r <= 15; r++) { const cut = r === 15 ? 2 : r === 14 ? 1 : 0; line(r, x0 + cut, x1 - cut, BLUE); dot(x0 + cut, r, INK); dot(x1 - cut, r, INK); }
+    line(11, x0 + 1, x1 - 1, "#4d94ff"); line(16, x0 + 3, x1 - 3, INK); dot(x0 + 3, 17, INK); dot(x1 - 3, 17, INK);
+    const mid = Math.floor((x0 + x1) / 2); for (const [c, r] of [[-1, 12], [1, 12], [-1, 13], [0, 13], [-1, 14], [1, 14]]) dot(mid + c, r, WHITE); // K
+    if (p > 0.12) for (const [c, r] of [[5, 1], [6, 0], [7, 1], [8, 0], [9, 1], [6, 1], [8, 1], [7, 0]]) dot(c + part.hx, r + part.hy, (c + Math.floor(t * 4)) % 3 ? WHITE : "#bcd4ff"); // suds on the head
+    for (let i = 0; i < 4; i++) { const r = Math.round(5 - ((t * 6 + i * 3.5) % 12)), c = [-2, 16, 1, 13][i]; dot(c, r, "#8fb4ff"); dot(c + 1, r, WHITE); dot(c, r + 1, WHITE); dot(c + 1, r + 1, "#8fb4ff"); }
+    return;
+  }
+  for (const [i, [c, r]] of [[-3, 3], [15, 0], [18, 6], [-3, 10], [6, -4]].entries()) {
+    const k = Math.floor(t * 5 + i) % 3; if (!k) continue;
+    dot(c, r, AMBER); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) dot(c + x, r + y, k === 1 ? "#ffe3a6" : AMBER);
+  }
+}
+
 /**
  * Draw the unified pure pixel-art Fat Cat anchored bottom-center at (cx, cy).
  * Supports all 6 actions ('idle' | 'walk' | 'awake_loaf' | 'sleep_loaf' | 'happy' | 'barista_idle' | 'barista_pour'),
@@ -1596,6 +1675,11 @@ export function drawFatCat(ctx, cx, cy, look, o = {}) {
     }
   }
 
+  const dot = (c, r, colour) => { ctx.fillStyle = colour; ctx.fillRect(px(c), oy + r, 1, 1); };
+  const part = messParts(state, walkStep), bath = o.bath ?? 0;
+  const mess = o.apron || bath >= 0.5 ? 0 : Math.max(0, Math.min(3, o.mess ?? messOf(l)));
+  if (mess) drawMess(dot, rows, pal, l.coat, mess, part);
+
   // Keep Kennko electric-blue visor + bandana on staff while walking (server cleaner & walking baristas).
   if (o.apron && state === "walk") {
     const bob = walkStep === 1 || walkStep === 3 ? -1 : 0;
@@ -1628,4 +1712,6 @@ export function drawFatCat(ctx, cx, cy, look, o = {}) {
       }
     }
   }
+  if (mess && !bath) drawMessExtras(dot, mess, part, t, seed);
+  if (bath > 0 && bath < 1) drawBath(dot, bath, part, t);
 }

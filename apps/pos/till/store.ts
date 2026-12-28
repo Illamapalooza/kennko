@@ -6,7 +6,7 @@ import {
   DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, parseCafeTheme, parseClosingTime, type ShopStatus,
   type CashMove, type CatLook, type CounterOrderPayload, type Discount, type LineInput, type Menu, type OnlineQueueOrder, type Order, type OrderStatus,
   type OrderType, type PaymentMethod, type PendingPaymentOrder, type PrepStatus, type PricedLine, type Shift, type Summary, type SyncEvent, type SyncEventKind,
-  type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook,
+  type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook, type CatMess, type VisitorMess,
 } from '@kennko/core'
 import { orderVisitorKey } from './order-cat.ts'
 import type { CachedStaff } from './pins.ts'
@@ -607,7 +607,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
   }
 
   /** The cats visiting at `now` on the till's clock (visit ends are the server's time, so the measured skew is added). */
-  const visitorsAt = (now: number): WallVisitor[] => {
+  const visitorsAt = (now: number): TillVisitor[] => {
     const skew = Number(kvGet('checkin_skew'))
     const at = now + (Number.isSafeInteger(skew) ? skew : 0)
     return (db.prepare('select data from visitors where ends_at > ? order by rowid').all(at) as any[]).map((r) => JSON.parse(r.data))
@@ -1434,7 +1434,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
      * A cat no longer listed was taken out (on its phone or in admin), so it leaves its seat as well. A full list says
      * nothing about the cats missing from it: newer ones may only have pushed them off.
      */
-    replaceVisitors(list: WallVisitor[], now = Date.now()): void {
+    replaceVisitors(list: WallVisitor[], now = Date.now(), mess: VisitorMess = {}): void {
       tx(() => {
         const before = allVisitors()
         db.prepare('delete from visitors').run()
@@ -1446,7 +1446,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
           const endsAt = Date.parse(x.endsAt)
           const look = parseLook(x.look)
           if (!Number.isFinite(endsAt) || !look) continue
-          const v: WallVisitor = { key: x.key, name: x.name, look, endsAt: x.endsAt }
+          const stage = mess[x.key]
+          const v: TillVisitor = { key: x.key, name: x.name, look, endsAt: x.endsAt, ...(stage === 1 || stage === 2 || stage === 3 ? { mess: stage } : {}) }
           if (Number(add.run(v.key, JSON.stringify(v), endsAt).changes) > 0) kept++
         }
         if (kept >= MAX_VISITORS) return
@@ -1456,7 +1457,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     },
 
     /** Cats whose visit ends after `now` (the server's clock: the times are the server's), in pull order. */
-    activeVisitors(now: number): WallVisitor[] {
+    activeVisitors(now: number): TillVisitor[] {
       return (db.prepare('select data from visitors where ends_at > ? order by rowid').all(now) as any[]).map((r) => JSON.parse(r.data))
     },
 
@@ -1836,5 +1837,8 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     },
   }
 }
+
+/** A visiting cat as this till keeps it: the pull's visitor and how messy it is, for the wall. */
+export type TillVisitor = WallVisitor & { mess?: CatMess }
 
 export type Store = ReturnType<typeof createStore>

@@ -11,6 +11,7 @@ import {
   type MeView,
 } from '@kennko/core'
 import type postgres from 'postgres'
+import { careColumns, careOf, type CareRow } from './care.js'
 import { lockCustomer } from './customers.js'
 import { arcadeBalance } from './points.js'
 
@@ -32,8 +33,8 @@ export async function ensureCat(tx: Tx, customerId: string, now: Date, pick: Pic
   const name = STARTER_CAT_NAMES[pick.randomInt(STARTER_CAT_NAMES.length)]!
   const coat = STARTER_COATS[pick.randomInt(STARTER_COATS.length)]!
   await tx`
-    insert into cats (customer_id, name, equipped, updated_at)
-    values (${customerId}, ${name}, ${tx.json({ coat })}, ${now})
+    insert into cats (customer_id, name, equipped, updated_at, cared_at)
+    values (${customerId}, ${name}, ${tx.json({ coat })}, ${now}, ${now})
     on conflict do nothing`
 }
 
@@ -49,9 +50,9 @@ export async function ownedKeys(tx: Tx, customerId: string): Promise<string[]> {
 
 /** The customer's cat for `MeView`. `visitEndsAt` is set only while the visit is still on at `now`. */
 export async function readCat(tx: Tx, customerId: string, now: Date): Promise<CatView> {
-  type Row = { name: string; equipped: CatLook; show_on_wall: boolean; hidden_by_admin: boolean; ends_at: Date | null }
+  type Row = { name: string; equipped: CatLook; show_on_wall: boolean; hidden_by_admin: boolean; ends_at: Date | null } & CareRow
   const [r] = await tx<Row[]>`
-    select c.name, c.equipped, c.show_on_wall, c.hidden_by_admin, v.ends_at
+    select c.name, c.equipped, c.show_on_wall, c.hidden_by_admin, v.ends_at, ${careColumns(tx)}
     from cats c left join visits v on v.customer_id = c.customer_id
     where c.customer_id = ${customerId}`
   if (!r) throw new Error(`customer ${customerId} has no cat`)
@@ -61,6 +62,7 @@ export async function readCat(tx: Tx, customerId: string, now: Date): Promise<Ca
     showOnWall: r.show_on_wall,
     hiddenByAdmin: r.hidden_by_admin,
     visitEndsAt: r.ends_at !== null && r.ends_at.getTime() > now.getTime() ? r.ends_at.toISOString() : null,
+    ...careOf(r, now),
   }
 }
 

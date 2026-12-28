@@ -1,5 +1,6 @@
 // Pure Kennko Arcade engines: Tug-of-Brew (1v1 or two teams of two) and Cafe Air Hockey (1v1).
 // Zero DOM/network dependencies; a duel auto-starts at 2/2 cats, or when the host starts early with a computer cat.
+import { messOf } from "./cats.mjs";
 import { HOUSE_CATS } from "./derby.mjs";
 
 export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
@@ -32,6 +33,7 @@ export function cleanLook(raw) {
   for (const slot of ["hat", "face", "neck", "held"]) {
     if (typeof raw[slot] === "string" && raw[slot]) out[slot] = raw[slot];
   }
+  if (messOf(raw)) out.mess = raw.mess;
   return out;
 }
 

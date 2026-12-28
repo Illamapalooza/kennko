@@ -6,7 +6,7 @@ import { apiError } from '../http.js'
 import { ensureCat, NOT_JOINED } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
 import { creditDailyArcadeBonus } from '../loyalty/points.js'
-import { checkinSecret, codeMatches, endAllVisits, endVisit, endVisitByKey, readCatsIn, startVisit } from '../loyalty/visits.js'
+import { checkinSecret, cleanCatByKey, codeMatches, endAllVisits, endVisit, endVisitByKey, readCatsIn, startVisit } from '../loyalty/visits.js'
 import { hit } from '../rate-limit.js'
 
 const BAD_WALL_CODE = () => apiError(400, 'BAD_WALL_CODE', 'That code has changed. Scan the wall again.')
@@ -81,6 +81,13 @@ export function checkinRoutes(deps: AppDeps): Hono<AppEnv> {
     const removed = await endVisitByKey(deps.sql, key, deps.now())
     c.header('cache-control', 'no-store')
     return c.json({ ok: true, removed })
+  })
+
+  /** Admin's "Clean this cat". */
+  app.post('/visitors/:key/clean', requireStaff(deps), async (c) => {
+    const cleaned = await cleanCatByKey(deps.sql, c.req.param('key').trim(), deps.now())
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true, cleaned })
   })
 
   app.get('/qr', requireStaff(deps), async (c) => {

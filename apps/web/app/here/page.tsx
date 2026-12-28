@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import type { MeView } from '@kennko/core'
+import { shownLook, type MeView } from '@kennko/core'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { HereCheckin } from '@/components/here/HereCheckin'
 import { JoinForm } from '@/components/account/JoinForm'
@@ -84,7 +84,7 @@ export default async function HerePage({ searchParams }: { searchParams: Promise
         {cat.hiddenByAdmin ? (
           <p className="account-note" role="status">Kennko has paused your cat on the wall for now.</p>
         ) : null}
-        <HereCheckin code={code} name={cat.name} look={cat.look} hidden={cat.hiddenByAdmin} initialEndsAt={cat.visitEndsAt} />
+        <HereCheckin code={code} name={cat.name} look={shownLook(cat.look, cat.mess)} hidden={cat.hiddenByAdmin} initialEndsAt={cat.visitEndsAt} />
       </div>
     </Shell>
   )

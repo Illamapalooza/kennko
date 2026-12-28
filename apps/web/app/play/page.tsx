@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { TABLE_GAMES, WALL_GAMES, type CatLook } from '@kennko/core'
+import { TABLE_GAMES, WALL_GAMES, type ShownLook } from '@kennko/core'
 import { getCurrentCustomer } from '@/lib/auth/customer'
 import { userFetch } from '@/lib/api/client'
 import { getEnv } from '@/lib/env'
@@ -23,7 +23,7 @@ type JoinResponse =
       eligible: true
       channel: string
       visitEndsAt: string
-      cat: { customerId: string; name: string; look: CatLook }
+      cat: { customerId: string; name: string; look: ShownLook }
       todayPointsEarned: number
       dailyPointCap: number
       derbyWins: number

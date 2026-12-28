@@ -26,6 +26,11 @@ export default async function AdminCatsPage() {
         A cat stays in until its owner or the staff take it out. It leaves the wall within about 15 seconds, and its owner
         can&apos;t play the Arcade until they scan in again.
       </p>
+      <p className="report-note">
+        A cat gets messy when its owner hasn&apos;t ordered for 3 days. Each paid order makes it one step cleaner, and an
+        Arcade game within 3 days after an order cleans it fully. If they ordered at the counter without showing their Kennko
+        card, tap Clean this cat.
+      </p>
       {cats ? (
         <CatsInside cats={cats.map((c) => ({ ...c, since: manilaStamp(c.since) }))} />
       ) : (

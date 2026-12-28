@@ -1,6 +1,6 @@
 import { COAT_KEYS, SLOTS } from '@kennko/cats/pixel'
 import { describe, expect, it } from 'vitest'
-import { COSMETIC_SLOTS, STARTER_COATS, checkCatName, normaliseCatName, checkinLink, CHECKIN_URL, isWallVisitor, parseLook, staticWallCode, wallCode, wallMinute, cleanVisitorKey, findVisitor, sameLook } from './index.ts'
+import { catCare, catMess, shownLook, COSMETIC_SLOTS, STARTER_COATS, checkCatName, normaliseCatName, checkinLink, CHECKIN_URL, isWallVisitor, parseLook, staticWallCode, wallCode, wallMinute, cleanVisitorKey, findVisitor, sameLook } from './index.ts'
 
 const ok = (raw: string) => {
   const r = checkCatName(raw)
@@ -146,5 +146,53 @@ describe('one cat per customer', () => {
     expect(cleanVisitorKey('')).toBeNull()
     expect(cleanVisitorKey('x'.repeat(65))).toBeNull()
     expect(cleanVisitorKey(12)).toBeNull()
+  })
+})
+
+describe('catMess', () => {
+  const now = new Date('2026-12-27T04:00:00Z')
+  const ago = (days: number, ms = 0) => new Date(now.getTime() - days * 86_400_000 + ms)
+  it('starts at 3 days, 1 week and 2 weeks', () => {
+    expect([catMess(now, now), catMess(ago(3, 1), now)]).toEqual([0, 0])
+    expect([catMess(ago(3), now), catMess(ago(7, 1), now)]).toEqual([1, 1])
+    expect([catMess(ago(7), now), catMess(ago(14, 1), now)]).toEqual([2, 2])
+    expect([catMess(ago(14), now), catMess(ago(400), now)]).toEqual([3, 3])
+  })
+  it('a till clock ahead of the server is not messy', () => expect(catMess(ago(-1), now)).toBe(0))
+  it('a shown look carries the mess, and can never be stored', () => {
+    expect(shownLook({ coat: 'ginger' }, 0)).toEqual({ coat: 'ginger' })
+    expect(shownLook({ coat: 'ginger' }, 2)).toEqual({ coat: 'ginger', mess: 2 })
+    expect(parseLook(shownLook({ coat: 'ginger' }, 2))).toBeNull()
+  })
+})
+
+describe('catCare: an order is one step cleaner, and a game after it is the full clean', () => {
+  const start = new Date('2026-12-01T04:00:00Z')
+  const day = (n: number) => start.getTime() + n * 86_400_000
+  const care = (ordered: number[], played: number[], now: number) => catCare(start, ordered.map(day), played.map(day), new Date(day(now)))
+  it('an order takes one step off, and the cat gets messier from there', () => {
+    expect(care([], [], 20)).toEqual({ mess: 3, playToClean: false })
+    expect(care([20], [], 20)).toEqual({ mess: 2, playToClean: true })
+    expect(care([20, 20.1], [], 20.1)).toEqual({ mess: 1, playToClean: true })
+    expect(care([20, 20.1, 20.2], [], 20.2)).toEqual({ mess: 0, playToClean: false })
+    // Dirty again after one order: 7 more days to very messy, as for any dirty cat.
+    expect([care([20], [], 26.9).mess, care([20], [], 27).mess]).toEqual([2, 3])
+  })
+  it('regular orders keep a clean cat clean', () => {
+    expect(care([2, 4, 6, 8], [], 10.9).mess).toBe(0)
+    expect(care([2, 4, 6, 8], [], 11).mess).toBe(1)
+  })
+  it('a game cleans fully only within 3 days after an order', () => {
+    expect(care([20], [20.01], 20.01)).toEqual({ mess: 0, playToClean: false })
+    expect(care([20], [22.9], 22.9).mess).toBe(0)
+    expect(care([20], [23.1], 23.1)).toEqual({ mess: 2, playToClean: false })
+    expect(care([], [20], 20).mess).toBe(3)
+    expect(care([20], [19.9], 20).mess).toBe(2)
+  })
+  it('a game does nothing for a clean cat, so only orders keep it clean', () => {
+    expect(care([2], [4], 5).mess).toBe(1)
+  })
+  it('lists in any order give the same answer', () => {
+    expect(care([20.1, 2, 20], [], 20.1)).toEqual(care([2, 20, 20.1], [], 20.1))
   })
 })

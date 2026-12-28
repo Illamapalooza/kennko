@@ -1,5 +1,6 @@
-import { ARCADE_GAME_IDS, manilaDay, type ArcadeGameId, type CatLook } from '@kennko/core'
+import { ARCADE_GAME_IDS, manilaDay, shownLook, type ArcadeGameId, type CatLook, type CatMess, type ShownLook } from '@kennko/core'
 import type postgres from 'postgres'
+import { careColumns, careOf, type CareRow } from '../loyalty/care.js'
 import { ensureCat, NOT_JOINED, type Failure } from '../loyalty/cats.js'
 import { lockCustomer } from '../loyalty/customers.js'
 
@@ -39,7 +40,7 @@ export type DerbyJoinView =
       eligible: true
       channel: string
       visitEndsAt: string
-      cat: { customerId: string; name: string; look: CatLook }
+      cat: { customerId: string; name: string; look: ShownLook }
       todayPointsEarned: number
       dailyPointCap: number
       derbyWins: number
@@ -78,6 +79,8 @@ export type DerbyRewardResult = {
   soloDailyArcadeCap?: number
   derbyWins: number
   unlockedScarfNow: boolean
+  /** How messy the cat is after this game; absent for a customer whose cat is not made yet. */
+  mess?: CatMess
 }
 
 export type DerbyLeaderboardRow = {
@@ -156,9 +159,9 @@ export async function joinDerby(
   const view = await sql.begin(async (tx): Promise<DerbyJoinView | null> => {
     if (!(await lockCustomer(tx, userId))) return null
     await ensureCat(tx, userId, now)
-    type Row = { name: string; equipped: CatLook; hidden_by_admin: boolean; ends_at: Date | null }
+    type Row = { name: string; equipped: CatLook; hidden_by_admin: boolean; ends_at: Date | null } & CareRow
     const [r] = await tx<Row[]>`
-      select c.name, c.equipped, c.hidden_by_admin, v.ends_at
+      select c.name, c.equipped, c.hidden_by_admin, v.ends_at, ${careColumns(tx)}
       from cats c
       left join visits v on v.customer_id = c.customer_id
       where c.customer_id = ${userId}`
@@ -176,7 +179,7 @@ export async function joinDerby(
       eligible: true,
       channel: DERBY_CHANNEL,
       visitEndsAt: r.ends_at.toISOString(),
-      cat: { customerId: userId, name: r.name, look: r.equipped },
+      cat: { customerId: userId, name: r.name, look: shownLook(r.equipped, careOf(r, now).mess) },
       todayPointsEarned: earned,
       dailyPointCap: DERBY_DAILY_POINT_CAP,
       derbyWins: wins,
@@ -211,6 +214,15 @@ async function savedRewards(tx: Sql, input: DerbyRaceInput, day: string): Promis
   return rewards
 }
 
+/** Adds how messy each cat is now, so a phone can show the clean its game just gave. */
+async function withMess(tx: postgres.TransactionSql, rewards: DerbyRewardResult[], now: Date): Promise<DerbyRewardResult[]> {
+  if (rewards.length === 0) return rewards
+  const rows = await tx<({ customer_id: string } & CareRow)[]>`
+    select c.customer_id, ${careColumns(tx)} from cats c where c.customer_id in ${tx(rewards.map((r) => r.customerId))}`
+  const mess = new Map(rows.map((r) => [r.customer_id, careOf(r, now).mess]))
+  return rewards.map((r) => (mess.has(r.customerId) ? { ...r, mess: mess.get(r.customerId)! } : r))
+}
+
 export async function recordDerbyRace(
   sql: postgres.Sql,
   input: DerbyRaceInput,
@@ -221,7 +233,7 @@ export async function recordDerbyRace(
   const result = await sql.begin(async (tx) => {
     const [existing] = await tx`select 1 from derby_races where id = ${input.raceId}`
     if (existing) {
-      return { recorded: false, duplicate: true, rewards: await savedRewards(tx, input, day) }
+      return { recorded: false, duplicate: true, rewards: await withMess(tx, await savedRewards(tx, input, day), now) }
     }
 
     // Lock participating customers in deterministic UUID order to prevent deadlocks.
@@ -233,7 +245,7 @@ export async function recordDerbyRace(
 
     // Another phone may have saved this same game while this one waited for the locks.
     const [justSaved] = await tx`select 1 from derby_races where id = ${input.raceId}`
-    if (justSaved) return { recorded: false, duplicate: true, rewards: await savedRewards(tx, input, day) }
+    if (justSaved) return { recorded: false, duplicate: true, rewards: await withMess(tx, await savedRewards(tx, input, day), now) }
 
     const validEntries = sortedEntries.filter((e) => validIds.has(e.customerId))
     if (validEntries.length === 0) {
@@ -286,11 +298,11 @@ export async function recordDerbyRace(
 
       await tx`
         insert into derby_entries (
-          race_id, customer_id, rank, finish_time_ms, tap_count, used_boost, points_awarded, arcade_points
+          race_id, customer_id, rank, finish_time_ms, tap_count, used_boost, points_awarded, arcade_points, created_at
         )
         values (
           ${input.raceId}, ${entry.customerId}, ${entry.rank},
-          ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}, ${arcadePointsEarned}
+          ${entry.finishTimeMs}, ${entry.tapCount}, ${entry.usedBoost}, ${pointsAwarded}, ${arcadePointsEarned}, ${now}
         )`
 
       if (arcadePointsEarned > 0) {
@@ -333,7 +345,7 @@ export async function recordDerbyRace(
       })
     }
 
-    return { recorded: true, duplicate: false, rewards }
+    return { recorded: true, duplicate: false, rewards: await withMess(tx, rewards, now) }
   })
 
   const leaderboard = await readDerbyLeaderboard(sql, now)

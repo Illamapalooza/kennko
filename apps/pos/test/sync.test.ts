@@ -783,6 +783,16 @@ describe('the wall check-in from the pull (Plan 8)', () => {
     expect(t.store.activeVisitors(T)).toEqual([mochi, kape])
   })
 
+  it('a pull says how messy the cats are, and they are clean when it says nothing', async () => {
+    const t = till()
+    t.api.onPull(() => json(200, { ...base, visitors: [mochi, kape], visitorMess: { [mochi.key]: 3 } }))
+    await t.sync.runOnce()
+    expect(t.store.activeVisitors(T)).toEqual([{ ...mochi, mess: 3 }, kape])
+    t.api.onPull(() => json(200, { ...base, visitors: [mochi, kape] }))
+    await t.sync.runOnce()
+    expect(t.store.activeVisitors(T)).toEqual([mochi, kape])
+  })
+
   it('a pull without the keys keeps both (an API from before Plan 8)', async () => {
     const t = till()
     t.api.onPull(() => json(200, { ...base, checkin: { secret: SECRET, url: URL_ }, visitors: [mochi] }))

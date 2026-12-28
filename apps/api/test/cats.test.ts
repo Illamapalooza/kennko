@@ -191,6 +191,8 @@ describe('Kennko cats: the catalogue, buying with points, equipping', () => {
         showOnWall: false,
         hiddenByAdmin: false,
         visitEndsAt: null,
+        mess: 0,
+        playToClean: false,
       })
       const [row] = await db.sql`select updated_at from cats where customer_id = ${p.id}`
       expect((row!.updated_at as Date).toISOString()).toBe(NOW.toISOString())

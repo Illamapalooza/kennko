@@ -287,7 +287,7 @@ export function createSync(opts: {
       // No key = an API from before Plan 8: keep the secret and the visiting cats the till has (Ruling 9).
       if (state.checkin !== undefined) store.setCheckin(state.checkin === null ? null : { secret: state.checkin.secret, url: state.checkin.url })
       // A cat taken out while this answer was on its way is still in it: leave the list to the next pull.
-      if (state.visitors !== undefined && store.visitorsTakenOut() === takenOut) store.replaceVisitors(state.visitors, now())
+      if (state.visitors !== undefined && store.visitorsTakenOut() === takenOut) store.replaceVisitors(state.visitors, now(), state.visitorMess ?? {})
       if (state.shopStatus !== undefined && state.shopStatus.updatedAt >= store.shopStatus().updatedAt) {
         store.setShopStatus(state.shopStatus)
       }

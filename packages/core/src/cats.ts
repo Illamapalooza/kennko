@@ -16,6 +16,50 @@ export type CatLook = { coat: string } & Partial<Record<'hat' | 'face' | 'neck' 
 
 const LOOK_KEYS: readonly string[] = COSMETIC_SLOTS
 
+/** How messy a cat is: 0 clean, 1 scruffy, 2 dirty, 3 very messy. */
+export type CatMess = 0 | 1 | 2 | 3
+/** Days without an order before each stage begins. */
+export const MESS_DAYS = [3, 7, 14] as const
+
+/** The stage of a cat that was last clean at `caredAt`. */
+export function catMess(caredAt: Date, now: Date): CatMess {
+  const days = (now.getTime() - caredAt.getTime()) / 86_400_000
+  return MESS_DAYS.filter((d) => days >= d).length as CatMess
+}
+
+/** How messy a cat is, and whether a game now would be its full clean. */
+export type CatCare = { mess: CatMess; playToClean: boolean }
+/** A game cleans a cat only this long after a paid order, so that nobody keeps a cat clean without coming back. */
+export const PLAY_CLEANS_DAYS = 3
+
+/**
+ * A cat that was clean at `from` (made, or cleaned by staff), after its owner's paid orders and finished games since
+ * (times in ms). An order makes it one stage cleaner; a game soon after an order makes it clean. It gets messier from
+ * the stage it is at, so a dirty cat still has a week until it is very messy.
+ */
+export function catCare(from: Date, ordered: readonly number[], played: readonly number[], now: Date): CatCare {
+  const DAY = 86_400_000
+  let clean = from.getTime()
+  let lastOrder = -Infinity
+  const stage = (at: number) => catMess(new Date(clean), new Date(at))
+  const events = [...ordered.map((at) => ({ at, order: true })), ...played.map((at) => ({ at, order: false }))]
+  for (const { at, order } of events.sort((a, b) => a.at - b.at || Number(b.order) - Number(a.order))) {
+    const was = stage(at)
+    if (order) {
+      lastOrder = at
+      clean = was > 1 ? at - MESS_DAYS[was - 2]! * DAY : at
+    } else if (was > 0 && at - lastOrder <= PLAY_CLEANS_DAYS * DAY) {
+      clean = at
+    }
+  }
+  const mess = stage(now.getTime())
+  return { mess, playToClean: mess > 0 && now.getTime() - lastOrder <= PLAY_CLEANS_DAYS * DAY }
+}
+
+/** A look on its way to be drawn, mess included. Never stored, never sent to the till, and refused by `parseLook`. */
+export type ShownLook = CatLook & { mess?: CatMess }
+export const shownLook = (look: CatLook, mess: CatMess | undefined): ShownLook => (mess ? { ...look, mess } : look)
+
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 
 /** A look from untrusted input: only slot keys, string values of 1–40 characters, a coat. */
@@ -90,6 +134,8 @@ export function checkinLink(url: string, code: string): string {
 }
 
 export type WallVisitor = { key: string; name: string; look: CatLook; endsAt: string }
+/** Stages by visit key, beside the visitors: a till from before messy cats refuses a visitor with a field it does not know. */
+export type VisitorMess = Record<string, CatMess>
 
 export function isWallVisitor(x: unknown): x is WallVisitor {
   if (!isRecord(x)) return false

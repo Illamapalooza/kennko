@@ -2,6 +2,7 @@ import {
   DEFAULT_CAFE_THEME,
   isShopOpenNow,
   parseLook,
+  shownLook,
   type CafeThemeId,
   type CatLook,
   type PrepStatus,
@@ -244,7 +245,7 @@ export async function readPublicWall(
     }
   }
 
-  const visitors = await readVisitors(sql, now)
+  const visitors = (await readVisitors(sql, now)).map((v) => ({ ...v.visitor, look: shownLook(v.visitor.look, v.mess) }))
   return {
     now: now.getTime(),
     baristas,

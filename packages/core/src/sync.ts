@@ -3,7 +3,7 @@ import type { OrderStatus, OrderType, PaymentMethod } from './order.ts'
 import type { IceLevel, IceServe } from './ice.ts'
 import { canMovePrep, type Fulfilment, type PaymentStatus, type PrepStatus } from './order-status.ts'
 import type { MenuSnapshot } from './snapshot.ts'
-import type { WallVisitor } from './cats.ts'
+import type { VisitorMess, WallVisitor } from './cats.ts'
 import { formatPublicCode, normalisePublicCode, type StampMode } from './loyalty.ts'
 import type { CatLook } from './cats.ts'
 import type { ShopStatus } from './shop-hours.ts'
@@ -198,6 +198,8 @@ export type PullState = {
   checkin?: { secret: string; url: string } | null
   /** Cats visiting now (no real names or ids). Absent = an API from before the cats plan: keep the cache. */
   visitors?: WallVisitor[]
+  /** How messy those cats are; a clean cat is left out. Absent = older API. */
+  visitorMess?: VisitorMess
   /** Open/close flag and closing time (Manila). Absent = older API. */
   shopStatus?: ShopStatus
 }

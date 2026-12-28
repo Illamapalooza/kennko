@@ -1,4 +1,4 @@
-import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, isShopOpenNow, manilaDay, parseCafeTheme, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus, type WallGameId } from '@kennko/core'
+import { DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, isShopOpenNow, manilaDay, parseCafeTheme, shownLook, type CatLook, type Menu, type OnlineQueueOrder, type Order, type OrderStatus, type PrepStatus, type ShownLook, type WallGameId } from '@kennko/core'
 import { storedSkew, type WallCheckin } from './checkin.ts'
 import { orderVisitorKey } from './order-cat.ts'
 import type { Store } from './store.ts'
@@ -100,7 +100,7 @@ export function wallOnlineOrders(orders: OnlineQueueOrder[]): WallOrder[] {
 }
 
 /** A visiting cat as the wall gets it (Plan 8): the per-visit key, the name, the look, and when the visit ends. */
-export type WallFeedVisitor = { key: string; name: string; look: CatLook; endsAt: number }
+export type WallFeedVisitor = { key: string; name: string; look: ShownLook; endsAt: number }
 
 /**
  * What `/api/wall/events` sends: the menu's drink names and the orders being made or just finished, built field by
@@ -129,7 +129,7 @@ export function wallSnapshot(
     ? store.activeVisitors(now + skew).map((v) => ({
         key: v.key,
         name: v.name,
-        look: wallLook(v.look),
+        look: shownLook(wallLook(v.look), v.mess),
         endsAt: Date.parse(v.endsAt) - skew,
       }))
     : []

@@ -170,6 +170,17 @@ describe('nothing beyond the allowed fields sent to the wall (Plan 8 must-have)'
     expect(text).not.toContain('Kape')
   })
 
+  it('a messy cat is messy on the wall; a wrong stage is dropped', async () => {
+    const { store, menu } = await scene()
+    const mochi = { key: 'v-live', name: 'Mochi', look: { coat: 'ginger' }, endsAt: new Date(T + SKEW + 600_000).toISOString() }
+    store.replaceVisitors([mochi], T, { 'v-live': 2 })
+    expect(wallSnapshot(store, menu, T, null).visitors[0]!.look).toEqual({ coat: 'ginger', mess: 2 })
+    // The look an order copies from the cat stays a plain one, so the order still reaches the server.
+    expect(store.visitorsAt(T)[0]!.look).toEqual({ coat: 'ginger' })
+    store.replaceVisitors([mochi], T, { 'v-live': 9 as never })
+    expect(wallSnapshot(store, menu, T, null).visitors[0]!.look).toEqual({ coat: 'ginger' })
+  })
+
   it('endsAt is on the till\'s clock: the cat leaves the feed when the server says its visit ends', async () => {
     const { store, menu } = await scene()
     expect(wallSnapshot(store, menu, T + 599_000, null).visitors).toHaveLength(1)

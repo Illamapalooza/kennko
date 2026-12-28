@@ -1,6 +1,6 @@
 // The cat cafe: a 288 x 152 pixel room drawn on a canvas, with crisp DOM labels laid over it.
 // Table service: customers sit down, a barista makes the drink, a server cat carries it over.
-import { drawCat, drawLoaf, drawFatCat, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_ACTIONS, CAT_W, CAT_H, INK, BLUE, AMBER } from "./sprites.mjs";
+import { drawCat, drawLoaf, drawFatCat, drawCup, drawDeliveryBag, drawOnlinePhone, drawText, textWidth, catBounds, COAT_COLOURS, CAT_ACTIONS, CAT_W, CAT_H, INK, BLUE, AMBER, messOf } from "./sprites.mjs";
 import { coatFor, bodyFor, assignBaristas, assignSlots, claimVisitors, selectOrdersForCats, itemsLabel, TABLES, VISIT_SPOTS, visitorView } from "./logic.mjs";
 import { resolveTheme, paintWallPosters, paintFramedArt } from "./themes.mjs";
 
@@ -195,6 +195,8 @@ export function createScene(canvas, tagLayer, opts = {}) {
       flip: Boolean(o.flip),
       blink: Boolean(o.blink),
       apron: o.apron,
+      mess: o.mess,
+      bath: o.bath,
     });
     return true;
   }
@@ -238,6 +240,29 @@ export function createScene(canvas, tagLayer, opts = {}) {
   const visitingNow = (key) => lastVisitors.find((v) => v.key === key && Number.isFinite(v.endsAt) && v.endsAt > clock());
   const freeVisitors = () => { const held = heldKeys(); return lastVisitors.filter((v) => !held.has(v.key)); };
 
+  /** How messy each visiting cat is, by visit key. One that was messy and comes back clean has a bath first. */
+  const care = new Map();
+  const BATH_S = 4;
+  function syncCare() {
+    for (const v of lastVisitors) {
+      const was = care.get(v.key), mess = messOf(v.look);
+      if (!mess && was?.washing) continue;
+      care.set(v.key, !mess && was?.mess ? { mess: was.mess, washing: true, at: null } : { mess });
+    }
+    const here = new Set([...lastVisitors.map((v) => v.key), ...visitors.keys(), ...heldKeys()]);
+    for (const key of care.keys()) if (!here.has(key)) care.delete(key);
+  }
+  /** What to draw for it now. The bath waits until the cat has stopped walking. */
+  function careOf(key, moving) {
+    const c = care.get(key);
+    if (!c?.washing || (c.at === null && moving)) return { mess: c?.mess ?? 0 };
+    c.at ??= t;
+    const bath = (t - c.at) / BATH_S;
+    if (bath < 1) return { mess: c.mess, bath };
+    care.set(key, { mess: 0 });
+    return { mess: 0 };
+  }
+
   /**
    * An order's cat that is a visiting cat goes back to being a visitor, from where it stands: the same cat walks to
    * a visiting spot. Returns false when the visit is over (or the cat was never a visitor), so it leaves by the door.
@@ -263,6 +288,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     orders = nextOrders;
     baristaCount = count;
     lastVisitors = nextVisitors ?? [];
+    syncCare();
     // One cat per customer: an order whose customer's cat is visiting uses that cat, it does not bring a second one.
     // Only an order that still has (or is about to get) a cat can hold one: a finished order whose cat already went
     // back to visiting must not keep the customer's next order from using it.
@@ -990,11 +1016,11 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const cx = Math.round(c.x), cy = Math.round(c.y);
     const x = cx - 7, y = cy - CAT_H - bob;
     const flip = !c.moving && c.act === "look" && c.lookFlip !== undefined ? c.lookFlip : c.flip;
-    const look = themedCustLook(c);
+    const look = themedCustLook(c), wash = careOf(c.visitorKey, c.moving);
     if (!c.moving && (c.act === "nap" || c.act === "loaf")) {
       const sleeping = c.act === "nap";
       ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(cx - 8, cy - 1, 16, 2);
-      drawSpriteCat(cx, cy, look, { state: sleeping ? "sleep_loaf" : "awake_loaf", flip, blink: blink(c.id), seed: c.id });
+      drawSpriteCat(cx, cy, look, { state: sleeping ? "sleep_loaf" : "awake_loaf", flip, blink: blink(c.id), seed: c.id, ...wash });
       if (sleeping) drawZzz(cx + 4, cy - 14);
       if (c.cup) {
         const seat = SEATS[seatOf.get(c.id)];
@@ -1006,7 +1032,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     if (c.delivery) drawDeliveryBag(ctx, x, y, flip);
     const sipping = !c.moving && (c.act === "sip" || (c.cup && ((t * 1000 + c.id * 911) % 5200) < 900));
     const state = c.moving ? "walk" : c.act === "sip" ? "sip" : (c.act === "happy" || c.act === "hop") ? "happy" : "idle";
-    if (!drawSpriteCat(cx, cy - hop, look, { state, flip, blink: blink(c.id), seed: c.id })) {
+    if (!drawSpriteCat(cx, cy - hop, look, { state, flip, blink: blink(c.id), seed: c.id, ...wash })) {
       drawCat(ctx, x, y, look, { flip, blink: blink(c.id) });
     }
     if (c.online && !c.delivery && !c.cup) drawOnlinePhone(ctx, x, y, flip);
@@ -1028,11 +1054,11 @@ export function createScene(canvas, tagLayer, opts = {}) {
 
   function drawVisitor(v) {
     const cx = Math.round(v.x), cy = Math.round(v.y);
-    const vBody = v.look?.body ?? bodyFor(v.key);
+    const vBody = v.look?.body ?? bodyFor(v.key), wash = careOf(v.key, v.moving);
     if (!v.moving && (v.act === "nap" || v.act === "loaf")) {
       const sleeping = v.act === "nap";
       ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(cx - 7, cy - 1, 14, 2);
-      if (!drawSpriteCat(cx, cy, v.look, { state: sleeping ? "sleep_loaf" : "awake_loaf", body: vBody, blink: blink(200 + v.seed), seed: v.seed })) {
+      if (!drawSpriteCat(cx, cy, v.look, { state: sleeping ? "sleep_loaf" : "awake_loaf", body: vBody, blink: blink(200 + v.seed), seed: v.seed, ...wash })) {
         drawLoaf(ctx, cx - 7, cy - 8, v.look?.coat ?? "cream", Math.floor(t / 1.4) % 2);
       }
       if (sleeping) drawZzz(cx + 4, cy - 14);
@@ -1044,7 +1070,7 @@ export function createScene(canvas, tagLayer, opts = {}) {
     const flip = !v.moving && v.act === "look" && v.lookFlip !== undefined ? v.lookFlip : v.flip;
     ctx.fillStyle = "rgba(26,35,64,.14)"; ctx.fillRect(x + 1, cy - 1, 12, 2);
     const state = v.moving ? "walk" : v.act === "sip" ? "sip" : (v.act === "happy" || v.act === "hop") ? "happy" : "idle";
-    if (!drawSpriteCat(cx, cy - hop, v.look, { state, body: vBody, flip, blink: blink(200 + v.seed), seed: v.seed })) {
+    if (!drawSpriteCat(cx, cy - hop, v.look, { state, body: vBody, flip, blink: blink(200 + v.seed), seed: v.seed, ...wash })) {
       drawCat(ctx, x, y, v.look, { flip, blink: blink(200 + v.seed), body: vBody });
     }
     if (!v.moving && v.act === "happy") drawHeart(cx - 2, cy - 22 - hop, t - (v.actAt ?? t));

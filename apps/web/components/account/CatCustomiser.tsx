@@ -1,13 +1,16 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
-import { checkCatName, COSMETIC_SLOTS, type CatLook, type CosmeticSlot, type CosmeticView, type MeView } from '@kennko/core'
+import { useEffect, useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { checkCatName, COSMETIC_SLOTS, shownLook, type CatLook, type CosmeticSlot, type CosmeticView, type MeView } from '@kennko/core'
 import { buyCosmetic, saveCat } from '@/app/account/cat-actions'
-import { catLabel, draftLook, shopRows, SLOT_LABELS } from '@/app/account/cat'
+import { catLabel, draftLook, messNote, shopRows, SLOT_LABELS } from '@/app/account/cat'
 import { CatCanvas } from './CatCanvas'
 
 type Customer = NonNullable<MeView['customer']>
 
+/** The mess this phone last showed, so a cat that comes back clean is seen having its bath. */
+const SEEN_MESS = 'kennko.cat-mess'
 
 export function CatCustomiser({ cat, owned, points, catalogue }: {
   cat: Customer['cat']
@@ -23,6 +26,18 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
   const [confirming, setConfirming] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [pending, start] = useTransition()
+  const [bathFrom, setBathFrom] = useState(0)
+  const mess = cat.mess ?? 0
+
+  useEffect(() => {
+    try {
+      const was = Number(localStorage.getItem(SEEN_MESS))
+      localStorage.setItem(SEEN_MESS, String(mess))
+      if (mess === 0 && [1, 2, 3].includes(was)) setBathFrom(was)
+    } catch {
+      // No storage (a private window): the cat is simply clean, without the bath.
+    }
+  }, [mess])
 
   const rows = useMemo(() => shopRows(catalogue, owned, points), [catalogue, owned, points])
   const names = useMemo(() => Object.fromEntries(catalogue.map((c) => [c.key, c.name])), [catalogue])
@@ -70,8 +85,18 @@ export function CatCustomiser({ cat, owned, points, catalogue }: {
       ) : null}
 
       <div className="cat-stage">
-        <CatCanvas look={displayedLook} label={catLabel(nameCheck.ok ? nameCheck.name : cat.name, displayedLook, names)} />
+        <CatCanvas look={shownLook(displayedLook, mess)} bathFrom={bathFrom} label={catLabel(nameCheck.ok ? nameCheck.name : cat.name, displayedLook, names)} />
       </div>
+      {mess ? (
+        <div className="account-note">
+          <p>{messNote(cat.name, mess, cat.playToClean)}</p>
+          <p className="account-guest">
+            {cat.playToClean ? <Link href="/play">Play in the Arcade</Link> : 'Each order gets them one step cleaner. At the counter, show your Kennko card so it counts.'}
+          </p>
+        </div>
+      ) : bathFrom ? (
+        <p className="account-note" role="status">All clean. Thanks for taking care of {cat.name}!</p>
+      ) : null}
       {previewItem ? (
         <div className="cat-preview-bar" role="status">
           <span>Previewing <strong>{previewItem.name}</strong></span>

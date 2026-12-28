@@ -492,6 +492,8 @@ export const TOPICS: GuideTopic[] = [
           'A cat stays until its owner takes it out on their phone, or you do: on the till, open Walk your cat in and tap Remove, or in admin, open Cats and tap Take out.',
           'At closing time, tap Take all cats out in either place. A cat left in can keep playing the Arcade from home.',
           'The wall shows up to 12 cats at once, the newest first.',
+          'A cat gets scruffy after 3 days without an order, dirty after 1 week and very messy after 2 weeks. Each paid order makes it one step cleaner, so always scan the Kennko card at the counter. An Arcade game within 3 days after an order cleans it fully.',
+          'No card with them? In admin, open Cats and tap Clean this cat.',
           'Customers can turn off Show me on the wall themselves.',
         ],
         problems: [

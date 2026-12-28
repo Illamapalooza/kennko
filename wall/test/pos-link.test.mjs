@@ -230,3 +230,8 @@ test("passes validated wallTv state from the till feed to the wall", () => {
     updatedAt: 9,
   });
 });
+
+test("a visitor's mess passes through as 1, 2 or 3 and nothing else", () => {
+  const looks = [1, 3, 0, 4, "2", null].map((mess, i) => fromPosFeed(feedOf({ visitors: [visitor({ key: `m${i}`, look: { coat: "ginger", mess } })] }), 1).visitors[0].look);
+  assert.deepEqual(looks, [{ coat: "ginger", mess: 1 }, { coat: "ginger", mess: 3 }, ...Array(4).fill({ coat: "ginger" })]);
+});

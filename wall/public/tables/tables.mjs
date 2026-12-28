@@ -4,6 +4,7 @@ import { BOARD_GAMES, cat, range, shuffle } from "./board-games.mjs";
 import { PARTY_GAMES } from "./party-games.mjs";
 import { catpoly } from "./catpoly.mjs";
 import { guided } from "./guide.mjs";
+import { messOf } from "../scene/cats.mjs";
 
 export const TABLE_GAMES = [...BOARD_GAMES, ...PARTY_GAMES, catpoly].map(guided);
 export const tableGame = (id) => TABLE_GAMES.find((g) => g.id === id);
@@ -18,7 +19,7 @@ const ROBOTS = [["Robo Ube", { coat: "calico" }], ["Robo Taho", { coat: "cream" 
 export const cleanName = (raw) => (String(raw ?? "").replace(/[<>&"`\\]/g, "").replace(/'/g, "’").replace(/\s+/g, " ").trim().slice(0, 16) || "Cat");
 
 /** Hats and coats are drawn by name; anything else a phone sends is dropped. */
-const cleanLook = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([k, v]) => /^[a-z]{2,12}$/i.test(k) && typeof v === "string" && /^[a-z0-9-]{1,40}$/i.test(v)).slice(0, 10));
+const cleanLook = (raw) => ({ ...Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw : {}).filter(([k, v]) => /^[a-z]{2,12}$/i.test(k) && typeof v === "string" && /^[a-z0-9-]{1,40}$/i.test(v)).slice(0, 10)), ...(messOf(raw) && { mess: raw.mess }) });
 
 const INTS = ["sq", "i", "c", "pick", "q"], FLAGS = ["mix", "ok", "skip", "buzz"], TEXTS = { text: 40, guess: 60, h: 12, g: 5 };
 /** Only the fields a phone may send, in the types the games expect. A full move ("m") is for computer players only. */

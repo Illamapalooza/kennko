@@ -1,5 +1,5 @@
 import { COAT_COLOURS, COSMETICS } from '@kennko/cats/pixel'
-import { COSMETIC_SLOTS, type CatLook, type CosmeticSlot, type CosmeticView } from '@kennko/core'
+import { COSMETIC_SLOTS, type CatLook, type CatMess, type CosmeticSlot, type CosmeticView } from '@kennko/core'
 
 export type ShopState = 'equippable' | 'buy' | 'short'
 export type ShopItem = {
@@ -62,6 +62,16 @@ export function draftLook(look: CatLook, slot: CosmeticSlot, key: string | null)
   if (key) next[slot] = key
   else delete next[slot]
   return next
+}
+
+/** What a messy cat's owner reads, or null for a clean cat. */
+export function messNote(name: string, mess: CatMess | undefined, playToClean = false): string | null {
+  if (!mess) return null
+  if (playToClean) return `Your order helped! Now play a game in the Arcade to get ${name} fully clean.`
+  const how = 'Order, then play a game in the Arcade to get them fully clean.'
+  if (mess === 1) return `${name} could use a brush. ${how}`
+  if (mess === 2) return `${name} needs a bath. ${how}`
+  return `${name} misses you. ${how}`
 }
 
 /** The label for the canvas: "Mochi, a tabby cat wearing a beanie and a bandana". */

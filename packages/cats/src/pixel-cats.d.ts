@@ -5,7 +5,7 @@ export type OverlaySlot = Exclude<CatSlot, 'coat'>
 
 export type CatBody = 'smol' | 'classic' | 'tall' | 'chubby' | 'fat'
 
-export type CatLook = { coat: string; body?: CatBody; hat?: string; face?: string; neck?: string; held?: string }
+export type CatLook = { coat: string; body?: CatBody; hat?: string; face?: string; neck?: string; held?: string; mess?: number }
 
 export type Cosmetic = {
   slot: OverlaySlot
@@ -70,7 +70,14 @@ export type FatCatDrawOptions = {
   flip?: boolean
   blink?: boolean
   apron?: boolean
+  /** 0 clean to 3 very messy; the look's own `mess` when left out. A barista (`apron`) is always clean. */
+  mess?: number
+  /** A bath from 0 to 1; the cat is clean from the half on. */
+  bath?: number
 }
+
+/** How messy a look says the cat is, 0 to 3. */
+export function messOf(look: { mess?: unknown } | null | undefined): 0 | 1 | 2 | 3
 
 export const CAT_ACTIONS: CatAction[]
 export const FAT_COAT_PALETTES: Record<string, Record<string, string>>

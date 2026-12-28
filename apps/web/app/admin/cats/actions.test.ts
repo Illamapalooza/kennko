@@ -8,7 +8,7 @@ vi.mock('next/cache', () => ({ revalidatePath: (...a: unknown[]) => revalidatePa
 vi.mock('@/lib/auth/session', () => ({ requireStaff: () => requireStaff() }))
 vi.mock('@/lib/api/client', () => ({ staffFetch: (...a: unknown[]) => staffFetch(...a) }))
 
-import { takeAllCatsOut, takeCatOut } from './actions'
+import { cleanCat, takeAllCatsOut, takeCatOut } from './actions'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
@@ -25,6 +25,13 @@ describe('taking cats out in admin', () => {
     staffFetch.mockResolvedValue(json(200, { ok: true, removed: 7 }))
     expect(await takeAllCatsOut()).toEqual({ ok: true, removed: 7 })
     expect(staffFetch).toHaveBeenCalledWith('/v1/checkin/visitors', { method: 'DELETE' })
+  })
+  it('clean: asks the API to clean that cat, and says so when it has gone home', async () => {
+    staffFetch.mockResolvedValueOnce(json(200, { ok: true, cleaned: true }))
+    expect(await cleanCat('a/b')).toEqual({ ok: true, removed: 0 })
+    expect(staffFetch).toHaveBeenCalledWith('/v1/checkin/visitors/a%2Fb/clean', { method: 'POST' })
+    staffFetch.mockResolvedValueOnce(json(200, { ok: true, cleaned: false }))
+    expect(await cleanCat('k')).toEqual({ ok: false, message: 'That cat has gone home. Refresh the page.' })
   })
   it('a failure is told and nothing is refreshed', async () => {
     staffFetch.mockRejectedValue(new Error('offline'))

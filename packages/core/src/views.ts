@@ -1,5 +1,5 @@
 import type { IceLevel, IceServe } from './ice.ts'
-import type { CatLook, CosmeticSlot } from './cats.ts'
+import type { CatLook, CatMess, CosmeticSlot } from './cats.ts'
 import type { StampMode } from './loyalty.ts'
 import type { PaymentStatus, PrepStatus } from './order-status.ts'
 import type { PaperStamp } from './sync.ts'
@@ -175,7 +175,17 @@ export type MeView = {
     points: number
     /** Minigame / Arcade points (earned in the Arcade; spent only on cat cosmetics). */
     arcadePoints?: number
-    cat: { name: string; look: CatLook; showOnWall: boolean; hiddenByAdmin: boolean; visitEndsAt: string | null }
+    cat: {
+      name: string
+      look: CatLook
+      showOnWall: boolean
+      hiddenByAdmin: boolean
+      visitEndsAt: string | null
+      /** How messy the cat is. Absent = an API from before messy cats. */
+      mess?: CatMess
+      /** The owner ordered lately, so finishing an Arcade game now would clean it fully. */
+      playToClean?: boolean
+    }
     /** Keys of every cosmetic the customer may wear (starters and bought). */
     owned: string[]
     /** Redeemed vouchers belonging to this customer (active first, then recent used). */

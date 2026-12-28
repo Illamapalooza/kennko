@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { MAX_VISITORS, parseLook, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, WALL_CODE_LENGTH, type CatLook, type WallVisitor } from '@kennko/core'
+import { MAX_VISITORS, parseLook, staticWallCode, VISIT_OPEN_UNTIL, wallCode, wallMinute, WALL_CODE_LENGTH, type CatLook, type CatMess, type WallVisitor } from '@kennko/core'
 import type postgres from 'postgres'
+import { careColumns, careOf, type CareRow } from './care.js'
 
 type Tx = postgres.TransactionSql
 type Sql = postgres.Sql | postgres.TransactionSql
@@ -66,35 +67,45 @@ export async function startVisit(tx: Tx, customerId: string, now: Date): Promise
 
 /**
  * The cats on the wall at `now` (Ruling 9): visits still on, cats shown and not hidden by Kennko, the most recent
- * arrivals first, at most `MAX_VISITORS`. Only the per-visit key, the cat name, the look and the end time leave here;
- * a row whose stored look does not parse is skipped.
+ * arrivals first, at most `MAX_VISITORS`. Only the per-visit key, the cat name, the look, the end time and how messy the
+ * cat is leave here; a row whose stored look does not parse is skipped.
  */
-export async function readVisitors(sql: Sql, now: Date): Promise<WallVisitor[]> {
-  const rows = await sql<{ visit_key: string; name: string; equipped: unknown; ends_at: Date }[]>`
-    select v.visit_key, c.name, c.equipped, v.ends_at
+export async function readVisitors(sql: Sql, now: Date): Promise<{ visitor: WallVisitor; mess: CatMess }[]> {
+  const rows = await sql<({ visit_key: string; name: string; equipped: unknown; ends_at: Date } & CareRow)[]>`
+    select v.visit_key, c.name, c.equipped, v.ends_at, ${careColumns(sql)}
     from visits v join cats c on c.customer_id = v.customer_id
     where v.ends_at > ${now} and c.show_on_wall and not c.hidden_by_admin
     order by v.started_at desc, v.customer_id
     limit ${MAX_VISITORS}`
-  const out: WallVisitor[] = []
+  const out: { visitor: WallVisitor; mess: CatMess }[] = []
   for (const r of rows) {
     const look = parseLook(r.equipped)
-    if (look) out.push({ key: r.visit_key, name: r.name, look, endsAt: r.ends_at.toISOString() })
+    if (look) out.push({ visitor: { key: r.visit_key, name: r.name, look, endsAt: r.ends_at.toISOString() }, mess: careOf(r, now).mess })
   }
   return out
 }
 
 /** One cat that is in, for the staff's list in admin. Nothing about its owner. */
-export type CatIn = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean }
+export type CatIn = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean; mess: CatMess }
 
 /** Every cat that is in at `now`, newest first: no limit, and those kept off the wall are listed too (`onWall` false). */
 export async function readCatsIn(sql: Sql, now: Date): Promise<CatIn[]> {
-  const rows = await sql<{ visit_key: string; name: string; equipped: unknown; started_at: Date; on_wall: boolean }[]>`
-    select v.visit_key, c.name, c.equipped, v.started_at, (c.show_on_wall and not c.hidden_by_admin) as on_wall
+  const rows = await sql<({ visit_key: string; name: string; equipped: unknown; started_at: Date; on_wall: boolean } & CareRow)[]>`
+    select v.visit_key, c.name, c.equipped, v.started_at, ${careColumns(sql)}, (c.show_on_wall and not c.hidden_by_admin) as on_wall
     from visits v join cats c on c.customer_id = v.customer_id
     where v.ends_at > ${now}
     order by v.started_at desc, v.customer_id`
-  return rows.map((r) => ({ key: r.visit_key, name: r.name, look: parseLook(r.equipped), since: r.started_at.toISOString(), onWall: r.on_wall }))
+  return rows.map((r) => ({ key: r.visit_key, name: r.name, look: parseLook(r.equipped), since: r.started_at.toISOString(), onWall: r.on_wall, mess: careOf(r, now).mess }))
+}
+
+/** Staff clean a cat that is in, for a customer who ordered at the counter without their card. */
+export async function cleanCatByKey(sql: Sql, visitKey: string, now: Date): Promise<boolean> {
+  if (!VISIT_KEY.test(visitKey)) return false
+  const rows = await sql`
+    update cats c set cared_at = ${now} from visits v
+    where v.customer_id = c.customer_id and v.visit_key = ${visitKey} and v.ends_at > ${now}
+    returning c.customer_id`
+  return rows.length > 0
 }
 
 /** Ends a customer's active visit early so their cat walks off the wall right away. */

@@ -1,4 +1,5 @@
 import { isWallGame } from "./scene/arcade-list.mjs";
+import { messOf } from "./scene/cats.mjs";
 const WALL_STATUS = { queued: "queued", preparing: "preparing", serving: "serving", done: "done", voided: "cancelled" };
 
 /**
@@ -118,6 +119,7 @@ function cleanLook(raw) {
   if (!raw || typeof raw.coat !== "string") return null;
   const look = { coat: raw.coat };
   for (const slot of SLOTS) if (typeof raw[slot] === "string") look[slot] = raw[slot];
+  if (messOf(raw)) look.mess = raw.mess;
   return look;
 }
 

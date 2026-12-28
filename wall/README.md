@@ -57,7 +57,7 @@ up on the till walks in as a customer cat, and the wall shows the queue and call
 
 - **Check-in QR:** a white card in the bottom-right corner reads "Scan to bring your cat in". The till makes a new code
   every minute, so a photo of the QR stops working after about two minutes. The wall only receives the link and the
-  QR's dots, never the secret, and for each visiting cat only a per-visit key, its name, its look and its end time.
+  QR's dots, never the secret, and for each visiting cat only a per-visit key, its name, its look (with how messy it is) and its end time.
   Visit end times are on the till's clock, so the wall checks them against the time the till reports (not the wall PC's
   own clock, which may be minutes off). Not shown in visuals-only mode (`--no-board`).
 - The number on the wall is the order number the till shows after payment and prints on the receipt. Online orders

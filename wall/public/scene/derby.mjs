@@ -1,4 +1,5 @@
 // Pure Kennko Cat Derby race engine (zero DOM/network dependencies; unit tested in wall/test/derby.test.mjs).
+import { messOf } from "./cats.mjs";
 
 export const LOBBY_MS = 15_000;
 export const LOBBY_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // auto-close lobby after 5 min with no players joining
@@ -39,6 +40,7 @@ function cleanLook(raw) {
   for (const slot of ["hat", "face", "neck", "held"]) {
     if (typeof raw[slot] === "string" && raw[slot]) out[slot] = raw[slot];
   }
+  if (messOf(raw)) out.mess = raw.mess;
   return out;
 }
 

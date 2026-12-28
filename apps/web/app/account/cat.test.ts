@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CosmeticView } from '@kennko/core'
-import { catLabel, draftLook, shopRows } from './cat'
+import { catLabel, messNote, draftLook, shopRows } from './cat'
 
 const item = (key: string, slot: CosmeticView['slot'], pricePoints: number, isStarter = false): CosmeticView => ({
   id: `id-${key}`, key, slot, name: key, pricePoints, isStarter, isActive: true, sortOrder: 0,
@@ -54,6 +54,16 @@ describe('shopRows, switched-off items', () => {
   it('does not show a switched-off item that is not owned', () => {
     const all = shopRows(catalogue, ['ginger'], 999).flatMap((s) => s.items)
     expect(all.some((i) => i.key === 'party-hat')).toBe(false)
+  })
+})
+
+describe('messNote', () => {
+  it('says nothing for a clean cat and what to do for a messy one', () => {
+    expect([messNote('Mochi', 0), messNote('Mochi', undefined)]).toEqual([null, null])
+    expect(messNote('Mochi', 1)).toBe('Mochi could use a brush. Order, then play a game in the Arcade to get them fully clean.')
+    expect(messNote('Mochi', 3)).toBe('Mochi misses you. Order, then play a game in the Arcade to get them fully clean.')
+    expect(messNote('Mochi', 2, true)).toBe('Your order helped! Now play a game in the Arcade to get Mochi fully clean.')
+    expect(messNote('Mochi', 0, true)).toBeNull()
   })
 })
 

@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import type { CatLook } from '@kennko/core'
-import { takeAllCatsOut, takeCatOut } from '@/app/admin/cats/actions'
+import { shownLook, type CatLook, type CatMess } from '@kennko/core'
+import { cleanCat, takeAllCatsOut, takeCatOut } from '@/app/admin/cats/actions'
 import { catLabel } from '@/app/account/cat'
 import { CatCanvas } from '@/components/account/CatCanvas'
 
-export type CatInside = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean }
+export type CatInside = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean; mess?: CatMess }
+
+const STAGE = ['', 'Scruffy', 'Dirty', 'Very messy'] as const
 
 /** The cats in the cafe now, each with a button to take it out, and one for all of them at closing time. */
 export function CatsInside({ cats }: { cats: CatInside[] }) {
@@ -38,22 +40,36 @@ export function CatsInside({ cats }: { cats: CatInside[] }) {
             {cats.map((cat) => (
               <li key={cat.key} className="section-card cats-row">
                 <div className="cosmetic-preview">
-                  {cat.look ? <CatCanvas look={cat.look} label={catLabel(cat.name, cat.look, {})} scale={3} /> : null}
+                  {cat.look ? <CatCanvas look={shownLook(cat.look, cat.mess)} label={catLabel(cat.name, cat.look, {})} scale={3} /> : null}
                 </div>
                 <div className="cats-who">
                   <strong>{cat.name}</strong>
                   <span className="report-note">Came in {cat.since}</span>
                   {cat.onWall ? null : <span className="report-pill">Not shown on the wall</span>}
+                  {cat.mess ? <span className="report-pill">{STAGE[cat.mess]}</span> : null}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={pending}
-                  aria-label={`Take ${cat.name} out`}
-                  onClick={() => run(cat.key, () => takeCatOut(cat.key), () => `${cat.name} went home.`)}
-                >
-                  {busy === cat.key ? 'Taking out…' : 'Take out'}
-                </button>
+                <div className="cats-do">
+                  {cat.mess ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={pending}
+                      aria-label={`Clean ${cat.name}`}
+                      onClick={() => run(`clean ${cat.key}`, () => cleanCat(cat.key), () => `${cat.name} is clean.`)}
+                    >
+                      {busy === `clean ${cat.key}` ? 'Cleaning…' : 'Clean this cat'}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={pending}
+                    aria-label={`Take ${cat.name} out`}
+                    onClick={() => run(cat.key, () => takeCatOut(cat.key), () => `${cat.name} went home.`)}
+                  >
+                    {busy === cat.key ? 'Taking out…' : 'Take out'}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

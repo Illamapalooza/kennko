@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 const takeCatOut = vi.fn()
 const takeAllCatsOut = vi.fn()
-vi.mock('@/app/admin/cats/actions', () => ({ takeCatOut: (k: string) => takeCatOut(k), takeAllCatsOut: () => takeAllCatsOut() }))
+const cleanCat = vi.fn()
+vi.mock('@/app/admin/cats/actions', () => ({ cleanCat: (k: string) => cleanCat(k), takeCatOut: (k: string) => takeCatOut(k), takeAllCatsOut: () => takeAllCatsOut() }))
 vi.mock('@/components/account/CatCanvas', () => ({ CatCanvas: () => null }))
 
 import { CatsInside } from './CatsInside'
@@ -22,6 +23,15 @@ describe('CatsInside', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Take Kape out' }))
     expect((await screen.findByRole('status')).textContent).toBe('Kape went home.')
     expect(takeCatOut).toHaveBeenCalledWith('k2')
+  })
+  it('offers a clean only for a messy cat', async () => {
+    cleanCat.mockResolvedValue({ ok: true, removed: 0 })
+    render(<CatsInside cats={[{ ...cats[0]!, mess: 2 }, { ...cats[1]!, mess: 0 }]} />)
+    expect(screen.getByText('Dirty')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Clean Kape' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Clean Mochi' }))
+    expect((await screen.findByRole('status')).textContent).toBe('Mochi is clean.')
+    expect(cleanCat).toHaveBeenCalledWith('k1')
   })
   it('asks before taking everyone out', async () => {
     takeAllCatsOut.mockResolvedValue({ ok: true, removed: 2 })

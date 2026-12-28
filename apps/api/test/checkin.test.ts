@@ -326,8 +326,8 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       const vb = (await visitOf(b.id))!
       // Newest first, the one set to stay off the wall included, and nothing about the person.
       expect(list.body).toEqual({ cats: [
-        { key: vb.visit_key, name: (await catOf(b.id)).name, look: expect.any(Object), since: at(MIN).toISOString(), onWall: true },
-        { key: va.visit_key, name: (await catOf(a.id)).name, look: expect.any(Object), since: T.toISOString(), onWall: false },
+        { key: vb.visit_key, name: (await catOf(b.id)).name, look: expect.any(Object), since: at(MIN).toISOString(), onWall: true, mess: 0 },
+        { key: va.visit_key, name: (await catOf(a.id)).name, look: expect.any(Object), since: T.toISOString(), onWall: false, mess: 0 },
       ] })
 
       expect((await call('DELETE', `/v1/checkin/visitors/${vb.visit_key}`, a.jwt)).status).toBe(403)
@@ -336,6 +336,116 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       expect((await pull()).visitors!).toEqual([])
       expect((await call('DELETE', '/v1/checkin/visitors', boss.jwt)).body).toEqual({ ok: true, removed: 1 })
       expect((await call('GET', '/v1/checkin/visitors', boss.jwt)).body).toEqual({ cats: [] })
+      now = T
+    })
+  })
+
+  describe('cats get messy without an order', () => {
+    const DAY = 24 * 60 * MIN
+    /** A paid counter sale, unless told otherwise, made at `when`. */
+    let ticket = 500
+    const order = async (owner: { customer_id?: string; customer_user_id?: string }, when: Date, status = 'paid') => {
+      const [row] = await db.sql<{ id: string }[]>`
+        insert into orders (channel, fulfilment, business_day, ticket_series, ticket_number, customer_name, prep_status, payment_status,
+          subtotal_centavos, discount_centavos, delivery_fee_centavos, total_centavos, device_id, customer_id, customer_user_id, created_at)
+        select 'counter', 'dine_in', '2026-11-21', 'C', ${ticket++}, 'Ana', 'completed', ${status}, 12000, 0, 0, 12000, id,
+          ${owner.customer_id ?? null}, ${owner.customer_user_id ?? null}, ${when} from devices limit 1
+        returning id`
+      return row!.id
+    }
+    const messOf = async (jwt: string) => ((await call('GET', '/v1/me', jwt)).body.customer as { cat: { mess: number } }).cat.mess
+
+    it('clean at first, then scruffy at 3 days, dirty at 7 and very messy at 14, for the owner, the Arcade and the pull', async () => {
+      now = T
+      await db.sql`delete from visits`
+      const p = await person()
+      expect((await checkin(p.jwt, await staticWallCode(secret))).status).toBe(200)
+      const key = (await visitOf(p.id))!.visit_key
+      for (const [days, mess] of [[0, 0], [2.9, 0], [3, 1], [7, 2], [14, 3]] as const) {
+        now = at(days * DAY)
+        expect(await messOf(await sign(p.id))).toBe(mess)
+        const join = await call('POST', '/v1/derby/join', await sign(p.id))
+        expect((join.body.cat as { look: { mess?: number } }).look.mess).toBe(mess || undefined)
+        const state = await pull()
+        // Tills from before messy cats refuse a visitor with a fifth key or a look with an unknown one.
+        expect(Object.keys(state.visitors![0]!).sort()).toEqual(['endsAt', 'key', 'look', 'name'])
+        expect(state.visitors![0]!.look).not.toHaveProperty('mess')
+        expect(state.visitorMess).toEqual(mess ? { [key]: mess } : {})
+        const cafe = (await call('GET', '/v1/wall')).body as { visitors: { look: { mess?: number } }[] }
+        expect(cafe.visitors[0]!.look.mess).toBe(mess || undefined)
+      }
+      now = T
+    })
+
+    /** Finishes a solo Arcade game now, on the customer's own phone. Its reward says how messy the cat is after it. */
+    const play = async (id: string, taps = 20) => {
+      const r = await call('POST', '/v1/derby/races/player', await sign(id), {
+        // The phone's clock is an hour slow: the server's own time is what counts.
+        raceId: randomUUID(), game: 'hop', mode: 'solo', startedAt: new Date(now.getTime() - 61 * MIN).toISOString(), endedAt: new Date(now.getTime() - 60 * MIN).toISOString(),
+        totalRacers: 1, winnerName: 'Mochi', winnerTimeMs: 20_000, winnerCustomerId: null,
+        entries: [{ customerId: id, rank: 2, finishTimeMs: 20_000, tapCount: taps, usedBoost: false }],
+      })
+      expect(r.status).toBe(200)
+      return (r.body.rewards as { mess: number }[])[0]!.mess
+    }
+
+    it('a paid order is one step cleaner, at the counter or online; an unpaid or refunded one does nothing', async () => {
+      now = T
+      const p = await person()
+      const other = await person()
+      now = at(20 * DAY)
+      const jwt = await sign(p.id)
+      expect(await messOf(jwt)).toBe(3)
+      await order({ customer_id: p.id }, now, 'refunded')
+      await order({ customer_id: p.id }, now, 'unpaid')
+      await order({ customer_id: other.id }, now)
+      expect(await messOf(jwt)).toBe(3)
+      await order({ customer_id: p.id }, now)
+      expect(await messOf(jwt)).toBe(2)
+      const paid = await order({ customer_user_id: p.id }, now)
+      expect(await messOf(jwt)).toBe(1)
+      await db.sql`update orders set payment_status = 'refunded' where id = ${paid}`
+      expect(await messOf(jwt)).toBe(2)
+      now = T
+    })
+
+    it('a game after a paid order is the full clean; a game without one, or one nobody really played, is not', async () => {
+      now = T
+      const p = await person()
+      expect((await checkin(p.jwt, await staticWallCode(secret))).status).toBe(200)
+      now = at(20 * DAY)
+      const jwt = await sign(p.id)
+      const cat = async () => ((await call('GET', '/v1/me', jwt)).body.customer as { cat: { mess: number; playToClean: boolean } }).cat
+      expect(await play(p.id)).toBe(3)
+      now = at(20 * DAY + 5 * MIN)
+      await order({ customer_id: p.id }, now)
+      now = at(20 * DAY + 10 * MIN)
+      expect(await cat()).toMatchObject({ mess: 2, playToClean: true })
+      expect(await play(p.id, 0)).toBe(2)
+      expect(await play(p.id)).toBe(0)
+      expect(await cat()).toMatchObject({ mess: 0, playToClean: false })
+      now = T
+    })
+
+    it('staff can clean a cat that is in; customers, guests and tills cannot, and a cat that left is not found', async () => {
+      now = T
+      await db.sql`delete from visits`
+      const p = await person()
+      expect((await checkin(p.jwt, await staticWallCode(secret))).status).toBe(200)
+      const path = `/v1/checkin/visitors/${(await visitOf(p.id))!.visit_key}/clean`
+      const boss = await person(false)
+      await db.sql`insert into staff (user_id, email, full_name, role) values (${boss.id}, 'cy@x.test', 'Cy', 'barista')`
+      now = at(8 * DAY)
+      const staff = await sign(boss.id)
+      expect(((await call('GET', '/v1/checkin/visitors', staff)).body.cats as { mess: number }[])[0]!.mess).toBe(2)
+      expect((await call('POST', path)).status).toBe(401)
+      expect((await call('POST', path, await sign(p.id))).status).toBe(403)
+      expect((await call('POST', path, device)).status).toBe(401)
+      expect((await call('POST', '/v1/checkin/visitors/not-a-key/clean', staff)).body).toEqual({ ok: true, cleaned: false })
+      expect((await call('POST', path, staff)).body).toEqual({ ok: true, cleaned: true })
+      expect(await messOf(await sign(p.id))).toBe(0)
+      await call('DELETE', '/v1/checkin/visitors', staff)
+      expect((await call('POST', path, staff)).body).toEqual({ ok: true, cleaned: false })
       now = T
     })
   })

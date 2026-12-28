@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { isWallGame, TABLE_GAMES, WALL_GAMES, wallGameTitle, type CatLook } from '@kennko/core'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isWallGame, shownLook, TABLE_GAMES, WALL_GAMES, wallGameTitle, type CatMess, type ShownLook } from '@kennko/core'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { getBrowserClient } from '@/lib/supabase/client'
@@ -45,6 +45,8 @@ type RewardPayload = {
   todayPointsEarned: number
   derbyWins: number
   unlockedScarfNow: boolean
+  /** How messy the cat is after the game. Absent = an older API or wall. */
+  mess?: CatMess
 }
 
 export type LeaderboardRow = {
@@ -56,7 +58,7 @@ export type LeaderboardRow = {
 
 export type DerbyControllerProps = {
   channel: string
-  cat: { customerId: string; name: string; look: CatLook }
+  cat: { customerId: string; name: string; look: ShownLook }
   initialTodayPoints: number
   dailyPointCap: number
   initialWins: number
@@ -79,7 +81,7 @@ const gamesFor = (mode: 'duel' | 'party') => WALL_GAMES.filter((g) => (g.modes a
 
 export function DerbyController({
   channel: channelName,
-  cat,
+  cat: joinedCat,
   initialTodayPoints,
   dailyPointCap,
   initialWins,
@@ -87,6 +89,21 @@ export function DerbyController({
   initialUnlockedScarf,
   initialLeaderboard,
 }: DerbyControllerProps) {
+  // A game can clean the cat while this page is open: `mess` follows the last game, and `bathFrom` plays the bath once.
+  const [mess, setMess] = useState<CatMess>(joinedCat.look.mess ?? 0)
+  const [bathFrom, setBathFrom] = useState(0)
+  const cat = useMemo(() => {
+    const { mess: _before, ...look } = joinedCat.look
+    return { ...joinedCat, look: shownLook(look, mess) }
+  }, [joinedCat, mess])
+  const messRef = useRef(mess)
+  const takeMess = useCallback((next: CatMess | undefined) => {
+    if (next === undefined || next === messRef.current) return
+    if (next === 0) setBathFrom(messRef.current)
+    messRef.current = next
+    setMess(next)
+  }, [])
+
   const [connected, setConnected] = useState(false)
   const [wallState, setWallState] = useState<WallDerbyState>(NO_GAME)
   // null: a wall from before games could run side by side. It has one quick game at a time, on the shared channel.
@@ -148,11 +165,12 @@ export function DerbyController({
     setTodayPoints(mine.todayPointsEarned)
     setWins(mine.derbyWins)
     setLastAward(mine.pointsAwarded)
+    takeMess(mine.mess)
     if (mine.unlockedScarfNow) {
       setUnlockedScarf(true)
       setJustUnlocked(true)
     }
-  }, [])
+  }, [takeMess])
 
   const catRef = useRef(cat)
   catRef.current = cat
@@ -344,7 +362,9 @@ export function DerbyController({
       todayPointsEarned: number
       derbyWins: number
       unlockedScarfNow: boolean
+      mess?: CatMess
     }) => {
+      takeMess(mine.mess)
       setTodayPoints(mine.todayPointsEarned)
       setWins(mine.derbyWins)
       setLastAward(mine.pointsAwarded)
@@ -353,7 +373,7 @@ export function DerbyController({
         setJustUnlocked(true)
       }
     },
-    [],
+    [takeMess],
   )
 
   /** The host may start before the lobby is full; computer cats take the empty seats. */
@@ -514,7 +534,7 @@ export function DerbyController({
       </div>
 
       <div className="play-hud">
-        <CatCanvas look={cat.look} label={catLabel(cat.name, cat.look, {})} scale={4} />
+        <CatCanvas look={cat.look} bathFrom={mess ? 0 : bathFrom} label={catLabel(cat.name, cat.look, {})} scale={4} />
         <div className="play-hud-info">
           <div className="play-hud-top">
             <span className="play-cat-name">{cat.name}</span>
@@ -625,6 +645,10 @@ export function DerbyController({
             </>
           )}
         </div>
+      ) : null}
+
+      {bathFrom && !mess ? (
+        <div className="play-banner" role="status">🫧 {cat.name} is all clean! Thanks for playing.</div>
       ) : null}
 
       {justUnlocked ? (

@@ -81,6 +81,7 @@ export async function readPullState(
 
   const [shop] = await sql<{ display_name: string; address: string; phone: string | null }[]>`
     select display_name, address, phone from shop_settings where id = 1`
+  const visiting = await readVisitors(sql, now)
   return {
     menu,
     soldOut,
@@ -90,7 +91,8 @@ export async function readPullState(
     customers: await readRecentCustomers(sql, deviceId, now),
     shop: { name: shop?.display_name ?? 'Kennko Coffee', address: shop?.address ?? '', phone: shop?.phone ?? null },
     checkin: { secret: await checkinSecret(sql, now), url: CHECKIN_URL },
-    visitors: await readVisitors(sql, now),
+    visitors: visiting.map((v) => v.visitor),
+    visitorMess: Object.fromEntries(visiting.filter((v) => v.mess > 0).map((v) => [v.visitor.key, v.mess])),
     shopStatus: await readShopStatus(sql),
   }
 }
