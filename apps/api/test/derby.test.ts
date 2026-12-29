@@ -151,7 +151,7 @@ describe('Cat Derby API (/v1/derby)', () => {
     })
   })
 
-  it.each(['dama', 'chess', 'sea', 'memory', 'impostor', 'bomb', 'charades', 'taboo', 'dream'])('saves %s and refuses a ninth cat', async (game) => {
+  it.each(['catbattle', 'shift', 'dama', 'chess', 'sea', 'memory', 'impostor', 'bomb', 'charades', 'taboo', 'dream'])('saves %s and refuses a ninth cat', async (game) => {
     now = T
     const c = await createCustomer('Solo')
     await checkinCustomer(c.token)

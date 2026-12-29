@@ -218,4 +218,6 @@ const duelRanks = (s) => [0, 1].map((p) => (s.winner === p ? 1 : 2));
 const byScore = (g) => (s) => { const n = range(s.n).map((p) => g.score(s, p)); return n.map((x) => 1 + new Set(n.filter((y) => y > x)).size); };
 Object.assign(memory, { ranks: byScore(memory) });
 
-export const BOARD_GAMES = [dama, chess, sea, memory].map((g) => ({ ranks: duelRanks, ...g, kind: "board" }));
+import { battle } from "./cat-battle.mjs";
+import { coffeeShift } from "./coffee-shift.mjs";
+export const BOARD_GAMES = [dama, chess, sea, memory, coffeeShift(shuffle), battle].map((g) => ({ ranks: duelRanks, ...g, kind: "board" }));
