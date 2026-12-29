@@ -8,9 +8,10 @@ const BATH_MS = 4000
 
 /**
  * The unified pure pixel-art Fat Cat drawn from the shared pixel module, crisp at a whole-number scale. A messy look is
- * drawn messy; `bathFrom` plays one bath for a cat that was that messy and is clean now.
+ * drawn messy; `bathFrom` plays one bath for a cat that was that messy and is clean now. `still` never moves, for a long
+ * list of cats.
  */
-export function CatCanvas({ look, label, scale = 10, bathFrom = 0 }: { look: ShownLook; label: string; scale?: number; bathFrom?: number }) {
+export function CatCanvas({ look, label, scale = 10, bathFrom = 0, still = false }: { look: ShownLook; label: string; scale?: number; bathFrom?: number; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const bathStart = useRef<number | null>(null)
   const mess = messOf(look)
@@ -40,7 +41,7 @@ export function CatCanvas({ look, label, scale = 10, bathFrom = 0 }: { look: Sho
     }
     paint({})
     // Only the fly and the bath move.
-    if ((mess < 3 && !bathFrom) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (still || (mess < 3 && !bathFrom) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let raf = 0
     const frame = (ms: number) => {
       if (bathFrom) {
@@ -55,7 +56,7 @@ export function CatCanvas({ look, label, scale = 10, bathFrom = 0 }: { look: Sho
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [drawn, mess, bathFrom, scale, x0, y0])
+  }, [drawn, mess, bathFrom, still, scale, x0, y0])
 
   return (
     <canvas

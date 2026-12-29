@@ -68,6 +68,7 @@ public signup).
 | Day report (Reports screen, `/v1/reports/day/:date`) | no | yes | yes |
 | Look up customers, switch a card between digital and paper, apply or discard "stamps to check" (Customers screen) | no | yes | yes |
 | Adjust a customer's points | no | no | yes |
+| See every customer's cat and how clean it is (Cats screen, All cats, `/v1/customers/cats`) | no | yes | yes |
 | Hide a cat from the wall, or show it again (Customers screen, `/v1/customers/:id/cat/hidden`) | no | yes | yes |
 | Cosmetics catalogue: rename, reprice in points, switch off, reorder; starters stay free and on (Cosmetics screen, `/v1/cosmetics`) | no | no | yes |
 | Needs a look: set aside held till receipts, mark flagged ones seen, close a stuck shift, retry a till | no | no | yes |

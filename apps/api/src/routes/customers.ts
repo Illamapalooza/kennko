@@ -6,6 +6,7 @@ import type { AppDeps } from '../create-app.js'
 import { apiError, invalid } from '../http.js'
 import {
   addAdjustment,
+  allCats,
   customerDetail,
   paperStamps,
   resolvePaperStamp,
@@ -116,6 +117,12 @@ export function customerRoutes(deps: AppDeps): Hono<AppEnv> {
     await sweepStrandedClaimsQuietly(deps.sql, deps.now(), 'customers')
     c.header('Cache-Control', 'no-store')
     return c.json(await searchCustomers(deps.sql, c.req.query('q') ?? ''))
+  })
+
+  /** Admin › Cats › All cats. Before `/:id`, which would take "cats" for an id. */
+  app.get('/cats', requireStaff(deps, 'manager'), async (c) => {
+    c.header('Cache-Control', 'no-store')
+    return c.json({ cats: await allCats(deps.sql, deps.now()) })
   })
 
   app.get('/:id', requireStaff(deps, 'manager'), async (c) => {

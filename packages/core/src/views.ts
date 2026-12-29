@@ -221,6 +221,18 @@ export type CustomerListItem = {
   joinedAt: string
 }
 
+/** One customer's cat for admin (owners and managers): Cats, All cats. `inCafe` is whether it is checked in now. */
+export type CustomerCat = {
+  customerId: string
+  /** Formatted: `KC-XXX-XXX-XXX`. */
+  publicCode: string
+  displayName: string
+  name: string
+  look: CatLook | null
+  mess: CatMess
+  inCafe: boolean
+}
+
 /** One customer for admin: the last 10 cards (newest first), the last 50 ledger rows (newest first), open paper stamps. */
 export type CustomerDetail = CustomerListItem & {
   cat: { name: string; look: CatLook; showOnWall: boolean; hiddenByAdmin: boolean } | null

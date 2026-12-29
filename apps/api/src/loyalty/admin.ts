@@ -1,8 +1,10 @@
 import {
   formatPublicCode,
   normalisePublicCode,
+  parseLook,
   ticketLabel,
   type CatLook,
+  type CustomerCat,
   type CustomerDetail,
   type CustomerListItem,
   type PaperStamp,
@@ -10,6 +12,7 @@ import {
 } from '@kennko/core'
 import type postgres from 'postgres'
 import { repackCards } from './cards.js'
+import { careColumns, careOf, type CareRow } from './care.js'
 import { lockCustomer } from './customers.js'
 import { adjustPoints, balance } from './points.js'
 
@@ -84,6 +87,26 @@ export async function searchCustomers(sql: Sql, raw: string): Promise<CustomerLi
     order by lower(c.display_name), c.created_at, c.id
     limit ${SEARCH_LIMIT}`
   return rows.map(toListItem)
+}
+
+/** Every customer's cat, in the cafe or not: the messiest first, then by owner. No limit. */
+export async function allCats(sql: Sql, now: Date): Promise<CustomerCat[]> {
+  const rows = await sql<({ id: string; public_code: string; display_name: string; name: string; equipped: unknown; in_cafe: boolean } & CareRow)[]>`
+    select k.id, k.public_code, k.display_name, c.name, c.equipped, ${careColumns(sql)},
+      exists (select 1 from visits v where v.customer_id = c.customer_id and v.ends_at > ${now}) as in_cafe
+    from cats c join customers k on k.id = c.customer_id
+    order by lower(k.display_name), k.created_at, k.id`
+  return rows
+    .map((r) => ({
+      customerId: r.id,
+      publicCode: formatPublicCode(r.public_code),
+      displayName: r.display_name,
+      name: r.name,
+      look: parseLook(r.equipped),
+      mess: careOf(r, now).mess,
+      inCafe: r.in_cafe,
+    }))
+    .sort((a, b) => b.mess - a.mess)
 }
 
 type PaperRow = {

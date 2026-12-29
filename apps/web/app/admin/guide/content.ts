@@ -503,6 +503,10 @@ export const TOPICS: GuideTopic[] = [
         ],
       },
       {
+        heading: 'See every customer\'s cat (Manager or Owner)',
+        steps: ['Open Cats and tap All cats. Each cat shows its owner and whether it is clean, scruffy, dirty or very messy, the messiest first.'],
+      },
+      {
         heading: 'Hide a cat (Manager or Owner)',
         steps: ['Customers › the customer › Cat › Hide from the wall.'],
       },

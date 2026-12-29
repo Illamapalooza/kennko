@@ -448,5 +448,40 @@ describe('POST /v1/checkin and the visitors in the pull', () => {
       expect((await call('POST', path, staff)).body).toEqual({ ok: true, cleaned: false })
       now = T
     })
+
+    it("a manager sees every customer's cat, in the cafe or not, the messiest first; baristas and customers cannot", async () => {
+      now = T
+      await db.sql`delete from visits`
+      const messy = await person()
+      const clean = await person()
+      const noCat = await person()
+      await db.sql`delete from cats where customer_id = ${noCat.id}`
+      now = at(8 * DAY)
+      await order({ customer_id: clean.id }, now)
+      await order({ customer_user_id: clean.id }, now)
+      expect((await checkin(await sign(clean.id), await staticWallCode(secret))).status).toBe(200)
+      const mia = await person(false)
+      const bo = await person(false)
+      await db.sql`insert into staff (user_id, email, full_name, role) values
+        (${mia.id}, 'mia@x.test', 'Mia', 'manager'), (${bo.id}, 'bo@x.test', 'Bo', 'barista')`
+
+      expect((await call('GET', '/v1/customers/cats')).status).toBe(401)
+      expect((await call('GET', '/v1/customers/cats', await sign(messy.id))).status).toBe(403)
+      expect((await call('GET', '/v1/customers/cats', await sign(bo.id))).status).toBe(403)
+      const r = await call('GET', '/v1/customers/cats', await sign(mia.id))
+      expect(r.status).toBe(200)
+      expect(r.headers.get('cache-control')).toBe('no-store')
+      const cats = r.body.cats as { customerId: string; mess: number }[]
+      expect(cats).toHaveLength((await db.sql`select 1 from cats`).length)
+      expect(cats.map((c) => c.mess)).toEqual(cats.map((c) => c.mess).sort((a, b) => b - a))
+      const row = (id: string) => cats.find((c) => c.customerId === id)
+      expect(row(messy.id)).toEqual({
+        customerId: messy.id, publicCode: expect.stringMatching(/^KC-/), displayName: 'Ana', name: (await catOf(messy.id)).name,
+        look: expect.any(Object), mess: 2, inCafe: false,
+      })
+      expect(row(clean.id)).toMatchObject({ mess: 0, inCafe: true })
+      expect(row(noCat.id)).toBeUndefined()
+      now = T
+    })
   })
 })

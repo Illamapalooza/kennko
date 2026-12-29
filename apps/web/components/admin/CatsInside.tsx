@@ -3,12 +3,10 @@
 import { useState, useTransition } from 'react'
 import { shownLook, type CatLook, type CatMess } from '@kennko/core'
 import { cleanCat, takeAllCatsOut, takeCatOut } from '@/app/admin/cats/actions'
-import { catLabel } from '@/app/account/cat'
+import { catLabel, MESS_LABELS } from '@/app/account/cat'
 import { CatCanvas } from '@/components/account/CatCanvas'
 
 export type CatInside = { key: string; name: string; look: CatLook | null; since: string; onWall: boolean; mess?: CatMess }
-
-const STAGE = ['', 'Scruffy', 'Dirty', 'Very messy'] as const
 
 /** The cats in the cafe now, each with a button to take it out, and one for all of them at closing time. */
 export function CatsInside({ cats }: { cats: CatInside[] }) {
@@ -46,7 +44,7 @@ export function CatsInside({ cats }: { cats: CatInside[] }) {
                   <strong>{cat.name}</strong>
                   <span className="report-note">Came in {cat.since}</span>
                   {cat.onWall ? null : <span className="report-pill">Not shown on the wall</span>}
-                  {cat.mess ? <span className="report-pill">{STAGE[cat.mess]}</span> : null}
+                  {cat.mess ? <span className="report-pill">{MESS_LABELS[cat.mess]}</span> : null}
                 </div>
                 <div className="cats-do">
                   {cat.mess ? (

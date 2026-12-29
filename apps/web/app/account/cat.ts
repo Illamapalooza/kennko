@@ -64,6 +64,9 @@ export function draftLook(look: CatLook, slot: CosmeticSlot, key: string | null)
   return next
 }
 
+/** What staff read for each stage of `CatMess`. */
+export const MESS_LABELS = ['Clean', 'Scruffy', 'Dirty', 'Very messy'] as const
+
 /** What a messy cat's owner reads, or null for a clean cat. */
 export function messNote(name: string, mess: CatMess | undefined, playToClean = false): string | null {
   if (!mess) return null
