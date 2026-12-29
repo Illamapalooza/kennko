@@ -1,0 +1,48 @@
+<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kennko · Join table</title>
+<style>
+body{font:16px system-ui;color:#15335d;background:#fffbf3;margin:0 auto;padding:32px 18px;max-width:470px}
+b{color:#0055ff}h1{font:700 32px Georgia;margin:24px 0 8px}p{line-height:1.55}
+main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:24px auto}
+button{border-radius:16px;padding:22px 8px;font:650 17px system-ui;border:1px solid #ced9ee;background:white;color:#16345b}
+button:disabled{opacity:.54}small{display:block;font-weight:400;margin-top:6px}
+i{display:block;margin:0 auto 10px;width:24px;height:24px;border-radius:50%}
+</style>
+<b>kennko / TABLETOP</b><h1>Choose your seat</h1>
+<p>Pick an open color on the projector. Choose your deck on the next screen.</p>
+<main></main><p id="notice" role="status"></p>
+<script>
+const notice=document.getElementById('notice'),main=document.querySelector('main')
+let busy=false,last=''
+async function load(seat){
+ if(busy)return
+ busy=true
+ try{
+  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat})})
+  const d=await response.json()
+  if(d.path){location.replace(d.path+'#joined');return}
+  if(!response.ok)throw Error(d.error||'Room closed')
+  const key=JSON.stringify(d.seats)
+  if(key===last){notice.textContent='';return}
+  last=key
+  main.replaceChildren()
+  d.seats.forEach(({name,taken},i)=>{
+   const btn=document.createElement('button')
+   btn.disabled=taken
+   btn.textContent=name
+   const badge=document.createElement('i')
+   badge.style.background=['#0055ff','#e39a0a','#289f7b','#8853cc','#d35581','#607693'][i]
+   btn.prepend(badge)
+   const label=document.createElement('small')
+   label.textContent=taken?'Taken':'Join'
+   btn.append(label)
+   btn.onclick=()=>load(i)
+   main.append(btn)
+  })
+  notice.textContent=''
+ }catch(e){notice.textContent=e.message}
+ finally{busy=false}
+}
+load()
+setInterval(()=>load(),2000)
+</script>

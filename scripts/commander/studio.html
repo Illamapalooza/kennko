@@ -1,0 +1,382 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kennko · Tabletop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b191b;color:#f4f4eb;font:15px/1.4 system-ui,sans-serif}main{padding:2vh 2vw;max-width:2000px;margin:auto}header,nav,section,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,section{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:-1px}small,.label{font:600 11px system-ui;text-transform:uppercase;letter-spacing:1.35px;color:#a9c4bf}button,a{font:inherit;border:1px solid #405756;color:inherit;border-radius:9px;background:#203335;cursor:pointer;text-decoration:none;padding:8px 13px}button:hover,a:hover,button.current{background:#364d4e;border-color:#9ee3bb}.go{color:#102b24;background:#a2edc1;font-weight:700}.go:hover{background:#cdf7da}#phase{background:#162b2c;border-radius:12px;padding:13px 18px;margin:2vh 0;color:#b2eacc;font-weight:650;display:flex;justify-content:space-between;gap:14px}#grid,#hands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}article{background:#15282b;border:1px solid #2d4548;border-radius:14px;padding:14px;min-height:22vh;display:flex;flex-direction:column;gap:8px}article.active{box-shadow:inset 0 0 0 2px var(--seat)}article h2{color:var(--seat);font-size:20px}article h2:before{content:'';display:inline-block;width:.6em;height:.6em;background:currentColor;border-radius:50%;margin-right:9px}strong{font-size:25px;font-variant-numeric:tabular-nums}.meta{color:#bed0ce;font-size:13px;word-spacing:3px}footer{margin-top:auto;font-size:12px;color:#95b5af}.field{display:flex;flex-wrap:wrap;gap:5px;align-content:start;flex:1}.piece{padding:6px 9px;background:#274643;border-radius:6px;font-size:14px}.tapped{background:#473f32;color:#ffd595}.combat{outline:2px solid coral}.empty{color:#819d9b;font-size:14px;align-self:center}.private{margin:2.5vh 0 10px}#hands{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}#hands button{padding:6px;text-align:left;overflow:hidden}#hands b{color:var(--seat)}#hands img{width:100%;aspect-ratio:1.6;display:block;border-radius:5px;background:#0c1a1c;margin:6px 0}#hands span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#acc6bf;font-size:12px}#hands .ask{border-color:#f2c47a}#hands .ask span{color:#f2c47a}#intro{max-width:650px;padding:6vh 0;line-height:1.7}#intro p{margin:1rem 0;color:#c2d6d2}dialog{background:#102224;color:white;border:1px solid #46615a;border-radius:14px;padding:10px;max-width:99vw;max-height:99vh}dialog::backdrop{background:#071212ed}#screen{display:block;width:min(94vw,1280px,calc(141vh - 130px));aspect-ratio:1.6;user-select:none;touch-action:none;cursor:crosshair;margin:8px auto}dialog button{padding:5px 10px;font-size:14px}#hint{font-size:13px;color:#bed0ce}body.watch article{min-height:37vh}body.watch .piece{font-size:18px}body.watch .meta{font-size:16px}body.watch strong{font-size:34px}#error{color:#ffae99} @media(max-width:850px){#grid{grid-template-columns:1fr 1fr}#hands{grid-template-columns:repeat(3,1fr)}nav{gap:4px}button,a{font-size:13px}}
+body{background-color:#fff8ef;background-image:linear-gradient(#0055ff09 1px,transparent 1px),linear-gradient(90deg,#0055ff09 1px,transparent 1px);background-size:30px 30px;color:#0d1b3d}
+article,#hands button,button,a,dialog{background:white;color:#0d1b3d;border-color:#d9e3fb;box-shadow:0 4px 12px #0055ff0a}
+h1,article h2,#hands b,small,.meta,footer,.empty,#hands span,#hint,#intro p{color:#304876}
+h1,article h2,#hands b{color:#0055ff!important}#phase,.go,button.current{background:#0055ff;color:white}
+button:hover,a:hover,.go:hover{color:#0055ff;background:#e8efff}
+#hands .ask{background:#fff3d6;border-color:#ffb830}#hands .ask span{color:#784900}#error{color:#ac2231}
+.piece{background:#e8efff;padding:4px;display:flex;flex-direction:column;max-width:115px;word-break:break-word}.piece img{width:72px;border-radius:5px}.tapped{color:#874100;background:#ffe6bf}.tapped img{transform:rotate(12deg)}.leader{height:86px;float:right;margin-left:10px;border-radius:6px}
+#intro{background:white;border-radius:18px;padding:24px;margin:5vh auto}
+.piece .mana{height:23px;width:auto;max-width:70px;align-self:center;transform:none}
+.piece.tapped .mana{opacity:.68}
+@media(prefers-reduced-motion:no-preference){
+ .arrive .mana{animation:rise .85s ease-out}
+ .spend .mana{animation:spend .95s ease-out}
+ @keyframes rise{0%{opacity:0;transform:translateY(12px) scale(.55)}55%{transform:translateY(-4px) scale(1.22)}}
+ @keyframes spend{35%{filter:drop-shadow(0 0 6px #ffa200);transform:translateY(-9px) scale(1.25) rotate(18deg)}}
+}
+@media(min-width:960px){
+ body.six main{padding:12px 1.5vw;display:grid;grid-template-columns:1.28fr 1fr;gap:10px 16px}
+ .six header,.six #phase,.six #error{grid-column:1/-1}
+ .six #error:empty{display:none}
+ .six #phase,.six .private{margin:0}
+ .six #phase{padding:8px 14px}
+ .six #grid,.six #hands{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:8px}
+ .six #grid{height:max(510px,calc(100dvh - 128px))}
+ .six #private{display:grid;grid-template-rows:auto 1fr;gap:6px;min-height:0;height:max(510px,calc(100dvh - 128px))}
+ .six article{padding:9px;min-height:0;gap:4px;overflow:auto}
+ .six article h2,.six strong{font-size:17px}
+ .six .meta,.six footer,.six .private small{font-size:11px;letter-spacing:0;word-spacing:0}
+ .six .leader{height:clamp(58px,9vh,100px)}
+ .six .piece{font-size:11px;max-width:83px;align-items:center}
+ .six .piece img:not(.mana){height:clamp(46px,7vh,80px);width:auto}
+ .six #hands button{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:3px;padding:5px;min-height:0}
+ .six #hands img{height:100%;width:100%;object-fit:contain;margin:0;background:#eaf0ff;min-height:0}
+ .six #hands b,.six #hands span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .six .private{gap:3px}
+}
+/*BATTLE_CSS*/
+/* Compact public battlefield, including the Mac table preview. */
+.watch main{padding:12px 20px}
+.watch article{padding:10px;gap:5px}
+.watch .leader{height:84px;margin-left:4px}
+.watch .field{gap:4px}
+.watch .piece{max-width:72px;align-items:center;font-size:11px;line-height:1.15}
+.watch .piece img:not(.mana){width:64px}
+.watch .piece .mana{height:17px;width:auto}
+.watch #phase{margin:8px 0;padding:10px}
+.watch #grid{grid-auto-rows:minmax(370px,auto)}
+</style>
+<main>
+<header><div><small>kennko / tabletop</small><h1 id=title>Battlefield</h1></div><nav id=actions></nav></header>
+<section hidden id=finish style="background:#fff2ca;color:#153658;padding:14px;border-radius:18px"></section><div id=awayNotice role=status hidden style="background:#ffe6b1;color:#583804;padding:10px;border-radius:10px"></div><div id=phase>Connecting to the room…</div><div id=error></div>
+<div id=intro hidden></div><div id=grid></div>
+<div id=private hidden><section class=private><b>Private controllers</b><small>Number keys to switch · Esc to return · Keep this screen private</small></section><div id=hands></div></div>
+<dialog id=details></dialog><dialog id=player><section><nav id=tabs></nav><nav><button id=ok>Space · OK</button><button id=cancel>Cancel in Forge</button><button id=close>Battlefield ✕</button></nav></section><img draggable=false id=screen alt="Live Forge controller"><section><span id=hint></span><button id=type>Type text</button></section></dialog>
+</main>
+<script>
+const hasTour=/*HAS_TOUR*/false,admin=/*PRIVATE*/false, $=id=>document.getElementById(id), path=location.pathname, root=path.slice(0,-7)
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const colors=['#8cc4ff','#ffca71','#7fe5b0','#c3a3ff','#ff96b6','#becfdc']
+let data={},seat=-1,prev='',waiting=false,renderKey='',start,rev=[],tick=0
+const modal=$('player'),screenEl=$('screen')
+if(!admin)document.body.className='watch'
+async function post(op,params={}){
+ const r=await fetch(root,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...params})})
+ const v=await r.json()
+ if(v.error)throw Error(v.error)
+ return v
+}
+function trouble(e){$('error').textContent=e.message}
+function send(kind,extra={}){if(admin&&data.board)post('studioInput',{seat,kind,...extra}).catch(trouble)}
+function focusSeat(i){
+ if(!admin||!data.board||!data.serial[i])return
+ seat=i;send('focus')
+ screenEl.src=$('img'+i).src
+ if(!modal.open)modal.showModal()
+ ;[...$('tabs').children].forEach((b,k)=>b.classList.toggle('current',i===k))
+ $('hint').textContent=data.prompts[i]
+}
+function closePlayer(){seat=-1;modal.close();send('focus')}
+/*BATTLE_JS*/
+let lastFields=[]
+function motion(c,i){
+ if(!c.symbol)return ''
+ const before=lastFields[i]||[]
+ const same=before.findIndex(p=>p.name===c.name&&p.tapped===c.flags.includes('tapped'))
+ const at=same>=0?same:before.findIndex(p=>p.name===c.name)
+ if(at<0)return 'arrive '
+ before.splice(at,1)
+ return same<0&&c.flags.includes('tapped')?'spend ':''
+}
+function field(u,i){
+ const pieces=u.field.map(c=>'<span class="piece '+motion(c,i)+(c.token?'token ':'')+(c.stats?'creature ':'')+(c.flags.includes('blocking')?'guard ':'')+(c.flags.includes('attacking')?'strike ':'')+(c.flags.includes('tapped')?'tapped ':'')+(c.flags.some(f=>f!=='tapped')?'combat':'')+'">'+(c.face?'<img src="'+esc(c.face)+'" alt="">':'')+(c.symbol?'<img class=mana alt="" src="'+esc(c.symbol)+'">':'')+esc(c.name)+' '+(c.stats?'<b class=power>'+esc(c.stats)+'</b>':'')+(c.damage?' · '+c.damage+' dmg':'')+' '+esc(c.flags.join(' '))+'</span>').join('')
+ const active=data.board.active===u.name
+ return '<article style="--seat:'+colors[i]+'" class="'+(active?'active':'')+'"><section><h2>'+esc(u.name)+'</h2>'+(active?'<small>Active turn</small>':'')+'<strong>♥ '+u.life+'</strong></section><div class=meta>Hand '+u.hand+' · Library '+u.library+' · Grave '+u.grave+' · Exile '+u.exile+'</div><div>'+(u.leader?'<img class=leader alt="Deck" src="'+esc(u.leader)+'">':'')+'<div class=field>'+(pieces||'<span class=empty>No permanents</span>')+'</div></div><footer>'+ (data.board.format==='Intro'?'Intro · 60 cards':u.command?'Commander in command zone':'Command zone empty')+'</footer></article>'
+}
+// Keep only the latest observed combat, in this spectator tab's memory.
+function combatRecorder(){
+ let last=null,frames=[],recording=false
+ return board=>{
+  if(!board){last=null;frames=[];recording=false;return frames}
+  const fighting=board.seats.some(u=>u.field.some(c=>c.flags.includes('attacking')))
+  if(last?.turn!==board.turn)recording=false
+  if(fighting&&!recording)frames=last?.turn===board.turn?[last]:[]
+  if(fighting||recording){
+   frames.push(board)
+   if(frames.length>16)frames.splice(2,1)
+  }
+  recording=fighting
+  last=board
+  return frames
+ }
+}
+const recordCombat=combatRecorder()
+let live=null,clip=[],timer=null,observed=''
+function replayControls(){
+ if(admin)return
+ $('actions').innerHTML=timer?'<button id=backLive class=go>Return to live</button>':clip.length>1?'<button id=replay>Replay last combat</button>':''
+ if($('backLive'))$('backLive').onclick=returnLive
+ if($('replay'))$('replay').onclick=()=>{
+  const frames=clip.slice()
+  paintBattle(null);lastFields=[]
+  function advance(){
+   if(!frames.length)return returnLive()
+   timer=setTimeout(advance,2200)
+   data={board:frames.shift()}
+   renderKey=''
+   render()
+  }
+  advance()
+ }
+}
+function returnLive(){
+ clearTimeout(timer);timer=null
+ paintBattle(null);lastFields=[];renderKey=''
+ data=live
+ render()
+}
+function receive(next){
+ if(!admin&&parent!==window&&location.port==='8792'&&location.search==='?wall'){
+  parent.postMessage(next.roomOpen?'kennko-table-live':'kennko-table-ended','http://localhost:4455')
+ }
+ if(!admin){
+  live=next
+  const key=JSON.stringify(next.board)
+  if(key!==observed){observed=key;clip=recordCombat(next.board)}
+  if(timer){if(!next.board)returnLive();return}
+ }
+ data=next
+ render()
+}
+function showPanel(title,html){
+ const d=$('details')
+ d.innerHTML='<section><h2>'+esc(title)+'</h2><button id=dismiss>Close ×</button></section>'+html
+ $('dismiss').onclick=()=>d.close()
+ if(!d.open)d.showModal()
+ d.scrollTop=0
+}
+function preview(c){
+ const rules=c.detail||c.guide||''
+ const glossary=[
+  [/flying/i,'Flying creatures can normally be blocked only by creatures with flying or reach.'],
+  [/deathtouch/i,'Even 1 damage from this creature can destroy another creature.'],
+  [/trample/i,'After assigning lethal damage to blockers, the attacker can send the rest through.'],
+  [/mill/i,'Move cards from the top of the library to the graveyard.'],
+  [/vigilance/i,'Attacking doesn’t tap this creature.'],
+  [/haste/i,'This creature can attack the turn it enters.'],
+  [/exile/i,'Put the card in a separate zone outside the battlefield and graveyard.'],
+  [/target/i,'Choose what the effect will affect when you put it on the stack.'],
+  [/tap/i,'Turn the card sideways to use it. It normally untaps at the start of your next turn.']
+ ].filter(([match])=>match.test(rules)).map(([,hint])=>hint)
+ const pt=c.stats?.match(/^(\d+)\/(\d+)$/)
+ if(pt)glossary.unshift('Power '+pt[1]+' is the damage it deals. Toughness '+pt[2]+' is how much damage is normally lethal this turn.')
+ if(c.token)glossary.unshift('A token is a game piece created by an effect. It disappears after leaving the battlefield.')
+ if(c.ability!=null)glossary.unshift('Players may respond now. The last effect added to the stack happens first.')
+ showPanel(c.name,'<div class="inspect">'+(c.face?'<img src="'+esc(c.face)+'" alt="">':'')+'<div>'+(c.targets?'<b>Target · '+esc(c.targets)+'</b>':'')+'<p>'+esc(rules)+'</p>'+glossary.slice(0,4).map(t=>'<p class="lesson">'+esc(t)+'</p>').join('')+'</div></div>')
+}
+function inspectBoard(b){
+ for(const [i,u] of b.seats.entries()){
+  const tile=$('grid').children[i]
+  const bind=(el,c)=>{
+   if(!el||!c.face)return
+   el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label','Inspect '+c.name)
+   el.onclick=()=>preview(c)
+   el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
+  }
+  bind(tile.querySelector('.leader'),u.commander||{name:u.name+' · Commander',face:u.leader})
+  tile.querySelectorAll('.piece').forEach((el,j)=>bind(el,u.field[j]))
+ }
+ document.querySelectorAll('[data-stack]').forEach(btn=>btn.onclick=()=>preview(b.spells[+btn.dataset.stack]))
+}
+async function phonePanel(action,local,seat){
+ try{
+  const slots=await post('phones',{action,local,seat})
+  showPanel('Private controllers',slots.length?'<p>Share one invitation with each player privately. Replacing it disconnects the previous phone.</p><button id="disconnect">Disconnect all</button> <button id="refresh">Refresh seats</button>'+slots.map(({name,url,connection},i)=>'<div class="ticket"><b>'+esc(name)+'</b><span>'+esc(connection)+'</span><button data-show="'+i+'">Show invitation</button><button data-release="'+i+'">Replace</button><div hidden><img alt="Private QR"><a href="'+esc(url)+'" target="_blank" rel="noreferrer">Open seat ↗</a></div></div>').join(''):'<p>Mac simulation stays on this computer. Wi-Fi opens the controller server for invited players on your trusted network. Keep this screen private.</p><button id="testPhones">Mac simulation</button> <button id="lanPhones">Enable Wi-Fi phones</button>')
+  if(slots.length){
+   $('refresh').onclick=()=>phonePanel()
+   $('disconnect').onclick=()=>phonePanel('close')
+   document.querySelectorAll('[data-show]').forEach(el=>el.onclick=()=>{
+    const wrap=el.parentElement.lastElementChild,hidden=wrap.hidden
+    document.querySelectorAll('.ticket div').forEach(d=>d.hidden=true)
+    wrap.querySelector('img').src=slots[+el.dataset.show].qr
+    wrap.hidden=!hidden
+   })
+   document.querySelectorAll('[data-release]').forEach(el=>el.onclick=()=>phonePanel('release',true,+el.dataset.release))
+  }else{
+   $('testPhones').onclick=()=>phonePanel('open',true)
+   $('lanPhones').onclick=()=>phonePanel('open',false)
+  }
+ }catch(e){showPanel('Private controllers','<p>'+esc(e.message)+'</p>')}
+}
+async function archive(){
+ const {games,profiles}=await post('history')
+ const lib=await (await fetch(root+'/create/library')).json()
+ showPanel('Player profiles','<p>Results and public cards are saved on this Mac. Unfinished matches do not count toward wins or losses.</p><nav id="profiles"></nav><p id="summary"></p><div class="shelf"></div><h3>Match history</h3><div id="games"></div>')
+ const deckList=[...lib.decks,...lib.intro]
+ for(const g of games){
+  const row=document.createElement('div')
+  row.className='ticket'
+  const result=g.result==='draw'?'Draw':g.players[g.result]?.name?g.players[g.result].name+' won':'Unscored'
+  row.innerHTML='<b>'+esc(new Date(g.start).toLocaleString())+' · '+esc(g.turn)+' · '+esc(result)+(g.source?' · '+esc(g.source):'')+'</b><span>'+g.players.map(p=>esc(p.name)+' · '+esc(deckList[p.deck]?.title)+' ♥ '+Number(p.life)).join('　')+'</span>'
+  if(g.end||!data.active||g!==games[0]){
+   const select=document.createElement('select')
+   select.setAttribute('aria-label','Match result')
+   select.add(new Option('Unscored',''))
+   select.add(new Option('Draw','draw'))
+   g.players.forEach((p,i)=>select.add(new Option(p.name+' won',String(i))))
+   select.value=String(g.result??'')
+   const save=document.createElement('button')
+   save.textContent='Save result'
+   save.onclick=async()=>{
+    try{
+     const result=select.value===''?null:select.value==='draw'?'draw':Number(select.value)
+     await post('correctResult',{start:g.start,result})
+     await archive()
+    }catch(e){save.textContent=e.message}
+   }
+   row.append(select,save)
+  }
+  $('games').append(row)
+ }
+ for(const {name,cards,wins,losses,draws,badges,mastery} of profiles){
+  const btn=document.createElement('button')
+  btn.textContent=name
+  $('profiles').append(btn)
+  btn.onclick=()=>{
+   $('summary').textContent=name+' · '+wins+' wins · '+losses+' losses · '+draws+' draws · '+cards.length+' cards'
+   $('summary').textContent+=' · '+[...badges,...mastery.map(m=>deckList[m.deck]?.title+' — '+m.rank+' ('+m.played+' games, '+m.wins+' wins)')].join(' · ')
+   const shelf=$('details').querySelector('.shelf')
+   shelf.replaceChildren()
+   for(const {n,k} of cards){
+    const id=lib.cards.findIndex(c=>c.name===n)
+    if(id<0)continue
+    const face=root+'/create/face/'+id+'-'+k,el=document.createElement('button')
+    el.innerHTML='<img loading="lazy" alt="'+esc(n)+'" src="'+face+'">'
+    el.onclick=()=>preview({...lib.cards[id],face})
+    shelf.append(el)
+   }
+  }
+ }
+ if(!games.length)$('summary').textContent='Your first match will appear here.'
+ $('profiles').firstChild?.click()
+}
+function render(){
+ const b=data.board
+ const key=JSON.stringify([b,data.status,data.active,waiting,data.lobby])
+ if(key!==renderKey){
+  renderKey=key
+  $('phase').innerHTML=b?'<span>'+esc(b.turn)+'　'+esc(b.active||'Opening')+'　/　'+esc(b.phase)+'</span>'+(b.spells?.length?b.spells.map(stackLabel).join(''):'<span>Stack · '+esc(b.stack.join(' → ')||'Empty')+'</span>'):esc(waiting?'Starting Forge…':data.status)
+  if(!admin){
+   $('intro').hidden=!!b||!data.lobby
+   if(!b&&data.lobby){
+    $('phase').textContent='Commander · Waiting for players'
+    $('intro').innerHTML='<section><img alt="Scan to join" style="width:min(42vw,44vh)" src="'+esc(data.lobby.qr)+'"><div style="flex:1;font-size:clamp(18px,2.5vw,42px)"><h2>Scan to join</h2>'+data.lobby.seats.map(s=>'<div>'+esc(s.name)+' · '+esc(s.state)+'</div>').join('')+'</div></section>'
+   }else $('intro').replaceChildren()
+  }
+  $('finish').hidden=!b?.result
+  $('finish').style.display=b?.result?'flex':'none'
+  $('finish').replaceChildren()
+  if(b?.result){
+   const summary=document.createElement('strong')
+   summary.textContent=(b.result==='draw'?'Draw':b.result+' wins')+' · '+b.turn+' · '+b.seats.map(s=>s.name+' ♥ '+s.life).join(' / ')
+   $('finish').append(summary)
+   if(admin){
+    const again=document.createElement('button')
+    again.textContent='Rematch · same seats and decks'
+    again.onclick=async()=>{
+     if(!confirm('Start a fresh game with the same players and decks?'))return
+     again.disabled=true
+     try{await post('rematch')}catch(e){trouble(e);again.disabled=false}
+    }
+    $('finish').append(again)
+   }
+  }
+  if(b?.result)$('phase').textContent=b.result==='draw'?'Draw · Match complete':b.result+' wins · Match complete'
+  if(b?.pending?.length&&!b.result){
+   const waitingOn=document.createElement('span')
+   waitingOn.textContent='Choosing · '+b.pending.join(' / ')
+   $('phase').append(waitingOn)
+  }
+  document.body.classList.toggle('six',admin&&b?.seats.length===6)
+  $('grid').innerHTML=b?b.seats.map(field).join(''):''
+  if(!admin){
+   $('title').textContent=timer?'Combat replay · Game continues live':'Battlefield'
+   replayControls()
+  }
+  if(b)inspectBoard(b)
+  paintBattle(b)
+  lastFields=b?b.seats.map(u=>u.field.filter(c=>c.symbol).map(c=>({name:c.name,tapped:c.flags.includes('tapped')}))):[]
+  if(admin){
+   $('actions').innerHTML='<a href="'+root+'/create">Card studio</a><a href="'+root+'/create#seats">Choose decks</a><a href="'+root+'/create?room=commander#seats">Network Rooms</a><a target="_blank" rel="noreferrer" href="'+data.watch+'">Spectator only ↗</a>'+(b?'<a href="'+path+'/table" target="_blank">Mac table ↗</a>':'')+''+(hasTour?'<a href="'+path+'/tour" target="_blank">Spell tour</a>':'')+'<button id=archive>History</button>'+(b?'<button id=phones>Phones</button>':'')+(data.active||data.failed?'<button id=stop>End room · Return to café</button>':'')
+   if(location.port==='8792'&&b){
+    const wallLink=document.createElement('a')
+    wallLink.target='_blank';wallLink.rel='noreferrer'
+    wallLink.href='http://localhost:4455/#tabletop='+data.watch.split('/').pop()
+    wallLink.textContent='Mac café wall ↗'
+    $('actions').append(wallLink)
+   }
+   $('archive').onclick=()=>archive().catch(trouble)
+   if($('phones'))$('phones').onclick=()=>phonePanel()
+   if($('stop'))$('stop').onclick=async()=>{if(confirm('Close all phone invitations and return the linked Mac wall to the café?'))await post('stopForge').catch(trouble)}
+   $('intro').hidden=!!b||data.active||waiting
+   $('intro').innerHTML='<h2>Mac rehearsal</h2><p>Choose a deck for each player and test the private controllers with your saved artwork.</p><a class=go href="'+root+'/create#seats">Choose decks →</a>'
+  }
+ }
+ if(!admin)return
+ const absent=b?.seats.filter((s,i)=>data.connections?.[i]==='Away'&&b.pending?.includes(s.name)).map(s=>s.name)||[]
+ const notice=$('awayNotice')
+ notice.hidden=!absent.length
+ const text=absent.length?'Waiting for '+absent.join(', ')+'. Phone away. Open the seat below or replace its invitation in Phones.':''
+ if(notice.textContent!==text)notice.textContent=text
+ $('private').hidden=!b
+ if(!b){if(modal.open)closePlayer();prev='';return}
+ const names=b.seats.map((s,i)=>data.labels?.[i]&&data.labels[i]!==s.name?s.name+' · '+data.labels[i]:s.name)
+ if(prev!==names.join()){
+  prev=names.join();rev=[]
+  $('grid').style.gridTemplateColumns=names.length===2?'repeat(2,minmax(0,1fr))':''
+  $('hands').style.gridTemplateColumns=names.length===2?'repeat(2,minmax(0,1fr))':''
+  $('hands').innerHTML=names.map((n,i)=>'<button style="--seat:'+colors[i]+'"><b>'+(i+1)+'　'+esc(n)+'</b><img id=img'+i+' alt=""><span></span></button>').join('')
+  $('tabs').innerHTML=names.map(n=>'<button>'+esc(n)+'</button>').join('')
+  for(const bar of ['hands','tabs'])[...$(bar).children].forEach((btn,i)=>btn.onclick=()=>focusSeat(i))
+ }
+ for(const [i,btn] of [...$('hands').children].entries()){
+  const status=data.connections?.[i]
+  const badge=btn.querySelector('b')
+  const label=(i+1)+'　'+names[i]+(status?' · '+(status==='Available'?'Mac':status):'')
+  if(badge.textContent!==label)badge.textContent=label
+  badge.style.color=status==='Away'?'#995000':''
+ }
+ data.serial.forEach((v,i)=>{
+  if(!v||rev[i]===v)return
+  rev[i]=v
+  const img=$('img'+i),m=data.prompts[i]||'',btn=img.parentNode
+  img.src=path+'/frame/'+i+'?v='+v
+  btn.lastChild.textContent=m||'Open controller';btn.classList.toggle('ask',!!m&&!m.startsWith('Waiting'))
+  if(i===seat){screenEl.src=img.src;$('hint').textContent=m}
+ })
+}
+async function poll(){
+ try{const r=await fetch(path+'/state');receive(await r.json())}
+ catch(e){if(!admin)receive({board:null,status:'Room connection lost'});$('phase').textContent='Room connection lost';renderKey='';$('grid').innerHTML=''}
+ setTimeout(poll,admin&&seat>=0?155:270)
+}
+$('close').onclick=closePlayer;modal.oncancel=e=>{e.preventDefault();closePlayer()}
+$('ok').onclick=()=>send('key',{key:'Space'});$('cancel').onclick=()=>send('key',{key:'Escape'})
+$('type').onclick=()=>{const text=prompt('Text for the focused Forge field');if(text)send('text',{text})}
+document.onkeydown=e=>{
+ if($('details').open||!admin||!data.board||e.metaKey||e.ctrlKey||e.altKey)return
+ if(/^[1-6]$/.test(e.key))focusSeat(+e.key-1)
+ if(modal.open&&['Space','Enter','Backspace','ArrowUp','ArrowDown','Tab'].includes(e.code)){e.preventDefault();send('key',{key:e.code})}
+}
+function point(e){const r=screenEl.getBoundingClientRect();return {x:Math.max(0,Math.min(1279,Math.floor((e.clientX-r.left)*1280/r.width))),y:Math.max(0,Math.min(799,Math.floor((e.clientY-r.top)*800/r.height)))}}
+screenEl.oncontextmenu=e=>e.preventDefault()
+screenEl.onpointerdown=e=>{screenEl.setPointerCapture(e.pointerId);start=point(e)}
+screenEl.onpointerup=e=>{if(!start)return;const q=point(e);if(Math.hypot(q.x-start.x,q.y-start.y)>10)send('drag',{...start,ex:q.x,ey:q.y});else send(e.button===2?'right':'left',q);start=null}
+screenEl.onwheel=e=>{e.preventDefault();send('wheel',{...point(e),dy:Math.max(-1500,Math.min(1500,e.deltaY))})}
+screenEl.onpointermove=e=>{if(!start&&Date.now()-tick>180){tick=Date.now();send('hover',point(e))}}
+poll()
+</script>

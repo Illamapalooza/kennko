@@ -1,0 +1,545 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kennko · Private seat</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#fffbf3;color:#254064;font:15px system-ui;text-align:center}nav{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}button{background:#0055ff;color:white;border:0;border-radius:10px;padding:11px;font-weight:650}img{display:block;margin:auto;max-height:calc(100dvh - 82px);max-width:100%;touch-action:none;-webkit-touch-callout:none}p{margin:6px}b{color:#0055ff}[hidden]{display:none!important}#setup{margin:2vh auto;max-width:560px;padding:16px;display:flex;align-items:center;gap:14px;text-align:left}
+#setup div{flex:1;min-width:0}#setup img{width:39%;max-height:55vh;object-fit:contain}
+#setup input,#setup select{width:100%;box-sizing:border-box;font:16px system-ui;color:#16335c;border-radius:9px;border:1px solid #b4c6ec;background:white;padding:9px;margin:5px 0 14px}
+#setup label{font-weight:650}#setup p{margin:10px 0}#warning{color:#a32929}
+@media(max-width:480px){#setup{flex-direction:column}#setup img{width:47%;max-height:34vh}#setup div{width:100%}}
+html{background:#fffaf1}
+body{margin:auto;max-width:1100px;color:#173258;background:linear-gradient(155deg,#fffdf7,#f8f2e6);min-height:100dvh}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;gap:12px}
+header strong{font:bold 19px system-ui;letter-spacing:-1px;color:#0055ff}
+#name{background:#e3edff;padding:5px 11px;border-radius:22px;max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#msg{text-align:left;font-weight:600;background:#f6e9cb;border-radius:11px;margin:0 12px 10px;padding:10px 12px;font-size:14px}
+#claim{margin:20vh auto 0}
+#cover{border-radius:11px;box-shadow:0 6px 18px #50473328}
+#setup{margin:auto}
+#setup #ready{width:100%;min-height:44px;font-size:16px}
+#panel{padding:0 10px 12px}
+#panel nav{padding-top:8px;display:grid;grid-template-columns:auto auto auto auto}
+#panel nav button,#backCard{background:#e5edff;color:#174999;font-size:14px;min-height:40px;padding:6px}
+#panel #pass,#panel #inspect[aria-pressed=true]{background:#0055ff;color:white}
+#panel #type{grid-column:span 2}
+#viewport{border:1px solid #dbe3f3;border-radius:12px;background:#e6efff}
+#handTitle{margin:14px 1px 9px;display:flex;justify-content:space-between;align-items:baseline}
+#handTitle small{color:#516580;font-weight:500}
+#cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#cards button{background:transparent;border-radius:6px;padding:0;box-shadow:0 3px 6px #24355226}
+#cards img{max-height:none;width:100%;touch-action:pan-y}
+#detail{padding:12px;border:none;border-radius:18px;background:#fffbf3;color:inherit;width:min(88vw,600px);max-height:90dvh}
+#detail::backdrop{background:#132947ad}
+#detail img{max-height:54dvh;border-radius:10px}
+#detail p{line-height:1.45;text-align:left}
+#detail nav{margin-top:9px}
+#detail h3{margin:10px 0}
+@media(orientation:landscape) and (min-width:630px){
+ body{display:grid;grid-template-columns:1fr 32%;align-content:start}
+ header{grid-area:1/2;padding:4px 10px}
+ #msg{grid-area:1/1;margin:4px;font-size:13px;padding:7px}
+ #claim,#setup,#panel{grid-column:1/-1}
+ #panel{display:grid;grid-template-columns:1fr 32%;gap:9px}
+ #panel[hidden]{display:none!important}
+ #panel nav{grid-template-columns:repeat(7,auto);padding-top:4px}
+ #panel #type{grid-column:auto}
+ #panel nav button{min-height:34px;font-size:13px}
+ #handTitle{margin:0 0 7px;font-size:14px}
+ #handTitle small{font-size:11px}
+ #cards{grid-template-columns:repeat(3,1fr);gap:5px}
+ #cards img{max-height:25dvh;width:auto}
+ #view,#viewport{max-height:calc(100dvh - 95px)!important}
+ #view.zoom{max-height:none!important}
+ #detail[open]{display:grid;grid-template-columns:40% 1fr;align-items:center;gap:14px}
+ #detail img{max-height:78dvh}
+}
+body.live{display:block;max-width:820px;background:#faf6ed;min-height:100dvh;padding:env(safe-area-inset-top) 0 0;text-align:left}
+.live header{padding:12px 16px 6px;display:flex;justify-content:space-between}
+.live header strong{letter-spacing:-.9px}
+.live #name{color:#45596e;font-size:13px;background:transparent;padding:0;overflow:hidden}
+#native{padding:0 16px 16px}
+#identity,.pair,.summary,#tabs,#decision,#actions,.chooser button,.chip{display:flex;align-items:center;gap:9px}
+#identity{padding:10px 0 14px}
+#identity h2{font:700 22px Georgia,serif;margin:0 0 2px;word-break:break-word}
+#identity small,.summary small,.card small{color:#61748a;font-weight:500;font-size:12px}
+#identity .pair{margin-left:auto;text-align:right}
+#identity .heart{color:#b43a47;font-size:21px;font-weight:750;white-space:nowrap}
+.portrait{display:inline-grid;place-items:center;width:48px;height:48px;border-radius:50%;overflow:hidden;flex:none;color:#fff;font-weight:bold;position:relative;background:#215bbe;box-shadow:0 0 0 2px white,0 0 0 3px #d8d2c4}
+.portrait img{position:absolute;width:165%;max-width:none;max-height:none;top:-35%;left:-32%;touch-action:auto}
+#native button{min-height:44px;font:650 14px system-ui;cursor:pointer}
+#native .chip{padding:5px 10px;gap:4px;border-radius:25px;background:white;color:#153651;box-shadow:0 1px 4px #3450721a}
+.chip i{font-style:normal;border-radius:50%;background:#e6eef7;width:24px;height:24px;line-height:24px}
+#pool{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;font-weight:600}
+#resources{margin-left:auto;text-align:right}
+#decision{border-radius:16px;padding:14px 15px;background:#e4ecfa;line-height:1.4;min-height:60px}
+#decision.mine{background:#ffe6b1;color:#583804}
+#decision small{display:block;font-weight:750;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;margin-bottom:3px}
+#decision p{margin:0;font-size:15px;font-weight:550}
+#tabs{margin:15px 0 0;gap:4px;border-bottom:1px solid #dbd8cf}
+#tabs button{flex:1;background:transparent;color:#576a80;padding:9px 2px;border-radius:0;border-bottom:3px solid transparent}
+#tabs button.on{color:#0055ff;border-color:#0055ff}
+.summary{justify-content:space-between;margin:16px 0 11px}
+.summary b{color:#183657;font-size:15px}
+#rail{display:flex;overflow-x:auto;gap:12px;margin:0 -16px;padding:4px 16px 15px;scroll-snap-type:x mandatory;scroll-padding:16px;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#b2c4dd transparent}
+#rail .card{width:clamp(143px,43vw,232px);flex:none;padding:0;scroll-snap-align:start;position:relative;text-align:left;background:none;color:#153352;align-self:start;touch-action:pan-x pan-y}
+#rail .card img{width:100%;max-height:none;aspect-ratio:5/7;border-radius:11px;box-shadow:0 4px 10px #21395229;touch-action:auto}
+.card span{display:block;margin:10px 1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{display:block;line-height:1.35}
+.card em{display:block;position:absolute;top:8px;right:6px;border-radius:12px;background:#175f55;padding:3px 8px;color:white;font:650 11px system-ui}
+.card.active img{outline:3px solid #0055ff}
+#native button:disabled,#use:disabled{opacity:.48}
+#native .chooser{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#native .chooser button{background:white;color:#173c67;padding:10px;border:1px solid #e2ddcf;text-align:left}
+#native .chooser .portrait{width:34px;height:34px}
+#native .chooser button.current{border:2px solid #0055ff;background:#edf4ff}
+#actions{position:sticky;bottom:0;padding:12px 0 max(10px,env(safe-area-inset-bottom));background:#faf6ed;z-index:1}
+#actions button{flex:1;background:#e3ebfc;color:#174999}
+#actions button.primary,#use{background:#0055ff;color:white;min-height:50px;font-size:16px}
+#actions:empty{display:none}
+#native #more{display:block;margin:0 auto;background:transparent;color:#526782;font-size:13px}
+#native #hint{margin:12px 0 0;color:#586d82;font-size:13px;line-height:1.4}
+#native #error{color:#9d2929}
+#detail{text-align:center}
+#detail button,#leave{min-height:44px}
+#panel{text-align:center}
+#panel:not([hidden]){display:block}
+#leave{margin:6px}
+@media(orientation:landscape) and (min-width:630px){
+ .live #native{display:grid;grid-template-columns:35% 1fr;column-gap:24px}
+ #rail{margin:0;padding:4px;scroll-padding:4px}
+ #rail .card{width:clamp(135px,24vw,205px)}
+ #tabs{margin:0}
+ #actions{position:static}
+ #handArea{grid-column:2;grid-row:1/4;min-width:0}
+ #deckActions{grid-column:1;grid-row:2}
+ #decision{padding:10px}
+ #panel:not([hidden]){max-width:670px;margin:auto}
+}
+#options{display:grid;gap:6px;max-height:42dvh;overflow:auto;margin:8px 0}
+#options button{text-align:left;white-space:normal;background:white;color:#153658;border:1px solid #ccdaec;padding:12px}
+#options .picked,#options .primary{background:#d7ebff;border-color:#0055ff}
+#reason{background:#e9f2ff;border-radius:12px;padding:10px;font-size:14px}
+#rail .card em{top:auto;bottom:47px;right:4px}
+#tabs{overflow-x:auto}#tabs button{min-width:60px}
+@media(orientation:landscape) and (max-height:490px){#rail .card{width:clamp(106px,40dvh,194px)}.summary{margin:5px 0}.live header{padding-top:4px}#rail{padding-bottom:0}}
+#help{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:14px;color:#254064}
+#help label{padding:8px 0}#help input{height:18px;width:18px;vertical-align:middle;accent-color:#0055ff}
+#next{width:100%;line-height:1.5;margin:0}#reminder:not(:empty){background:#ffedc2;padding:10px;border-radius:12px}
+</style>
+<header><strong>kennko</strong><b id="name">Private seat</b></header><p id="msg">Kennko · Turn your phone sideways for a larger hand.</p>
+<section id="offline" hidden><p id="connection" role="status"></p><button id="retry">Retry now</button></section>
+<button id="claim">Open my private controller</button>
+<section id="setup" hidden><img id="cover" alt="Selected deck"><div>
+<label>Your player name<input id="nickname" maxlength="32" autocomplete="off"></label>
+<label>Choose a deck<select id="deck"></select></label>
+<p id="strategy"></p><button id="ready">Ready to play</button><p id="note"></p><p id="warning" role="alert"></p></div></section>
+<main id="native" hidden>
+<section><div id="identity"><span id="avatar"></span><div><h2 id="player"></h2><small id="turn"></small></div>
+<div id="resources"><span class="heart" id="life"></span><small> life</small><div id="pool"></div></div></div>
+<div id="decision"><div><small id="priority"></small><p id="ask"></p></div></div>
+<div id="targets" class="chooser"></div><div id="options"></div></section>
+<section id="handArea"><div id="tabs"></div><div id="opponents" class="chooser"></div>
+<div class="summary"><b id="zone"></b><small id="swipe"></small></div><div id="rail"></div></section>
+<section id="deckActions"><div id="actions"></div><p id="error" role="alert"></p>
+<p id="reminder" role="status"></p>
+<div id="help"><label><input id="teach" type="checkbox" checked> Beginner tips</label>
+<label><input id="auto" type="checkbox"> Auto-pass quiet rival turns</label>
+<p id="next"></p></div>
+<p id="hint">Tap a card to read its rules. Swipe to see more cards.</p>
+<p id="record" style="text-align:center;font-size:13px;color:#315478"></p><button id="collection">My collection</button> <button id="more">Open advanced Forge controls ↗</button></section>
+</main>
+<div id="panel" hidden><button id="leave">← Back to my cards</button><div><div id="viewport" style="overflow:auto;max-height:calc(100dvh - 82px)"><img draggable="false" id="view" alt="Your Forge controller"></div><nav><button id="pass">OK / Pass</button><button id="cancel">Cancel</button><button id="zoom">Zoom</button><button id="inspect">Inspect</button><button id="type">Type</button><button id="up">↑</button><button id="down">↓</button></nav></div>
+</div>
+<dialog id="album" style="max-width:min(92vw,700px);color:#153658;border:0;border-radius:18px"><form method="dialog"><button>Back to table</button></form>
+<h2>My collection</h2><p id="awards"></p><div id="levels"></div><p>Deck ranks advance at 5 and 10 completed games.</p>
+<div id="shelf" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px"></div></dialog>
+<dialog id="detail"><img id="large" alt="Card preview"><div><h3 id="caption"></h3><p id="rules"></p><p id="reason"></p><nav><button id="backCard">Back</button><button id="use">Select in Forge</button></nav></div></dialog>
+<script>
+const $=id=>document.getElementById(id),view=$('view')
+let serial,start,inspect=false,zoom=false
+$('zoom').onclick=()=>{
+ zoom=!zoom;view.classList.toggle("zoom",zoom)
+ $('zoom').textContent=zoom?'Fit':'Zoom'
+ view.style.cssText=zoom?'max-width:none;max-height:none;width:1280px;touch-action:pan-x pan-y':''
+}
+async function post(op,extra={}){
+ const controller=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),6500)
+ try{
+  const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...extra}),signal:controller.signal})
+  if(!r.ok){
+   const d=await r.json().catch(()=>({}))
+   throw Object.assign(Error(d.error||'Room closed'),{status:r.status})
+  }
+  return await r.json()
+ }finally{clearTimeout(timer)}
+}
+function error(e){$('msg').textContent=e.message}
+let initialized=false,ready=false
+function showLobby(d){
+ $('setup').hidden=false
+ $('panel').hidden=true
+ $('msg').textContent=d.mode==='intro'?'Bloomburrow · Choose a starter':'Commander · Choose your deck'
+ if(!initialized){
+  initialized=true
+  $('nickname').value=d.selection?.label||d.name
+  $('deck').replaceChildren(...d.options.map((title,i)=>new Option(title,i)))
+  $('deck').value=d.selection?.deck??d.pick
+  $('deck').onchange=()=>{
+   const g=d.guides?.[$('deck').value]
+   $('strategy').textContent=g?g.level+' · '+g.plan:''
+   $('cover').src='?deck='+$('deck').value
+  }
+  $('deck').onchange()
+ }
+ ready=!!d.selection
+ $('ready').disabled=!!d.locked
+ $('deck').disabled=$('nickname').disabled=ready||d.locked
+ $('ready').textContent=ready?'Change selection':'Ready to play'
+ $('note').textContent=d.locked?'Preparing your game…':ready?'Ready · Waiting for the host to start.':'Use the same name each visit to grow your collection.'
+}
+$('ready').onclick=async()=>{
+ $('ready').disabled=true
+ try{
+  $('warning').textContent=''
+  await post('ready',{label:$('nickname').value,deck:Number($('deck').value),cancel:ready})
+ }catch(e){$('warning').textContent=e.message}
+}
+let latest,tab='hand',stamp='',pending=0,selected,advanced=false,priorPrompt=''
+const write=(id,v)=>$(id).textContent=v
+function make(tag,cls,txt){
+ const el=document.createElement(tag)
+ if(cls)el.className=cls
+ if(txt!=null)el.textContent=txt
+ return el
+}
+function button(parent,label,cls,fn){
+ const b=make('button',cls,label);b.onclick=fn;$(parent).append(b);return b
+}
+$('collection').onclick=async()=>{
+ try{
+  const d=await post('collection')
+  if(!latest)return
+  write('awards',d.badges.join(' · ')||'Complete a match to earn your first badge.')
+  $('levels').replaceChildren(...d.mastery.map(m=>make('p','',m.title+' · '+m.rank+' · '+m.played+' games · '+m.wins+' wins')))
+  $('shelf').replaceChildren(...d.cards.map(c=>{
+   const tile=make('div','','')
+   const img=new Image()
+   img.alt=c.name;img.loading='lazy';img.src='?collection='+c.id
+   img.style.touchAction='auto'
+   tile.append(img,make('small','',c.name+' · '+c.title))
+   return tile
+  }))
+  if(!d.cards.length)$('shelf').textContent='Cards you reveal on the board or stack will appear here.'
+  $('album').showModal()
+ }catch(e){write('error',e.message)}
+}
+function portrait(name){
+ const el=make('span','portrait',name[0])
+ if(latest.portraits?.includes(name)){
+  const img=new Image();img.alt='';img.src='?portrait='+name;el.append(img)
+ }
+ return el
+}
+function setMode(full){
+ advanced=full
+ $('native').hidden=full
+ $('panel').hidden=!full
+ $('msg').hidden=!full
+ if(full){serial=null;write('msg',latest.prompt||'Full controller')}
+ else view.removeAttribute('src')
+}
+$('more').onclick=()=>setMode(true)
+$('leave').onclick=()=>setMode(false)
+function clearNotice(){write('error','')}
+async function act(c,automatic=false){
+ if(!latest||latest.result||pending||!c||c.disabled||latest.rev!==c.rev)return
+ pending=c.rev
+ clearNotice()
+ $('detail').close()
+ write('priority','Checking your choice…')
+ try{await post('input',{kind:'native',index:c.index,rev:c.rev,automatic,round:latest.round})}
+ catch(e){write('error',e.message);pending=0;stamp=''}
+ setTimeout(()=>{if(pending===c.rev){pending=0;stamp='';write('error','No change yet. Check the prompt or open advanced controls.')}},4200)
+}
+function advice(p){
+ if(/^Waiting for/i.test(p))return 'You can inspect your cards now. Your controls will appear when Forge needs a decision.'
+ if(/keep your hand|mulligan/i.test(p))return 'Look for lands in your colors and an early play. Keep accepts these cards. Mulligan asks for a new hand.'
+ if(/block/i.test(p))return 'Choose the attacker, then an untapped blocker on My board. Confirm when finished. Flying usually needs flying or reach to block.'
+ if(/attack/i.test(p))return 'Choose an opponent and eligible creatures. A creature usually needs to have started your turn under your control. Confirm to finish attacking.'
+ if(/pay|mana/i.test(p))return 'Tap lands on My board or spend floating mana above. Match colored symbols first. Generic costs accept any color.'
+ if(/target|choose a player/i.test(p))return 'Tap a player, a highlighted card, or a spell on the stack. Check Rivals for another player’s battlefield.'
+ if(/discard|bottom/i.test(p))return 'Choose the requested number of cards from your hand, then confirm. Check whether they go to your graveyard or library.'
+ if(/priority|pass|play a card/i.test(p))return 'Play a highlighted card or pass priority. Passing lets the next player respond. End Turn can skip later chances to act.'
+ return 'Read the prompt above. Tap an option to choose it, or tap a card to inspect it first.'
+}
+function explain(c){
+ const p=latest.prompt||'',flags=c.flags||[],ready=flags.includes('playable')||flags.includes('selectable')
+ if(latest.result)return 'The match has ended.'
+ if(/^Waiting for/i.test(p))return 'Another player has priority. You can inspect the card while you wait.'
+ if(latest.choices.some(x=>x.kind==='first')||/keep your hand/i.test(p))return 'Finish the opening decision before playing a card.'
+ if(c.kind==='zone')return 'Select this card for the current choice.'
+ if(ready)return 'Forge highlights this card for the current decision. You may still need to pay costs or choose targets.'
+ if(flags.includes('tapped')&&c.kind==='field')return 'This card is tapped. It cannot pay a tap cost or normally attack or block until it untaps.'
+ if(/attack|block/i.test(p))return 'Forge has not highlighted this card for combat. Check the selected attacker, tapping, haste and flying restrictions.'
+ if(c.type==='Land'&&c.kind==='hand')return 'You can usually play one land on your turn, in a main phase with the stack empty.'
+ if(c.kind==='hand'||c.kind==='extra')return 'Check timing, mana colors and legal targets. Most spells need your main phase and an empty stack. Forge decides whether you can proceed.'
+ return 'Use the highlighted cards for this decision. Some permanents have no ability you can activate right now.'
+}
+const kinds=['hand','field','enemy','extra','zone']
+const titles=['Hand','My board','Rivals','Other','Choose']
+function actionText(c){
+ const p=latest.prompt||''
+ if(c.kind==='zone')return 'Select card'
+ if(/target/i.test(p)&&['enemy','field'].includes(c.kind))return 'Choose target'
+ if(c.kind==='enemy')return /block/i.test(p)?'Choose attacker':'Select target'
+ if(c.kind==='field'){
+  if(/block/i.test(p)&&!c.flags.includes('attacking'))return c.flags.includes('blocking')?'Undo block':'Block'
+  if(/attack/i.test(p))return c.flags.includes('attacking')?'Undo attack':'Attack'
+  if(/target/i.test(p))return 'Choose target'
+  return c.type==='Land'?'Tap for mana':'Select permanent'
+ }
+ if(/discard/i.test(p))return 'Discard'
+ if(/bottom|choose|select/i.test(p))return 'Choose card'
+ if(c.kind==='extra')return 'Select card'
+ return c.type==='Land'?'Play land':'Play card'
+}
+function detail(c){
+ selected=c
+ $('large').hidden=!c.art
+ if(c.art)$('large').src='?card='+c.key
+ write('caption',c.label+(c.stats?' · '+c.stats:''))
+ write('rules',(c.guide||c.type||'').replace(/(•\s*){2,}/g,'• '))
+ const colors={W:'white',U:'blue',B:'black',R:'red',G:'green',C:'colorless'}
+ const cost=String(c.mana||'').trim().split(/\s+/).map(x=>colors[x]||(/^\d+$/.test(x)?x+' of any type':x)).join(' + ')
+ write('reason',(cost?'Printed cost · '+cost+'. ':'')+explain(c))
+ $('reason').hidden=!$('teach').checked
+ write('use',actionText(c))
+ $('use').disabled=!!latest.result||/keep your hand/i.test(latest.prompt)||c.disabled||/^Waiting for/i.test(latest.prompt)||!!pending||latest.choices.some(x=>x.kind==='first')
+ $('detail').showModal()
+ $('detail').scrollTop=0
+}
+$('backCard').onclick=()=>$('detail').close()
+$('use').onclick=()=>act(selected)
+function renderCards(reset){
+ const choices=latest.choices
+ $('tabs').replaceChildren()
+ $('opponents').replaceChildren()
+ for(const [i,k] of kinds.entries()){
+  const n=choices.filter(c=>c.kind===k).length
+  if(!n&&['extra','zone'].includes(k))continue
+  const label=k==='extra'&&choices.find(c=>c.kind==='extra')?.type==='Commander'?'Leader':titles[i]
+  button('tabs',label+(k==='hand'?' '+n:''),k===tab?'on':'',()=>{tab=k;renderCards(true)})
+ }
+ if(tab==='enemy')for(const c of choices.filter(x=>x.kind==='opponent')){
+  const el=button('opponents',c.label+' ♥ '+c.life,c.current?'current':'',()=>act(c))
+  el.prepend(portrait(c.label))
+ }
+ const all=choices.filter(c=>c.kind===tab)
+ const title=['Your hand','Your battlefield','Opponent’s battlefield','Available outside your hand','Choose a card'][kinds.indexOf(tab)]
+ write('zone',title)
+ write('swipe',all.length>2?'Swipe for more →':all.length?'Tap to inspect':'')
+ const rail=$('rail'),x=rail.scrollLeft
+ rail.replaceChildren()
+ if(!all.length)rail.append(make('p','',tab==='enemy'?'Pick a rival above to view their cards.':'No cards here yet.'))
+ for(const c of all){
+  const flags=c.flags||[]
+  const active=flags.includes('selectable')||flags.includes('playable')
+  const btn=button('rail','',active?'card active':'card',()=>detail(c))
+  if(c.art){
+   const img=new Image();img.alt=c.label;img.src='?card='+c.key;btn.append(img)
+  }
+  const status=flags.filter(f=>!['playable','selectable'].includes(f))
+  btn.append(make('span','',c.label),make('small','',[c.stats||c.type,...status].filter(Boolean).join(' · ')))
+  if(active)btn.append(make('em','',flags.includes('selectable')?'Choose':'Playable'))
+ }
+ rail.scrollLeft=reset?0:x
+}
+let decisionKey='',since=0,autoAt=0,attempted=false,lastUpdate=0
+function coaching(){
+ for(const id of ['next','hint','reason'])$(id).hidden=!$('teach').checked
+}
+$('teach').onchange=coaching
+$('auto').onchange=()=>{autoAt=Date.now()+5000;write('reminder','')}
+function pauseAuto(){autoAt=Date.now()+5000}
+document.addEventListener('pointerdown',pauseAuto)
+document.addEventListener('keydown',pauseAuto)
+document.addEventListener('visibilitychange',pauseAuto)
+function tickDecision(d){
+ const now=Date.now()
+ if(now-lastUpdate>1800||now<lastUpdate)pauseAuto()
+ lastUpdate=now
+ const key=JSON.stringify([d.rev,d.turn,d.active,d.phase,d.stackBusy,d.result,d.quiet])
+ if(key!==decisionKey){
+  decisionKey=key;since=now;autoAt=now+5000;attempted=false
+ }
+ const own=d.choices?.some(c=>['first','ok','option','target','zone','cancel'].includes(c.kind)&&!c.disabled)&&!/^Waiting for/i.test(d.prompt)
+ const canAuto=d.quiet&&$('auto').checked&&!attempted&&!pending&&!advanced&&!document.hidden&&!$('album').open&&!$('detail').open
+ if(!canAuto)autoAt=now+5000
+ let message=''
+ if(canAuto){
+  const left=Math.ceil((autoAt-now)/1000)
+  message='Passing priority in '+Math.max(0,left)+'s. Uncheck auto-pass to stay.'
+  if(left<=0&&latest?.rev===d.rev){
+   attempted=true
+   act(latest.choices.find(c=>c.kind==='ok'&&!c.disabled),true)
+  }
+ }else if(own&&!d.result&&now-since>=25000)message='The table is waiting for you. Check the highlighted decision.'
+ if($('reminder').textContent!==message)write('reminder',message)
+}
+function resetRound(){
+ lastUpdate=0
+ $('auto').checked=false
+ $('detail').close();$('album').close()
+ $('native').hidden=$('panel').hidden=true
+ $('msg').hidden=false
+ latest=null;pending=0;stamp='';decisionKey='';priorPrompt='';tab='hand';advanced=false;serial=null
+ view.removeAttribute('src')
+ clearNotice()
+}
+function renderNative(d){
+ tickDecision(d)
+ const key=JSON.stringify([d.quiet,d.stackBusy,d.rev,d.turn,d.active,d.phase,d.life,d.prompt,d.name,d.result,d.stats])
+ if(key===stamp)return
+ stamp=key
+ if(pending&&pending!==d.rev){pending=0;clearNotice()}
+ d.choices=(d.choices||[]).map((c,index)=>({...c,index,rev:d.rev}))
+ latest=d
+ if($('detail').open&&selected?.rev!==d.rev)$('detail').close()
+ const p=d.prompt||'',waiting=/^Waiting for/i.test(p)
+ const group=k=>d.choices.filter(c=>c.kind===k)
+ const first=group('first')
+ write('player',d.label||d.name)
+ $('avatar').replaceChildren(portrait(d.name))
+ write('turn',d.turn==='T0'?'Opening hands':[d.turn,d.active,d.phase].filter(Boolean).join(' · '))
+ write('life','♥ '+(d.life??'–'))
+ $('pool').replaceChildren()
+ const mana=group('mana')
+ if(!mana.length)$('pool').append(make('small','','0 floating mana'))
+ for(const c of mana){
+  const b=button('pool',String(c.amount),'chip',()=>act(c))
+  b.prepend(make('i','',c.label));b.disabled=c.disabled
+ }
+ const decision=d.modal||first.length||group('target').length||d.choices.some(c=>['ok','cancel'].includes(c.kind)&&!c.disabled)
+ $('decision').className=!waiting&&decision?'mine':''
+ const combat=/attack|block/i.test(p)
+ const status=waiting||!decision?'Waiting':combat?'Combat':d.priority&&d.stackBusy?'Your response':d.active===d.name?'Your turn':'Your decision'
+ write('priority',status)
+ const marked=d.choices.filter(c=>c.flags?.some(f=>f==='selectable'||f==='playable')&&!c.disabled)
+ const picks=marked.slice(0,3).map(c=>c.label)
+ write('next',marked.length?'Highlighted by Forge · '+picks.join(', ')+(marked.length>3?' and '+(marked.length-3)+' more.':'.'):d.priority&&d.stackBusy?'A spell or ability is pending. Pass to let the next player respond.':'')
+ coaching()
+ write('ask',first.length?'Who goes first?':p||'Waiting for the table…')
+ $('targets').replaceChildren()
+ for(const c of [...first,...group('target')]){
+  const b=button('targets',c.label,'',()=>act(c))
+  b.prepend(portrait(c.label));b.disabled=c.disabled
+ }
+ $('options').replaceChildren()
+ for(const c of [...group('option'),...group('stack')]){
+  const line=c.kind==='stack'?['Stack',c.owner,c.label,c.detail,c.targets].filter(Boolean).join(' · '):c.label
+  const b=button('options',(c.picked?'✓ ':'')+line,c.picked?'picked':c.primary?'primary':'',()=>act(c))
+  b.disabled=c.disabled
+ }
+ $('actions').replaceChildren()
+ if(!waiting)for(const c of [...group('cancel'),...group('ok')]){
+  if(c.disabled)continue
+  let label=c.label
+  if(c.kind==='ok'&&/^ok$/i.test(label)&&/pass/i.test(p))label='Pass'
+  button('actions',label,c.kind==='ok'?'primary':'',()=>act(c)).dataset.action=c.kind
+ }
+ if(!waiting&&p!==priorPrompt){
+  const target=d.choices.find(c=>c.flags?.includes('selectable'))
+  if(target)tab=target.kind
+  else if(/attackers|blockers|pay mana/i.test(p))tab='field'
+  else if(/play a card|keep your hand/i.test(p))tab='hand'
+ }
+ if(['extra','zone'].includes(tab)&&!group(tab).length)tab='hand'
+ if(group('zone').length)tab='zone'
+ write('hint',d.modal&&!group('option').length&&!group('zone').length?'This prompt needs the advanced controls. Open them below to finish your choice.':advice(p))
+ if(d.stats)write('record',d.stats.wins+' wins · '+d.stats.losses+' losses · '+d.stats.draws+' draws · '+d.stats.collection+' collected')
+ if(d.result){
+  write('priority','Match complete')
+  write('next','')
+  write('ask',d.result==='draw'?'The game ended in a draw.':d.result===d.name?'You won!':d.result+' won the match.')
+  $('targets').replaceChildren();$('actions').replaceChildren();$('options').replaceChildren()
+  const s=d.stats
+  write('hint',[d.turn,'Final life '+d.life,s&&s.revealed+' cards revealed',s?.mastery?.rank,...(s?.badges||[])].filter(Boolean).join(' · '))
+ }
+ renderCards(p!==priorPrompt)
+ priorPrompt=p
+}
+// Retry only reads. A timed-out move may have already reached Forge.
+let failures=0,retryTimer,polling=false
+function reconnect(){
+ if(!polling&&!$('offline').hidden)poll()
+}
+$('retry').onclick=reconnect
+window.addEventListener('online',reconnect)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnect()})
+async function poll(){
+ if(polling)return
+ polling=true
+ clearTimeout(retryTimer)
+ $('retry').disabled=true
+ try{
+  const d=await post('poll')
+  if(failures)pauseAuto()
+  failures=0
+  $('offline').hidden=true
+  if(d.waiting){$('name').textContent=d.name;showLobby(d);setTimeout(poll,850);return}
+  $('setup').hidden=true
+  if(d.starting){if(latest)resetRound();$('msg').textContent='Forge is dealing the opening hands…';setTimeout(poll,850);return}
+  document.body.classList.add('live')
+  if(latest?.round&&latest.round!==d.round)resetRound()
+  if(!latest)setMode(false)
+  renderNative(d)
+  $('name').textContent=d.label&&d.label!==d.name?d.name+' · '+d.label:d.name
+  $('msg').textContent=d.prompt||'Tap a card or drag to a target.'
+  if(advanced&&d.serial&&d.serial!==serial)view.src='?frame='+(serial=d.serial)
+  setTimeout(poll,380)
+ }catch(e){
+  $('detail').close()
+  $('album').close()
+  for(const id of ['native','setup','panel'])$(id).hidden=true
+  document.body.classList.remove('live')
+  $('auto').checked=false
+  selected=null;latest=null;stamp='';advanced=false;pending=0;start=null;serial=null
+  view.removeAttribute('src')
+  $('msg').hidden=false
+  if(e.status>=400&&e.status<500&&![408,429].includes(e.status)){
+   $('offline').hidden=true
+   write('msg',e.status===404?'Invitation closed. Ask the host for a new code.':e.message)
+   return
+  }
+  $('offline').hidden=false
+  write('msg','Connection interrupted')
+  failures++
+  write('connection',failures<7?'Reconnecting to your seat…':'Check your Wi-Fi. If the host closed the room, ask for a new invitation.')
+  if(failures<7)retryTimer=setTimeout(reconnect,Math.min(8000,750*2**(failures-1)))
+ }finally{polling=false;$('retry').disabled=false}
+}
+view.onerror=()=>serial=null
+$('claim').onclick=async()=>{
+ $('claim').disabled=true
+ try{await post('claim');$('claim').hidden=true;poll()}
+ catch(e){error(e)}
+ finally{$('claim').disabled=false}
+}
+const send=(kind,x={})=>post('input',{kind,...x}).catch(error)
+const point=e=>{const r=view.getBoundingClientRect();return {x:Math.min(1279,Math.max(0,(e.clientX-r.x)*1280/r.width)),y:Math.min(799,Math.max(0,(e.clientY-r.y)*800/r.height))}}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);start=point(e)}
+view.onpointercancel=()=>start=null
+view.onpointerup=e=>{
+ if(!start)return
+ const p=point(e)
+ if(inspect){send('right',p);$('inspect').click()}
+ else if(Math.hypot(p.x-start.x,p.y-start.y)>22)send('drag',{...start,ex:p.x,ey:p.y})
+ else send('left',p)
+ start=null
+}
+view.oncontextmenu=e=>e.preventDefault()
+$('inspect').onclick=()=>{$('inspect').textContent=(inspect=!inspect)?'Tap a card':'Inspect';$('inspect').setAttribute('aria-pressed',inspect)}
+$('pass').onclick=()=>send('key',{key:'Space'})
+$('cancel').onclick=()=>send('key',{key:'Escape'})
+$('type').onclick=()=>{const text=prompt('Text for Forge');if(text)send('text',{text})}
+for(const id of ['up','down'])$(id).onclick=()=>send('wheel',{x:640,y:400,dy:id==='up'?-280:280})
+if(location.hash==='#joined'||location.hash==='#mac'&&parent!==window&&location.hostname==='127.0.0.1')$('claim').click()
+</script>
