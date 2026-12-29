@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 128,
-    "versionName": "0.1.28",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261225-164453/kennko-pos.apk",
-    "notes": "chore(release): pos 0.1.28, cats stay in the cafe until they are taken out"
+    "versionCode": 129,
+    "versionName": "0.1.29",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261229-041157/kennko-pos.apk",
+    "notes": "chore(release): pos 0.1.29, voided sales give vouchers back and cats can get messy"
   },
   "wall": {
     "versionCode": 17,
