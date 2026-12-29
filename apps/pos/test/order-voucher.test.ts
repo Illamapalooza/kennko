@@ -22,13 +22,16 @@ const upsize: TillVoucher = {
 }
 const off: TillVoucher = { ...upsize, id: '66666666-6666-4666-8666-666666666666', code: 'KV-GHJKMN', name: '₱20 off', discountKind: 'amount', discountValue: 2000, stampMilestone: null }
 
+const big: TillVoucher = { ...off, id: '77777777-7777-4777-8777-777777777777', code: 'KV-PQRSTU', name: 'Big order', minOrderCentavos: 9_000_000 }
+
 const line = (size: 'M' | 'L' = 'M', quantity = 1): LineInput => ({ menuItemId: latte.id, size, modifierIds: [], quantity, iceLevel: 'regular', iceServe: 'mixed', note: '' })
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const made: string[] = []
 afterAll(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }) })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 /** A paired till whose website issues the upsize once the stamp has reached it. `use` answers each voucher use. */
-function setup(use: () => Response = () => json({ ok: true })) {
+function setup(use: () => Response | Promise<Response> = () => json({ ok: true })) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kennko-voucher-'))
   made.push(dir)
   const sql = openNodeSqlite(path.join(dir, 'pos.db'))
@@ -49,7 +52,17 @@ function setup(use: () => Response = () => json({ ok: true })) {
         if (body.events.some((e: any) => e.kind === 'stamp.added')) stamped = true
         return json({ results: body.events.map((e: any) => ({ id: e.id, result: 'applied', reason: null, flags: [] })), held: 0 })
       }
-      if (at.endsWith('/use')) { keys.push(body.useKey); return use() }
+      if (at.endsWith('/use')) {
+        // Kennko keeps only a UUID; any other key is dropped, and a retry then costs the customer their voucher.
+        expect(body.useKey).toMatch(UUID)
+        keys.push(body.useKey)
+        return use()
+      }
+      const coded = /^\/v1\/vouchers\/pos\/code\/(.+)$/.exec(at)
+      if (coded) {
+        const v = [upsize, off, big].find((x) => x.code === coded[1])
+        return v ? json({ voucher: v }) : json({ code: 'NOT_FOUND', message: 'No voucher with that code.' }, 404)
+      }
       if (at.startsWith('/v1/customers/by-code/')) {
         return json({ code: CODE, catName: null, stampMode: 'digital', stamps: stamped ? 5 : 4, fullCards: 0, vouchers: stamped ? [upsize] : [] })
       }
@@ -101,7 +114,7 @@ describe('a voucher on a sale already rung up', () => {
     const t = setup()
     const order = await t.sell({ lines: [line('M'), line('L')] })
     expect((await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: upsize })).body.error).toBe('Choose the drink to upsize.')
-    expect((await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: { ...off, minOrderCentavos: 9_000_000 } })).status).toBe(400)
+    expect((await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: big })).status).toBe(400)
     expect((await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: { id: 'x' } })).status).toBe(400)
     expect(t.keys).toEqual([])
     t.close()
@@ -119,6 +132,18 @@ describe('a voucher on a sale already rung up', () => {
     expect((await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: off })).status).toBe(200)
     expect(new Set(t.keys).size).toBe(1)
     expect((await t.ask('GET', `/api/orders/${order.id}/vouchers`)).body.vouchers).not.toContainEqual(off)
+    t.close()
+  })
+
+  it('takes what a voucher is worth from Kennko, never from the request', async () => {
+    const t = setup()
+    const order = await t.sell()
+    const r = await t.ask('POST', `/api/orders/${order.id}/voucher`, { voucher: { ...off, discountValue: 9000, name: 'Mine' } })
+    expect(r.body).toMatchObject({ discountCentavos: 2000, totalCentavos: M - 2000 })
+    const other = await t.sell()
+    expect((await t.ask('POST', `/api/orders/${other.id}/voucher`, { voucher: { ...off, id: upsize.id } })).status).toBe(400)
+    expect((await t.ask('POST', `/api/orders/${other.id}/voucher`, { voucher: { ...off, code: 'KV-ZZZZZZ' } })).status).toBe(400)
+    expect(t.keys).toHaveLength(1)
     t.close()
   })
 
@@ -169,6 +194,36 @@ describe('a voucher on an unpaid standby order', () => {
     expect((await t.ask('POST', `/api/standby/${s.id}/voucher`, { voucher: null })).body).toMatchObject({ voucherId: null, totalCentavos: 2 * M })
     expect((await t.ask('POST', `/api/standby/${s.id}/pay`, pay(2 * M))).status).toBe(200)
     expect(t.keys).toHaveLength(1)
+    t.close()
+  })
+
+  it('a lost answer keeps the voucher on until the payment is tried again, under the same key', async () => {
+    let lose = true
+    const t = setup(() => { if (lose) throw new TypeError('network'); return json({ ok: true }) })
+    const { body: s } = await t.ask('POST', '/api/standby', park())
+    await t.ask('POST', `/api/standby/${s.id}/voucher`, { voucher: off })
+    expect((await t.ask('POST', `/api/standby/${s.id}/pay`, pay(2 * M - 2000))).body.error).toMatch(/No answer/)
+    expect((await t.ask('POST', `/api/standby/${s.id}/voucher`, { voucher: null })).body.error).toMatch(/Try the payment again/)
+    lose = false
+    expect((await t.ask('POST', `/api/standby/${s.id}/pay`, pay(2 * M - 2000))).status).toBe(200)
+    expect(t.keys).toHaveLength(2)
+    expect(new Set(t.keys).size).toBe(1)
+    t.close()
+  })
+
+  it('cannot be cancelled or changed while its payment waits for the voucher', async () => {
+    let answer = (_: Response) => {}
+    const t = setup(() => new Promise<Response>((resolve) => { answer = resolve }))
+    const { body: s } = await t.ask('POST', '/api/standby', park())
+    await t.ask('POST', `/api/standby/${s.id}/voucher`, { voucher: off })
+    const paying = t.ask('POST', `/api/standby/${s.id}/pay`, pay(2 * M - 2000))
+    while (t.keys.length === 0) await new Promise((r) => setTimeout(r, 1))
+    const cancel = t.ask('POST', `/api/standby/${s.id}/cancel`)
+    const add = t.ask('POST', `/api/standby/${s.id}/items`, { lines: [line()], checkoutKey: '88888888-8888-4888-8888-888888888888' })
+    answer(json({ ok: true }))
+    expect((await paying).body).toMatchObject({ totalCentavos: 2 * M - 2000 })
+    expect((await cancel).status).toBe(400)
+    expect((await add).status).toBe(400)
     t.close()
   })
 })

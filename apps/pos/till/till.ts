@@ -327,17 +327,25 @@ export function createTill(host: TillHost) {
     return { vouchers: found.customer.vouchers ?? [], note: null }
   }
 
+  /** The voucher as Kennko has it now. What it takes off is never read from the request. */
+  async function kennkoVoucher(asked: unknown): Promise<TillVoucher> {
+    if (!isTillVoucher(asked)) throw new OrderError('Pick the voucher again.')
+    const found = await lookupVoucher(files, config.apiUrl, asked.code, fetchFn)
+    if (!isTillVoucher(found) || found.id !== asked.id) throw new OrderError('Pick the voucher again.')
+    return found
+  }
+
   /** Puts a voucher on a sale already rung up. Checked first, then used up online under the order's own key, then saved. */
   async function applyOrderVoucher(id: number, body: any, t: number, by: string | null): Promise<Order> {
     const current = menu()
-    const voucher = body.voucher as TillVoucher
     const lineIndex = Number.isInteger(body.lineIndex) ? (body.lineIndex as number) : null
-    const { uid } = store.prepareOrderVoucher(current, id, voucher, lineIndex)
     const unsure = unsureVoucher(id)
-    if (unsure && unsure.id !== voucher.id) throw new OrderError(`Finish ${unsure.name} (${unsure.code}) on this order first.`)
+    if (unsure && unsure.id !== body.voucher?.id) throw new OrderError(`Finish ${unsure.name} (${unsure.code}) on this order first.`)
+    const voucher = unsure ?? (await kennkoVoucher(body.voucher))
+    const { uid } = store.prepareOrderVoucher(current, id, voucher, lineIndex)
     const key = `order_voucher:${id}`
     try {
-      await useVoucher(files, config.apiUrl, voucher.id, by, `Applied on POS (order #${store.getOrder(id).number})`, fetchFn, `order:${uid}`)
+      await useVoucher(files, config.apiUrl, voucher.id, by, `Applied on POS (order #${store.getOrder(id).number})`, fetchFn, uid)
     } catch (err) {
       if (err instanceof VoucherUnsureError) store.kvSet(key, JSON.stringify(voucher))
       else store.kvDelete(key)
@@ -591,26 +599,35 @@ export function createTill(host: TillHost) {
     const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel|items|voucher)$/.exec(route)
     if (standbyAction) {
       const id = Number(standbyAction[1])
-      if (standbyAction[2] === 'served') return done(store.setStandbyServed(id, Boolean(body.served), t))
-      if (standbyAction[2] === 'cancel') return done(store.cancelStandby(id))
+      // One at a time per order: a payment may be waiting for its voucher's answer, and must find the order as it left it.
+      const lock = `standby:${id}`
+      if (standbyAction[2] === 'served') return done(await oneAtATime(lock, async () => store.setStandbyServed(id, Boolean(body.served), t)))
+      if (standbyAction[2] === 'cancel') return done(await oneAtATime(lock, async () => store.cancelStandby(id)))
       if (standbyAction[2] === 'items') {
-        return done(await oneAtATime(body.checkoutKey, async () => {
+        return done(await oneAtATime(lock, () => oneAtATime(body.checkoutKey, async () => {
           store.refuseIfSaved(body)
           return store.addStandbyItems(menu(), id, body.lines, t)
-        }))
+        })))
       }
       if (standbyAction[2] === 'voucher') {
-        return done(await oneAtATime(`standby:${id}`, async () =>
-          store.setStandbyVoucher(menu(), id, body.voucher ?? null, Number.isInteger(body.lineIndex) ? body.lineIndex : null, t)))
+        return done(await oneAtATime(lock, async () => {
+          const voucher = body.voucher ? await kennkoVoucher(body.voucher) : null
+          return store.setStandbyVoucher(menu(), id, voucher, Number.isInteger(body.lineIndex) ? body.lineIndex : null, t)
+        }))
       }
-      return done(await oneAtATime(`standby:${id}`, async () => {
+      return done(await oneAtATime(lock, async () => {
         const current = menu()
         const payment = body.payment ?? body
         const expected = body.expectedTotalCentavos ?? null
         // Parked with a voucher: it is used up now, once the payment is known to be good.
         const held = store.prepareStandby(current, id, payment, expected)
         if (held?.voucherId) {
-          await useVoucher(files, config.apiUrl, held.voucherId, by, `Applied on POS (${held.customerName || 'Counter'})`, fetchFn, `standby:${id}:${held.createdAt}`)
+          try {
+            await useVoucher(files, config.apiUrl, held.voucherId, by, `Applied on POS (${held.customerName || 'Counter'})`, fetchFn, store.standbyUseKey(id))
+          } catch (err) {
+            store.setStandbyUnsure(id, err instanceof VoucherUnsureError)
+            throw err
+          }
           store.removeCachedVoucher(held.voucherId)
         }
         return store.settleStandby(current, id, payment, t, by, expected)

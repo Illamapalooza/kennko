@@ -764,6 +764,14 @@ describe('stamp vouchers used at the till', () => {
       expect((await meOf(c)).vouchers.filter((v: any) => v.status === 'active' && v.stampMilestone === 5)).toHaveLength(1)
     })
 
+    test('a voucher Kennko does not have changes nothing', async () => {
+      const { orderId, events } = saleFor(await stampedCustomer(1))
+      await api.push(token, events)
+      const before = await row(orderId)
+      expect(answers(await api.push(token, [upsized(orderId, '99999999-9999-4999-8999-999999999999', latte(), large(), 20000)]))).toEqual([['flagged', 'voucher_unknown']])
+      expect(await row(orderId)).toEqual(before)
+    })
+
     test('one drink of a line of two gets its own line, add-ons included', async () => {
       const c = await stampedCustomer(5)
       const id = voucherOf(await meOf(c), 5).id

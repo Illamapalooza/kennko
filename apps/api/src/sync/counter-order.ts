@@ -433,6 +433,8 @@ export async function applyOrderVoucher(
   // Noted first: whatever happens to the totals, voiding this sale has to give the voucher back.
   await recordVoucherSale(tx, p.voucherId, p.orderId, now)
   if (was!.discount_centavos > 0) return flagged('already_discounted')
+  const [spent] = await tx`select 1 from customer_vouchers where id = ${p.voucherId} and used_order_id = ${p.orderId}`
+  if (!spent) return flagged('voucher_unknown')
   const { from, to } = p.upsize ?? { from: null, to: null }
   const lineOk = (l: PricedLine) =>
     l.lineTotalCentavos === (l.basePriceCentavos + l.modifiers.reduce((sum, m) => sum + m.priceCentavos, 0)) * l.quantity

@@ -195,6 +195,8 @@ const ADDED_COLUMNS: [table: string, column: string, decl: string][] = [
   ['orders', 'checkout_key', 'text'],
   ['orders', 'checkout_cart', 'text'],
   ['standby_orders', 'voucher_id', 'text'],
+  ['standby_orders', 'use_key', 'text'],
+  ['standby_orders', 'voucher_unsure', 'integer not null default 0'],
   ['cash_moves', 'uid', 'text'],
   ['cash_moves', 'staff_id', 'text'],
   ['cash_moves', 'needs_import', 'integer not null default 0'],
@@ -1852,12 +1854,27 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         if (plan.upsize) rawLines = makeOneLarge(rawLines, plan.upsize.index)
         discount = plan.discount
       } else if (!existing.voucherId) throw new OrderError('That order has no voucher.')
+      else if ((db.prepare('select voucher_unsure as u from standby_orders where id = ?').get(id) as any)?.u) {
+        // It may be used up: taking it off now would cost the customer their voucher.
+        throw new OrderError('No answer came about that voucher. Try the payment again before taking it off.')
+      }
       const lines = priceLines(menu, rawLines)
       const sums = totals(lines, discount)
       db.prepare('update standby_orders set lines = ?, raw_lines = ?, discount = ?, voucher_id = ?, subtotal = ?, discount_centavos = ?, total = ?, updated_at = ? where id = ?')
         .run(JSON.stringify(lines), JSON.stringify(rawLines), discount ? JSON.stringify(discount) : null, voucher?.id ?? null,
           sums.subtotalCentavos, sums.discountCentavos, sums.totalCentavos, now, id)
       return this.standbyOrders().find((s) => s.id === id)!
+    },
+
+    /** The key a standby order's voucher is used under: a UUID, the only kind Kennko keeps, and the same on every try. */
+    standbyUseKey(id: number): string {
+      db.prepare('update standby_orders set use_key = ? where id = ? and use_key is null').run(randomUuid(), id)
+      return (db.prepare('select use_key from standby_orders where id = ?').get(id) as any).use_key
+    },
+
+    /** Notes whether the voucher of a standby order may be used up without an answer having come. */
+    setStandbyUnsure(id: number, unsure: boolean): void {
+      db.prepare('update standby_orders set voucher_unsure = ? where id = ?').run(unsure ? 1 : 0, id)
     },
 
     /** Checks an unpaid order's payment without writing, before its voucher is used up. null: it has no voucher to use. */
