@@ -10,20 +10,24 @@ request=>{
   controls.push({kind,label,disabled:!!el.disabled,...props})
   nodes.push(el)
  }
- const dialog=all('#dialog-layer .dialog').filter(shown).at(-1)
+ // Forge draws some questions outside .dialog: revealed cards (also when folded away), ability menus and optional costs.
+ // Miss one and both phones say "Waiting for", with nothing to press.
+ const dialog=all('#dialog-layer .dialog,#dialog-layer .reveal-panel,#dialog-layer .minimised .zone-bar,#dialog-layer .card-menu').filter(shown).at(-1)
+ const reveal=!!dialog?.matches('.reveal-panel')
  const zone=all('#zones .zone-ask').find(shown)
  const modal=dialog||zone
  if(dialog){
-  const heading=text(dialog,'h3')
+  const heading=text(dialog,'h3')||text(dialog,'.zone-who')||text(dialog,'b')
   const body=text(dialog,'p')
   const count=dialog.querySelector('.number-step input')?.value
-  prompt=[heading,body,count&&'Selected '+count].filter(Boolean).join(' · ')||'Choose an option'
-  for(const el of dialog.querySelectorAll('button:not(.zone-fold),[role="button"]:not(button),.card[tabindex="0"]')){
-   if(!shown(el)||el.closest('.dialog-head'))continue
+  const cards=reveal?[...dialog.querySelectorAll('.cards .card')].map(c=>/^c:/.test(c.dataset.face||'')?c.dataset.face.slice(2).split('|')[0]:c.getAttribute('aria-label')||c.querySelector('img')?.alt||'').filter(Boolean).join(', '):''
+  prompt=[heading,body,cards,count&&'Selected '+count].filter(Boolean).join(' · ')||'Choose an option'
+  for(const el of dialog.querySelectorAll('button:not(.zone-fold),[role="button"]:not(button),.card[tabindex="0"],label.card-menu-item')){
+   if(!shown(el)||el.closest('.dialog-head')||reveal&&el.closest('.cards'))continue
    const copy=el.cloneNode(true)
    for(const key of copy.querySelectorAll('kbd'))key.remove()
    const label=(copy.textContent.trim()||el.getAttribute('aria-label')||el.title||el.querySelector('img')?.alt||'').slice(0,450)
-   const picked=el.matches('.picked,.selected,[aria-pressed="true"]')
+   const picked=el.matches('.picked,.selected,[aria-pressed="true"]')||!!el.querySelector('input:checked')
    add(el,'option',label,{picked,primary:el.classList.contains('primary')})
   }
  }else if(zone){
