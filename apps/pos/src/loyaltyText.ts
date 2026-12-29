@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, STAMPS_PER_CARD, type Order, type TillCustomer } from '@kennko/core'
+import { CODE_ALPHABET, STAMPS_PER_CARD, STAMP_VOUCHER_5TH, formatPesos, formatVoucherBenefit, type Order, type OrderVoucherPlan, type PaymentMethod, type TillCustomer, type TillVoucher } from '@kennko/core'
 
 /** `KC-7F3-…-XAM`: the middle group stays off the screen everywhere but the add-customer window. */
 export function maskCode(code: string): string {
@@ -33,6 +33,44 @@ export function stampButtonLabel(order: Pick<Order, 'customerCode' | 'stamped' |
   if (order.stamped) return 'Stamped'
   if (order.lines.every((l) => l.reward)) return null
   return 'Stamp card'
+}
+
+/** The same button on the Orders board, where a sale without a card can still be stamped: the card is scanned first. */
+export function boardStampLabel(order: Pick<Order, 'customerCode' | 'stamped' | 'status' | 'lines'>): string | null {
+  return stampButtonLabel({ ...order, customerCode: order.customerCode ?? 'none' })
+}
+
+/** Whether a voucher can still go on a counter sale. It takes one discount, and its till must be open. */
+export function canTakeVoucher(order: Pick<Order, 'status' | 'discountCentavos' | 'totalCentavos'>): boolean {
+  return order.status !== 'voided' && order.discountCentavos === 0 && order.totalCentavos > 0
+}
+
+/** True when the drink being rung up is the one that earns this card its free upsize. */
+export function isFifthDrink(c: TillCustomer | null | undefined): boolean {
+  return Boolean(c) && c!.stampMode !== 'paper' && c!.stamps === STAMP_VOUCHER_5TH - 1
+}
+
+/** A voucher's name, with what it gives when the name does not already say so. */
+export function voucherLabel(v: Pick<TillVoucher, 'name' | 'discountKind' | 'discountValue'>): string {
+  const benefit = formatVoucherBenefit(v.discountKind, v.discountValue)
+  return v.name.toLowerCase().includes(benefit.toLowerCase()) ? v.name : `${v.name} (${benefit})`
+}
+
+/** What staff are told after a stamp when the card has something to use, or null. */
+export function voucherNews(vouchers: TillVoucher[]): string | null {
+  if (vouchers.length === 0) return null
+  return `Stamped. They can use: ${vouchers.map((v) => v.name).join(', ')}. Tap Voucher.`
+}
+
+const GIVE_BACK: Record<PaymentMethod, string> = { cash: 'in cash', gcash: 'by GCash', bank: 'by bank transfer' }
+
+/** What applying the voucher does, in words. `paid` is how the order was paid, or null when it is not paid yet. */
+export function voucherOutcome(plan: OrderVoucherPlan, paid: PaymentMethod | null): string {
+  const large = plan.upsize ? `One ${plan.upsize.from.name} becomes Large. ` : ''
+  const total = formatPesos(plan.totalCentavos)
+  if (plan.giveBackCentavos === 0) return `${large}The total stays ${total}.`
+  if (paid === null) return `${large}The new total is ${total}.`
+  return `${large}The new total is ${total}. Give back ${formatPesos(plan.giveBackCentavos)} ${GIVE_BACK[paid]}.`
 }
 
 /** The online ticket's card button, from the `card` the pull carries. */

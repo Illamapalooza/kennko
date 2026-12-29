@@ -167,6 +167,7 @@ test('eventSummary names each kind of receipt, with its money as sent', () => {
   expect(eventSummary('cash.moved', { kind: 'in', reason: 'Change', amountCentavos: 2000 })).toEqual({ label: 'Cash in: Change', amountCentavos: 2000 })
   expect(eventSummary('order.prep_status', { orderId: 'x', to: 'ready' })).toEqual({ label: 'Step to ready', amountCentavos: null })
   expect(eventSummary('order.cancelled', { orderId: 'x', reason: 'Wrong order' })).toEqual({ label: 'Void: Wrong order', amountCentavos: null })
+  expect(eventSummary('order.voucher', { discount: { label: 'Free Upsize (KV-ABCDEF)' }, discountCentavos: 2000 })).toEqual({ label: 'Voucher added: Free Upsize (KV-ABCDEF)', amountCentavos: 2000 })
   expect(eventSummary('menu.availability', { itemId: 'x', available: false })).toEqual({ label: 'Sold out', amountCentavos: null })
   expect(eventSummary('menu.availability', { itemId: 'x', available: true })).toEqual({ label: 'Back on sale', amountCentavos: null })
   expect(eventSummary('import.order', { ticketNumber: 4, lines: [line], totalCentavos: 12000 })).toEqual({

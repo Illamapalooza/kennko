@@ -472,6 +472,11 @@ body { background: var(--pattern-grid), var(--cream); }
 .scan-flip { position: absolute; right: 10px; bottom: 10px; min-height: 36px; padding: 4px 10px; font-size: 0.82rem; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); border: 2px solid var(--ink); font-weight: 800; }
 .paid-card { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; width: 100%; font-weight: 800; }
 .paid-card .stamped { color: var(--green); }
+.voucher-code { display: flex; gap: 10px; align-items: center; }
+.voucher-code .input { flex: 1; min-width: 0; }
+.voucher-code .btn { flex: none; }
+.voucher-outcome { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--amber-soft); }
+.chip.on { background: var(--blue); color: var(--white); }
 .ticket footer .pill { flex: none; }
 .ticket-clickable { cursor: pointer; }
 .walking-cats { display: grid; gap: 6px; }

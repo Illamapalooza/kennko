@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type OnlineQueueOrder, type Order, type PaymentMethod, type PrepStatus } from '@kennko/core'
+import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type Menu, type OnlineQueueOrder, type Order, type PaymentMethod, type PrepStatus } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { AddCustomer } from '../components/AddCustomer.tsx'
-import { maskCode, stampButtonLabel } from '../loyaltyText.ts'
+import { canTakeVoucher, maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { Receipt } from '../components/Receipt.tsx'
+import { OrderVoucherModal } from '../components/VoucherModal.tsx'
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0]
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })
@@ -34,7 +35,7 @@ type HistoryEntry =
   | { kind: 'online'; at: number; order: OnlineQueueOrder }
 
 /** Every counter and online order of a day, newest first. Tap one for details, receipt, or void. */
-export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; notify: (message: string) => void }) {
+export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: Menu; live: Live; notify: (message: string) => void }) {
   const [day, setDay] = useState(live.day)
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [onlineOrders, setOnlineOrders] = useState<OnlineQueueOrder[]>([])
@@ -47,6 +48,7 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
   const [onlineReason, setOnlineReason] = useState('')
   const [askOnlinePin, setAskOnlinePin] = useState(false)
   const [addingCustomer, setAddingCustomer] = useState(false)
+  const [addingVoucher, setAddingVoucher] = useState(false)
   const [working, setWorking] = useState(false)
 
   const load = useCallback(() => {
@@ -349,7 +351,14 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
               ) : null}
               {editable(open) && !open.customerCode ? <button type="button" className="btn btn-quiet" onClick={() => setAddingCustomer(true)}>Add customer</button> : null}
               {editable(open) && open.customerCode && !open.freeDrink ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => change(() => api.unlinkCustomer(open.id))}>Remove customer</button> : null}
-              {editable(open) && stampButtonLabel(open) === 'Stamp card' ? <button type="button" className="btn btn-amber" disabled={working} onClick={() => change(() => api.stampOrder(open.id))}>Stamp card</button> : null}
+              {editable(open) && stampButtonLabel(open) === 'Stamp card' ? <button type="button" className="btn btn-amber" disabled={working} onClick={() => change(async () => {
+                const stamped = await api.stampOrder(open.id)
+                if (canTakeVoucher(stamped)) {
+                  api.orderVouchers(stamped.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
+                }
+                return stamped
+              })}>Stamp card</button> : null}
+              {editable(open) && canTakeVoucher(open) ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
               {stampButtonLabel(open) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
               {open.status === 'done' && open.type === 'dine_in' ? (
                 <button
@@ -376,6 +385,14 @@ export function History({ boot, live, notify }: { boot: Bootstrap; live: Live; n
         <AddCustomer
           onClose={() => setAddingCustomer(false)}
           onConfirm={async (found) => { const saved = await api.linkCustomer(open.id, found.code); setOpen(saved); setAddingCustomer(false); load() }}
+        />
+      ) : null}
+      {open && addingVoucher ? (
+        <OrderVoucherModal
+          menu={menu}
+          order={open}
+          onDone={(saved) => { setOpen(saved); setAddingVoucher(false); notify(`Voucher applied to #${saved.number}.`); load() }}
+          onClose={() => setAddingVoucher(false)}
         />
       ) : null}
       {open && askPin ? (

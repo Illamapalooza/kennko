@@ -241,6 +241,9 @@ export async function lookupVoucher(
   throw new OrderError('Could not reach Kennko to verify that voucher. Try again.')
 }
 
+/** The voucher may be used up by now, but the answer never came. */
+export class VoucherUnsureError extends OrderError {}
+
 /** Marks a customer voucher as used on Kennko when a counter order is charged. */
 export async function useVoucher(
   files: TillFiles,
@@ -268,7 +271,7 @@ export async function useVoucher(
   if (a.kind === 'refused') throw new OrderError(a.message || 'That voucher has already been used.')
   if (a.kind === 'revoked') throw new OrderError('This till needs to be paired to Kennko to apply vouchers.')
   // It may be marked used by now. Only this same sale can use it again, so staff must keep it on.
-  throw new OrderError('No answer about the voucher. Keep it on this order and try again.')
+  throw new VoucherUnsureError('No answer about the voucher. Keep it on this order and try again.')
 }
 
 /** `ingredients` is null when the list could not be fetched; `note` then says why, for staff. */

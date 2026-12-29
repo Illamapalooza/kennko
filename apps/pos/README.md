@@ -178,7 +178,14 @@ is never required: **Skip** is always one tap, and a sale never waits for it.
 - **Scanning needs the https address** (`https://<till address>:4443`, see Install it as an app), because browsers only
   open the camera there. If the camera is denied or unavailable the window says so and **typing always works**.
 - **Stamp:** after the sale tap **Stamp card** on the paid screen, on the order's ticket in **Orders**, or in **History**.
-  One stamp per sale; a sale of only the free drink earns none. Stamps are saved on the till and sent when the internet is back.
+  On the board every ticket has the button: with no card on the order yet, it opens the scanner, then adds the card and
+  stamps it in one go. One stamp per sale; a sale of only the free drink earns none. Stamps are saved on the till and sent when the internet is back.
+- **Vouchers after the sale:** tap **Voucher** on the paid screen, on a ticket in **Orders**, or on a sale in **History**
+  while its till is open. It lists the card's vouchers, or takes a typed code, and says what happens to the total before
+  you apply it. One discount per order. It needs the internet. The till sends it as `order.voucher`.
+- **5th drink:** charge it as Medium, tap **Stamp card**, then **Voucher**. The upsize it just earned makes that same drink
+  Large for the same total. On a drink already charged as Large, the difference is given back.
+- **Standby orders** take a voucher too. It is used up only when the order is paid.
 - **Free drink** needs the internet: once a card has 10 stamps the cart offers **Make one drink free** (base ₱0, add-ons
   still charged). Charging asks for a manager PIN and claims it with Kennko at once. If that cannot be done nothing is
   saved; charge the drink normally.

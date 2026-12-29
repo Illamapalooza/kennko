@@ -398,12 +398,17 @@ export async function recordVoucherSale(tx: Tx, voucherId: string, orderId: stri
     where id = ${v.stamp_card_id} and claimed_order_id is null and (claimed_at is null or claim_id = ${voucherId})`
 }
 
-/** Restores the voucher an order used when that order is cancelled, voided or its payment rejected. */
-export async function restoreOrderVoucher(tx: Tx, orderId: string): Promise<void> {
-  await tx`
+/**
+ * Restores the voucher an order used when that order is cancelled, voided or its payment rejected. Answers whose
+ * stamp-milestone vouchers came back.
+ */
+export async function restoreOrderVoucher(tx: Tx, orderId: string): Promise<string[]> {
+  const rows = await tx<{ customer_id: string; stamp_milestone: number | null }[]>`
     update customer_vouchers
     set status = 'active', used_at = null, used_order_id = null, used_note = null, used_by_staff = null, use_key = null
-    where used_order_id = ${orderId} and status = 'used'`
+    where used_order_id = ${orderId} and status = 'used'
+    returning customer_id, stamp_milestone`
+  return [...new Set(rows.filter((r) => r.stamp_milestone !== null).map((r) => r.customer_id))]
 }
 
 /** Recent redeemed vouchers across customers for Admin › Vouchers. */

@@ -52,6 +52,7 @@ export type StandbyOrder = {
   customerCode: string | null
   catLook: CatLook | null
   visitorKey: string | null
+  voucherId: string | null
   createdAt: number
   updatedAt: number
 }
@@ -144,6 +145,9 @@ export const api = {
   addStandbyItems: (id: number, lines: LineInput[], checkoutKey?: string) => call<StandbyOrder>('POST', `/api/standby/${id}/items`, { lines, checkoutKey }),
   payStandby: (id: number, payment: { method: PaymentMethod; tenderedCentavos?: number; ref?: string }, expectedTotalCentavos: number) =>
     call<Order>('POST', `/api/standby/${id}/pay`, { payment, expectedTotalCentavos }),
+  /** Puts a voucher on an unpaid order; null takes it off. */
+  setStandbyVoucher: (id: number, voucher: TillVoucher | null, lineIndex: number | null = null) =>
+    call<StandbyOrder>('POST', `/api/standby/${id}/voucher`, { voucher, lineIndex }),
   cancelStandby: (id: number) => call<{ ok: true }>('POST', `/api/standby/${id}/cancel`, {}),
   /** `from` is the step on screen, so a double tap or a second tablet cannot move the order twice. */
   advanceOnline: (id: string, from: PrepStatus) => call<OnlineQueueOrder>('POST', `/api/online/${id}/advance`, { from }),
@@ -162,6 +166,9 @@ export const api = {
   setOrderTable: (id: number, tableNumber: number | null) => call<Order>('POST', `/api/orders/${id}/table`, { tableNumber }),
   removeFromWall: (id: number) => call<Order>('POST', `/api/orders/${id}/wall-remove`, {}),
   stampOrder: (id: number) => call<Order>('POST', `/api/orders/${id}/stamp`, {}),
+  /** What the customer on a sale can use now, a stamp given a moment ago included. */
+  orderVouchers: (id: number) => call<{ vouchers: TillVoucher[]; note: string | null }>('GET', `/api/orders/${id}/vouchers`),
+  applyOrderVoucher: (id: number, voucher: TillVoucher, lineIndex: number | null) => call<Order>('POST', `/api/orders/${id}/voucher`, { voucher, lineIndex }),
   stampOnline: (id: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/stamp`, {}),
   voidOrder: (id: number, reason: string, managerPin: string) => call<Order>('POST', `/api/orders/${id}/void`, { reason, managerPin }),
   voidOnline: (id: string, reason: string, managerPin: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/void`, { reason, managerPin }),

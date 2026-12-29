@@ -6,7 +6,7 @@ import {
   DEFAULT_CAFE_THEME, DEFAULT_SHOP_STATUS, parseCafeTheme, parseClosingTime, type ShopStatus,
   type CashMove, type CatLook, type CounterOrderPayload, type Discount, type LineInput, type Menu, type OnlineQueueOrder, type Order, type OrderStatus,
   type OrderType, type PaymentMethod, type PendingPaymentOrder, type PrepStatus, type PricedLine, type Shift, type Summary, type SyncEvent, type SyncEventKind,
-  type TillCustomer, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook, type CatMess, type VisitorMess,
+  type OrderVoucherPayload, type TillCustomer, type TillVoucher, makeOneLarge, planOrderVoucher, type WallVisitor, MAX_VISITORS, cleanVisitorKey, findVisitor, isWallVisitor, parseLook, type CatMess, type VisitorMess,
 } from '@kennko/core'
 import { orderVisitorKey } from './order-cat.ts'
 import type { CachedStaff } from './pins.ts'
@@ -66,6 +66,8 @@ export type StandbyOrder = {
   customerCode: string | null
   catLook: CatLook | null
   visitorKey: string | null
+  /** The voucher its discount came from. It is used up only when the order is paid. */
+  voucherId: string | null
   createdAt: number
   updatedAt: number
 }
@@ -192,6 +194,7 @@ const ADDED_COLUMNS: [table: string, column: string, decl: string][] = [
   ['orders', 'note', "text not null default ''"],
   ['orders', 'checkout_key', 'text'],
   ['orders', 'checkout_cart', 'text'],
+  ['standby_orders', 'voucher_id', 'text'],
   ['cash_moves', 'uid', 'text'],
   ['cash_moves', 'staff_id', 'text'],
   ['cash_moves', 'needs_import', 'integer not null default 0'],
@@ -296,6 +299,7 @@ type StoredPayload<K extends SyncEventKind> = K extends 'order.created'
   : K extends 'order.prep_status' ? { to: PrepStatus } | { orderId: string; to: PrepStatus }
   : K extends 'order.cancelled' ? { reason: string } | { orderId: string; reason: string }
   : K extends 'order.note' ? { note: string } | { orderId: string; note: string }
+  : K extends 'order.voucher' ? Omit<OrderVoucherPayload, 'orderId'>
   : K extends 'order.payment_method'
     ? Omit<Extract<SyncEvent, { kind: 'order.payment_method' }>['payload'], 'orderId'> | Extract<SyncEvent, { kind: 'order.payment_method' }>['payload']
   : K extends 'shift.opened' | 'shift.closed' ? Omit<Extract<SyncEvent, { kind: K }>['payload'], 'shiftId'>
@@ -307,7 +311,7 @@ type StoredPayload<K extends SyncEventKind> = K extends 'order.created'
 
 const ENTITY: Record<SyncEventKind, 'order' | 'shift' | 'cash_move' | 'menu'> = {
   'order.created': 'order', 'order.prep_status': 'order', 'order.cancelled': 'order',
-  'order.note': 'order', 'order.payment_method': 'order',
+  'order.note': 'order', 'order.payment_method': 'order', 'order.voucher': 'order',
   'shift.opened': 'shift', 'shift.closed': 'shift', 'cash.moved': 'cash_move', 'menu.availability': 'menu',
   'customer.linked': 'order', 'customer.unlinked': 'order', 'stamp.added': 'order', 'reward.used': 'order',
 }
@@ -323,6 +327,17 @@ const toOnline = (row: any): OnlineQueueOrder => {
 const ONLINE = 'select o.*, s.order_id as stamped_here from online_orders o left join online_stamps s on s.order_id = o.id'
 
 const STAMP_MODES = new Set(['none', 'digital', 'paper'])
+const VOUCHER_KINDS = new Set(['amount', 'percent', 'free_upsize', 'free_drink'])
+/** Whether this is a voucher as Kennko sends it. */
+export const isTillVoucher = (v: any): v is TillVoucher =>
+  Boolean(v) &&
+  typeof v === 'object' &&
+  typeof v.id === 'string' &&
+  typeof v.code === 'string' &&
+  typeof v.name === 'string' &&
+  VOUCHER_KINDS.has(v.discountKind) &&
+  typeof v.discountValue === 'number' &&
+  typeof v.minOrderCentavos === 'number'
 const count = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 10_000
 /** A pulled or looked-up customer, cut down to the `TillCustomer` fields field by field, or null when it is not one. */
 export function tillCustomer(x: any): { bare: string; customer: TillCustomer } | null {
@@ -330,19 +345,7 @@ export function tillCustomer(x: any): { bare: string; customer: TillCustomer } |
   const bare = normalisePublicCode(x.code)
   if (!bare || !STAMP_MODES.has(x.stampMode) || !count(x.stamps) || !count(x.fullCards)) return null
   const catLook = x.catLook !== undefined ? parseLook(x.catLook) : null
-  const vouchers = Array.isArray(x.vouchers)
-    ? x.vouchers.filter(
-        (v: any) =>
-          v &&
-          typeof v === 'object' &&
-          typeof v.id === 'string' &&
-          typeof v.code === 'string' &&
-          typeof v.name === 'string' &&
-          (v.discountKind === 'amount' || v.discountKind === 'percent' || v.discountKind === 'free_upsize' || v.discountKind === 'free_drink') &&
-          typeof v.discountValue === 'number' &&
-          typeof v.minOrderCentavos === 'number',
-      )
-    : undefined
+  const vouchers = Array.isArray(x.vouchers) ? x.vouchers.filter(isTillVoucher) : undefined
   return {
     bare,
     customer: {
@@ -548,6 +551,11 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         if (!u?.uid) return null
         return { ...head, kind, payload: { orderId: u.uid, note: stored.note } }
       }
+      case 'order.voucher': {
+        const u = orderUids.get(row.entity_local_id) as any
+        if (!u?.uid) return null
+        return { ...head, kind, payload: { orderId: u.uid, ...stored } }
+      }
       case 'order.payment_method': {
         if (typeof stored.orderId === 'string') return { ...head, kind, payload: stored }
         const u = orderUids.get(row.entity_local_id) as any
@@ -604,6 +612,13 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     const shift = db.prepare('select closed_at from shifts where id = ?').get(order.shiftId) as any
     if (shift?.closed_at) throw new OrderError(CLOSED_TILL)
     return order
+  }
+
+  const voucherPlan = (menu: Menu, order: Pick<Order, 'lines' | 'discountCentavos' | 'totalCentavos'>, voucher: TillVoucher, lineIndex: number | null) => {
+    if (!isTillVoucher(voucher) || !UUID.test(voucher.id)) throw new OrderError('Pick the voucher again.')
+    const found = planOrderVoucher(menu, order, voucher, Number.isInteger(lineIndex) ? lineIndex : null)
+    if (!found.ok) throw new OrderError(found.message)
+    return found.plan
   }
 
   /** The cats visiting at `now` on the till's clock (visit ends are the server's time, so the measured skew is added). */
@@ -787,6 +802,9 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
     shiftSummary,
     kvGet,
     kvSet,
+    kvDelete(key: string): void {
+      db.prepare('delete from kv where key = ?').run(key)
+    },
 
     /**
      * Changes waiting to be sent, oldest first, with uuids read from the rows now. Stops at the first event whose
@@ -1157,6 +1175,36 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
           tenderedCentavos: tendered,
           changeCentavos: change,
           reference: ref,
+        })
+        return getOrder(id)
+      })
+    },
+
+    /** Checks that a voucher fits a sale of the open till, without writing: the voucher is used up online only after this. */
+    prepareOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null): { uid: string } {
+      const order = changeableOrder(id)
+      voucherPlan(menu, order, voucher, lineIndex)
+      return { uid: (orderUids.get(id) as any).uid }
+    },
+
+    /**
+     * Puts a used-up voucher on a sale that is already paid. A free upsize makes one drink Large for the same total; any
+     * other voucher lowers the total, and for cash the change grows by what is given back.
+     */
+    applyOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null, now: number, by: By): Order {
+      by = checkBy(by)
+      return tx(() => {
+        const order = changeableOrder(id)
+        const plan = voucherPlan(menu, order, voucher, lineIndex)
+        const change = order.tenderedCentavos === null ? null : order.tenderedCentavos - plan.totalCentavos
+        db.prepare('update orders set lines = ?, subtotal = ?, discount = ?, discount_label = ?, total = ?, change = ?, updated_at = ? where id = ?')
+          .run(JSON.stringify(plan.lines), plan.subtotalCentavos, plan.discountCentavos, plan.discount.label, plan.totalCentavos, change, now, id)
+        record('order.voucher', id, by, now, {
+          voucherId: voucher.id,
+          upsize: plan.upsize ? { from: plan.upsize.from, to: plan.upsize.to } : null,
+          discount: plan.discount,
+          subtotalCentavos: plan.subtotalCentavos, discountCentavos: plan.discountCentavos, totalCentavos: plan.totalCentavos,
+          tenderedCentavos: order.tenderedCentavos, changeCentavos: change,
         })
         return getOrder(id)
       })
@@ -1701,6 +1749,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         customerCode: r.customer_code ?? null,
         catLook: r.cat_look ? parseLook(JSON.parse(r.cat_look)) : null,
         visitorKey: r.visitor_key ?? null,
+        voucherId: r.voucher_id ?? null,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
       })
@@ -1725,14 +1774,15 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         : null
       const catLook = input.catLook ? parseLook(input.catLook) : null
       const visitorKey = cleanVisitorKey(input.visitorKey)
+      const voucherId = discount && typeof input.voucherId === 'string' && UUID.test(input.voucherId) ? input.voucherId : null
       const result = db.prepare(`
         insert into standby_orders
-          (type, customer_name, table_number, lines, raw_lines, discount, subtotal, discount_centavos, total, note, served, customer_code, cat_look, visitor_key, created_at, updated_at)
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+          (type, customer_name, table_number, lines, raw_lines, discount, subtotal, discount_centavos, total, note, served, customer_code, cat_look, visitor_key, voucher_id, created_at, updated_at)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
       `).run(
         type, customerName, tableNumber, JSON.stringify(priced), JSON.stringify(input.lines),
         discount ? JSON.stringify(discount) : null, sums.subtotalCentavos, sums.discountCentavos, sums.totalCentavos,
-        note, customerCode, catLook ? JSON.stringify(catLook) : null, visitorKey, now, now,
+        note, customerCode, catLook ? JSON.stringify(catLook) : null, visitorKey, voucherId, now, now,
       )
       const id = Number(result.lastInsertRowid)
       const created = this.standbyOrders().find((s) => s.id === id)
@@ -1790,6 +1840,34 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       return updated
     },
 
+    /** Puts a voucher on an unpaid order, or takes it off with null. It is used up only when the order is paid. */
+    setStandbyVoucher(menu: Menu, id: number, voucher: TillVoucher | null, lineIndex: number | null, now: number): StandbyOrder {
+      const existing = this.standbyOrders().find((s) => s.id === id)
+      if (!existing) throw new OrderError('That standby order is no longer there.')
+      let rawLines = existing.rawLines
+      let discount: Discount | null = null
+      if (voucher) {
+        const lines = priceLines(menu, rawLines)
+        const plan = voucherPlan(menu, { lines, discountCentavos: existing.discountCentavos, totalCentavos: existing.totalCentavos }, voucher, lineIndex)
+        if (plan.upsize) rawLines = makeOneLarge(rawLines, plan.upsize.index)
+        discount = plan.discount
+      } else if (!existing.voucherId) throw new OrderError('That order has no voucher.')
+      const lines = priceLines(menu, rawLines)
+      const sums = totals(lines, discount)
+      db.prepare('update standby_orders set lines = ?, raw_lines = ?, discount = ?, voucher_id = ?, subtotal = ?, discount_centavos = ?, total = ?, updated_at = ? where id = ?')
+        .run(JSON.stringify(lines), JSON.stringify(rawLines), discount ? JSON.stringify(discount) : null, voucher?.id ?? null,
+          sums.subtotalCentavos, sums.discountCentavos, sums.totalCentavos, now, id)
+      return this.standbyOrders().find((s) => s.id === id)!
+    },
+
+    /** Checks an unpaid order's payment without writing, before its voucher is used up. null: it has no voucher to use. */
+    prepareStandby(menu: Menu, id: number, payment: NewOrder['payment'], expectedTotalCentavos: number | null): StandbyOrder | null {
+      const standby = this.standbyOrders().find((s) => s.id === id)
+      if (!standby?.voucherId) return null
+      this.prepareOrder(menu, { ...standby, lines: standby.rawLines, payment, expectedTotalCentavos })
+      return standby
+    },
+
     cancelStandby(id: number): { ok: true } {
       const existing = db.prepare('select id from standby_orders where id = ?').get(id)
       if (!existing) throw new OrderError('That standby order is no longer there.')
@@ -1816,6 +1894,7 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
         catLook: standby.catLook,
         visitorKey: standby.visitorKey,
         tableNumber: standby.tableNumber,
+        voucherId: standby.voucherId,
         expectedTotalCentavos,
         checkoutKey,
       }, now, by)

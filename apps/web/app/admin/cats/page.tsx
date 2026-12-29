@@ -46,7 +46,7 @@ async function Everyone() {
   return (
     <>
       <h2>All cats{count(cats)}</h2>
-      <p className="report-note">Every customer&apos;s cat, in the cafe or not, the messiest first. Tap an owner to open their card.</p>
+      <p className="report-note">Every customer&apos;s cat, in the cafe or not, the messiest first. Search, or tap an owner to open their card.</p>
       {cats ? <AllCats cats={cats} /> : failed}
     </>
   )
