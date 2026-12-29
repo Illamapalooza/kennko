@@ -261,6 +261,7 @@ export function App() {
         return (
           <Orders
             boot={boot}
+            menu={menu}
             live={live}
             online={online && !live.sync.offline}
             notify={notify}
@@ -268,7 +269,7 @@ export function App() {
           />
         )
       case 'chat': return <Chat senderName={chatSenderName} notify={notify} onUnreadChange={setChatUnread} />
-      case 'history': return <History boot={boot} live={live} notify={notify} />
+      case 'history': return <History boot={boot} menu={menu} live={live} notify={notify} />
       case 'till': return <Till live={live} notify={notify} />
       case 'stock':
         return (

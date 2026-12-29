@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { PAYMENT_LABELS, formatPesos, quickCash, type Order, type PaymentMethod } from '@kennko/core'
-import { customerLine, maskCode, stampButtonLabel } from '../loyaltyText.ts'
+import { PAYMENT_LABELS, formatPesos, quickCash, type Menu, type Order, type PaymentMethod } from '@kennko/core'
+import { canTakeVoucher, customerLine, maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { api, driftedTotal, type Bootstrap } from '../api.ts'
 import { playCatSound } from '../chime.ts'
@@ -9,10 +9,12 @@ import { Keypad } from '../components/Keypad.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { PriceChanged } from '../components/PriceChanged.tsx'
 import { Receipt } from '../components/Receipt.tsx'
+import { OrderVoucherModal } from '../components/VoucherModal.tsx'
 import { CatToon } from '@kennko/cats'
 
 type Props = {
   boot: Bootstrap
+  menu: Menu
   cart: Cart
   totalCentavos: number
   /** The sale is saved; the cart can be cleared. The dialog stays up to show the number and change. */
@@ -21,7 +23,7 @@ type Props = {
   notify: (message: string) => void
 }
 
-export function Pay({ boot, cart, totalCentavos: liveTotal, onPaid, onClose, notify }: Props) {
+export function Pay({ boot, menu, cart, totalCentavos: liveTotal, onPaid, onClose, notify }: Props) {
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [entry, setEntry] = useState('') // pesos as typed, e.g. "200" or "150.5"
   const [ref, setRef] = useState('')
@@ -31,6 +33,7 @@ export function Pay({ boot, cart, totalCentavos: liveTotal, onPaid, onClose, not
   const [showReceipt, setShowReceipt] = useState(false)
   const [askPin, setAskPin] = useState(false)
   const [stamping, setStamping] = useState(false)
+  const [addingVoucher, setAddingVoucher] = useState(false)
   // The cart is cleared once the sale is saved; the done screen still needs to know the card's state.
   const [card, setCard] = useState<CartCustomer | null>(null)
   // The total the cashier has agreed to. A menu update while this is open asks again instead of changing it quietly.
@@ -105,7 +108,13 @@ export function Pay({ boot, cart, totalCentavos: liveTotal, onPaid, onClose, not
   const stamp = async () => {
     if (!order || stamping) return
     setStamping(true)
-    try { setOrder(await api.stampOrder(order.id)) } catch (err) { notify(err instanceof Error ? err.message : 'The stamp was not saved.') } finally { setStamping(false) }
+    try {
+      const stamped = await api.stampOrder(order.id)
+      setOrder(stamped)
+      if (canTakeVoucher(stamped)) {
+        api.orderVouchers(stamped.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
+      }
+    } catch (err) { notify(err instanceof Error ? err.message : 'The stamp was not saved.') } finally { setStamping(false) }
   }
 
   if (order) {
@@ -139,14 +148,24 @@ export function Pay({ boot, cart, totalCentavos: liveTotal, onPaid, onClose, not
                 {card?.info?.stampMode === 'paper' ? <b>{customerLine(card.info)}</b> : stampButtonLabel(order) === 'Stamp card' ? (
                   <button type="button" className="btn btn-amber" disabled={stamping} onClick={stamp}>{stamping ? 'Stamping…' : 'Stamp card'}</button>
                 ) : stampButtonLabel(order) === 'Stamped' ? <b className="stamped">Stamped</b> : order.freeDrink ? <b>Free drink used</b> : null}
+                {canTakeVoucher(order) ? <button type="button" className="btn btn-quiet" disabled={stamping} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
               </div>
             ) : null}
+            {order.discountCentavos > 0 && order.discountLabel ? <p className="muted">{order.discountLabel}: −{formatPesos(order.discountCentavos)}</p> : null}
             <div className="foot-row">
               <button type="button" className="btn btn-outline grow" onClick={() => setShowReceipt(true)}>Receipt</button>
               <button type="button" className="btn btn-primary grow" onClick={onClose} autoFocus>New order</button>
             </div>
           </div>
         )}
+        {addingVoucher ? (
+          <OrderVoucherModal
+            menu={menu}
+            order={order}
+            onDone={(saved) => { setOrder(saved); setAddingVoucher(false); notify('Voucher applied.') }}
+            onClose={() => setAddingVoucher(false)}
+          />
+        ) : null}
       </Modal>
     )
   }

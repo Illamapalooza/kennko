@@ -796,7 +796,14 @@
 .cats-do { display: grid; gap: 8px; }
 @media (max-width: 640px) { .cats-do:has(> :nth-child(2)) { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; } }
 .report-pill.is-clean { background: var(--blue-soft); color: var(--blue); }
-.cats-state { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-@media (max-width: 640px) { .cats-state { flex-direction: column; align-items: flex-end; } }
+/* All cats: a catalogue of cards, two across on a phone. */
+.cats-search { margin-top: 12px; }
+.cats-grid { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(200px, calc(50% - 6px)), 1fr)); }
+.cats-card { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-width: 0; padding: 12px; }
+.cats-photo { display: grid; place-items: center; min-height: 132px; border-radius: 12px; background: var(--blue-soft); }
+.cats-photo canvas { max-width: 100%; }
+.cats-card .cats-who { align-content: start; }
+.cats-card .cats-who a { padding: 6px 0; }
+.cats-state { display: flex; flex-wrap: wrap; gap: 6px; }
 .cats-ask { display: grid; gap: 10px; }
 .cats-ask p { margin: 0; }

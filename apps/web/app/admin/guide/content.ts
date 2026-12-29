@@ -359,6 +359,7 @@ export const TOPICS: GuideTopic[] = [
           'In the cart, tap Add Kennko card.',
           'Scan the QR on the customer\'s phone, or type the code (like KC-7F3-K9Q-XAM).',
           'After payment, tap Stamp card. You can also stamp from the ticket in Orders or from History.',
+          'Forgot the card? Tap Stamp card on the ticket in Orders. The scanner opens, then the card is added and stamped.',
         ],
         tips: [
           'Never required. Skip is always one tap and a sale never waits for it.',
@@ -377,8 +378,25 @@ export const TOPICS: GuideTopic[] = [
       {
         heading: 'The free upsize (5 stamps)',
         steps: [
-          'The 5th stamp gives the customer a free upsize voucher.',
+          'The 5th stamp gives the customer a free upsize voucher. They can use it on that same drink.',
+          'Ring the 5th drink up as Medium, charge it, then tap Stamp card.',
+          'Tap Voucher, pick the free upsize, then Apply voucher. The drink becomes Large and the total stays the same.',
+          'If they want it another day, do nothing. The voucher stays on their card.',
           'Using it does not reset the card. Their stamps stay and keep counting to 10.',
+        ],
+      },
+      {
+        heading: 'Use a voucher after the sale',
+        steps: [
+          'Open the order: its ticket in Orders, or the sale in History while the till is still open.',
+          'Tap Voucher (Apply voucher inside the ticket). Pick one from their card, or type the code and tap Find.',
+          'Read what it does to the total. If it says to give money back, give that amount back.',
+          'Tap Apply voucher.',
+        ],
+        tips: ['One discount per order.', 'A Standby order takes a voucher too. It is used up when the order is paid.'],
+        problems: [
+          { problem: '"No answer about the voucher."', fix: 'Apply it again on the same order. It is only used once.' },
+          { problem: '"Vouchers need the internet."', fix: 'Wait for the connection, then try again.' },
         ],
       },
       {
@@ -504,7 +522,7 @@ export const TOPICS: GuideTopic[] = [
       },
       {
         heading: 'See every customer\'s cat (Manager or Owner)',
-        steps: ['Open Cats and tap All cats. Each cat shows its owner and whether it is clean, scruffy, dirty or very messy, the messiest first.'],
+        steps: ['Open Cats and tap All cats. Each cat shows its owner and whether it is clean, scruffy, dirty or very messy, the messiest first.', 'Search by the cat, the owner, the card code or the state.'],
       },
       {
         heading: 'Hide a cat (Manager or Owner)',

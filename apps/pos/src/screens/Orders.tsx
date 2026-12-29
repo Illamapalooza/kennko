@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, quickCash, sameLook, sizeTag, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
+import { ORDER_TYPE_LABELS, PAYMENT_LABELS, formatPesos, iceLabel, quickCash, sameLook, sizeTag, type Menu, type OnlineQueueLine, type OnlineQueueOrder, type Order, type OrderStatus, type PaymentMethod, type PendingPaymentOrder, type WallVisitor } from '@kennko/core'
 import { api, driftedTotal, type Bootstrap, type Live, type StandbyOrder } from '../api.ts'
+import { AddCustomer } from '../components/AddCustomer.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { PriceChanged } from '../components/PriceChanged.tsx'
-import { maskCode, onlineCardLabel, stampButtonLabel } from '../loyaltyText.ts'
+import { OrderVoucherModal, VoucherModal } from '../components/VoucherModal.tsx'
+import { boardStampLabel, canTakeVoucher, maskCode, onlineCardLabel, voucherNews } from '../loyaltyText.ts'
 import { deliveryText, onlineAction, onlineColumn, onlineStage, onlineWhen } from '../onlineText.ts'
 import { playCatSound, type PosSound } from '../chime.ts'
 
@@ -63,12 +65,14 @@ const shouldIgnoreCardClick = (target: EventTarget | null) =>
 /** The barista's queue. One big button per card moves it along; tap a card for details, cat assignment, or voiding. */
 export function Orders({
   boot,
+  menu,
   live,
   online = true,
   notify,
   onAddStandbyItems,
 }: {
   boot: Bootstrap
+  menu: Menu
   live: Live
   online?: boolean
   notify: (message: string) => void
@@ -87,6 +91,10 @@ export function Orders({
   // What the till says is due now; it differs from the parked total when prices changed since.
   const [standbyDue, setStandbyDue] = useState(0)
   const [standbyAgreed, setStandbyAgreed] = useState(0)
+  /** The order whose card is being scanned so it can be stamped. */
+  const [carding, setCarding] = useState<number | null>(null)
+  const [vouchering, setVouchering] = useState<number | null>(null)
+  const [voucheringStandby, setVoucheringStandby] = useState<number | null>(null)
   const [confirmCancelStandby, setConfirmCancelStandby] = useState<number | null>(null)
 
   useEffect(() => {
@@ -106,6 +114,18 @@ export function Orders({
     try { await work() } catch (err) { notify(err instanceof Error ? err.message : 'That did not work.') } finally { setBusy(null) }
   }
 
+  /** Tells staff when the card they just stamped has something to use, the 5th stamp's upsize above all. */
+  const afterStamp = (order: Order) => {
+    if (!canTakeVoucher(order)) return
+    api.orderVouchers(order.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
+  }
+
+  /** Stamps the order's card. With no card on it yet, the scanner opens first. */
+  const stamp = (order: Order) => {
+    if (!order.customerCode) return setCarding(order.id)
+    void act(`c:${order.id}`, async () => afterStamp(await api.stampOrder(order.id)))
+  }
+
   const closeDetail = () => {
     setSelected(null)
     setVoidStep('none')
@@ -113,10 +133,13 @@ export function Orders({
   }
 
   const selectedCounter = selected?.kind === 'c' ? live.active.find((o) => o.id === selected.id) ?? null : null
+  const cardingOrder = live.active.find((o) => o.id === carding) ?? null
+  const voucheringOrder = live.active.find((o) => o.id === vouchering) ?? null
   const selectedOnline = selected?.kind === 'w' ? (live.online ?? []).find((o) => o.id === selected.id) ?? null : null
   const pending = live.pendingPayments ?? []
   const seated = live.seated ?? []
   const standby = live.standby ?? []
+  const standbyForVoucher = standby.find((s) => s.id === voucheringStandby) ?? null
 
   const openStandbyPay = (item: StandbyOrder) => {
     setPayingStandby(item)
@@ -173,6 +196,23 @@ export function Orders({
                   >
                     {item.served ? 'Served ✓' : 'Mark served'}
                   </button>
+                  {item.voucherId ? (
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={busy === key}
+                      onClick={() => act(key, async () => {
+                        const next = await api.setStandbyVoucher(item.id, null)
+                        notify(`Voucher taken off. The total is ${formatPesos(next.totalCentavos)}.`)
+                      })}
+                    >
+                      Remove voucher
+                    </button>
+                  ) : item.discountCentavos === 0 ? (
+                    <button type="button" className="btn btn-quiet" disabled={busy === key} onClick={() => setVoucheringStandby(item.id)}>
+                      Voucher
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -452,9 +492,12 @@ export function Orders({
                       <b className="ticket-total">{formatPesos(order.totalCentavos)}</b>
                       <span className="muted">· {waited(order.createdAt, now)}</span>
                     </span>
-                    {stampButtonLabel(order) === 'Stamp card' ? (
-                      <button type="button" className="btn btn-amber" disabled={busy === key} onClick={() => act(key, () => api.stampOrder(order.id))}>Stamp card</button>
-                    ) : stampButtonLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
+                    {boardStampLabel(order) === 'Stamp card' ? (
+                      <button type="button" className="btn btn-amber" disabled={busy === key} onClick={() => stamp(order)}>Stamp card</button>
+                    ) : boardStampLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
+                    {order.customerCode && canTakeVoucher(order) ? (
+                      <button type="button" className="btn btn-quiet" disabled={busy === key} onClick={() => setVouchering(order.id)}>Voucher</button>
+                    ) : null}
                     {column.status !== 'queued' ? (
                       <button type="button" className="btn btn-quiet" disabled={busy === key} onClick={() => act(key, () => api.undo(order.id))}>Back</button>
                     ) : null}
@@ -510,6 +553,8 @@ export function Orders({
             await api.setOrderPaymentMethod(selectedCounter.id, method, ref)
             notify(`Order #${selectedCounter.number} payment set to ${PAYMENT_LABELS[method]}.`)
           })}
+          onStamp={() => stamp(selectedCounter)}
+          onVoucher={() => setVouchering(selectedCounter.id)}
           onAwardStory={selectedCounter.customerCode ? () => act(`c:${selectedCounter.id}`, async () => {
             const res = await api.awardCustomerBonus(selectedCounter.customerCode!, 'social_share')
             notify(res.alreadyAwarded ? 'Story/post bonus already awarded today.' : `+${res.awarded} pts awarded for Kennko story/post!`)
@@ -549,6 +594,47 @@ export function Orders({
             notify(`Order W${selectedOnline.ticketNumber} payment set to ${PAYMENT_LABELS[method]}.`)
           })}
           onClose={closeDetail}
+        />
+      ) : null}
+
+      {cardingOrder ? (
+        <AddCustomer
+          onClose={() => setCarding(null)}
+          onConfirm={async (found) => {
+            const linked = await api.linkCustomer(cardingOrder.id, found.code)
+            setCarding(null)
+            // The card is on the order now; a stamp that is refused (a paper card) says why and leaves it there.
+            try { afterStamp(await api.stampOrder(linked.id)) } catch (err) { notify(err instanceof Error ? err.message : 'The stamp was not saved.') }
+          }}
+        />
+      ) : null}
+      {voucheringOrder ? (
+        <OrderVoucherModal
+          key={voucheringOrder.id}
+          menu={menu}
+          order={voucheringOrder}
+          onDone={(saved) => { setVouchering(null); notify(`Voucher applied to #${saved.number}.`) }}
+          onClose={() => setVouchering(null)}
+        />
+      ) : null}
+      {standbyForVoucher ? (
+        <VoucherModal
+          key={`sb:${standbyForVoucher.id}`}
+          menu={menu}
+          title={`Voucher for ${standbyForVoucher.customerName || ORDER_TYPE_LABELS[standbyForVoucher.type]}`}
+          order={standbyForVoucher}
+          paid={null}
+          load={async () => {
+            if (!standbyForVoucher.customerCode) return { vouchers: [], note: null }
+            const { customer } = await api.customer(standbyForVoucher.customerCode)
+            return customer ? { vouchers: customer.vouchers ?? [], note: null } : { vouchers: [], note: 'Vouchers need the internet. Try again when online.' }
+          }}
+          onApply={async (voucher, lineIndex) => {
+            await api.setStandbyVoucher(standbyForVoucher.id, voucher, lineIndex)
+            setVoucheringStandby(null)
+            notify('Voucher added. It is used up when the order is paid.')
+          }}
+          onClose={() => setVoucheringStandby(null)}
         />
       ) : null}
 
@@ -598,6 +684,8 @@ function CounterOrderModal({
   onSaveNote,
   onChangePayment,
   onAwardStory,
+  onStamp,
+  onVoucher,
   onClose,
 }: {
   order: Order
@@ -616,6 +704,8 @@ function CounterOrderModal({
   onSaveNote: (note: string) => void
   onChangePayment: (method: PaymentMethod, ref: string | null) => void
   onAwardStory?: () => void
+  onStamp: () => void
+  onVoucher: () => void
   onClose: () => void
 }) {
   // The order's cat is a walking cat by its visit key; an order from before the key existed falls back to the look.
@@ -636,6 +726,15 @@ function CounterOrderModal({
             ) : null}
           </p>
         ) : null}
+        {voidStep === 'none' && (boardStampLabel(order) || canTakeVoucher(order)) ? (
+          <div className="row-actions">
+            {boardStampLabel(order) === 'Stamp card' ? (
+              <button type="button" className="btn btn-amber" disabled={busy} onClick={onStamp}>Stamp card</button>
+            ) : boardStampLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
+            {canTakeVoucher(order) ? <button type="button" className="btn btn-quiet" disabled={busy} onClick={onVoucher}>Apply voucher</button> : null}
+          </div>
+        ) : null}
+        {order.discountCentavos > 0 ? <p className="muted">{order.discountLabel ?? 'Discount'}: −{formatPesos(order.discountCentavos)}</p> : null}
         <ul className="detail-lines">
           {order.lines.map((line, i) => {
             const extras = [...line.modifiers.map((m) => m.name), iceLabel(line.iceLevel, line.iceServe), line.note].filter(Boolean).join(', ')

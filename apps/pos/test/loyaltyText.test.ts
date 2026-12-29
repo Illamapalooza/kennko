@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Order, TillCustomer } from '@kennko/core'
-import { customerLine, maskCode, onlineCardLabel, splitReward, stampButtonLabel, typedCode } from '../src/loyaltyText.ts'
+import { boardStampLabel, canTakeVoucher, customerLine, isFifthDrink, maskCode, onlineCardLabel, splitReward, stampButtonLabel, typedCode, voucherLabel, voucherNews, voucherOutcome } from '../src/loyaltyText.ts'
 
 const cust = (over: Partial<TillCustomer> = {}): TillCustomer => ({ code: 'KC-7F3-K9Q-XAM', catName: null, stampMode: 'digital', stamps: 5, fullCards: 0, ...over })
 
@@ -99,5 +99,43 @@ describe('splitReward', () => {
   })
   it('moves the free drink off any earlier line', () => {
     expect(splitReward([{ ...line(1), reward: true }, line(1, 'b')], 'b', () => 'n')).toEqual([{ key: 'a', quantity: 1 }, { key: 'b', quantity: 1, reward: true }])
+  })
+})
+
+describe('stamps and vouchers on the board', () => {
+  const line = { reward: undefined } as unknown as Order['lines'][number]
+  const order = (over: object = {}) => ({ customerCode: null, stamped: false, status: 'preparing', lines: [line], discountCentavos: 0, totalCentavos: 12000, ...over }) as Order
+
+  it('offers the stamp with no card on the order yet', () => {
+    expect(stampButtonLabel(order())).toBeNull()
+    expect(boardStampLabel(order())).toBe('Stamp card')
+    expect(boardStampLabel(order({ customerCode: 'KC-7F3-K9Q-XAM', stamped: true }))).toBe('Stamped')
+    expect(boardStampLabel(order({ status: 'voided' }))).toBeNull()
+    expect(boardStampLabel(order({ lines: [{ ...line, reward: true }] }))).toBeNull()
+  })
+  it('takes one discount only', () => {
+    expect(canTakeVoucher(order())).toBe(true)
+    expect(canTakeVoucher(order({ status: 'done' }))).toBe(true)
+    for (const over of [{ discountCentavos: 1 }, { status: 'voided' }, { totalCentavos: 0 }]) expect(canTakeVoucher(order(over))).toBe(false)
+  })
+  it('knows the 5th drink', () => {
+    expect(isFifthDrink(cust({ stamps: 4 }))).toBe(true)
+    expect(isFifthDrink(cust({ stamps: 5 }))).toBe(false)
+    expect(isFifthDrink(cust({ stamps: 4, stampMode: 'paper' }))).toBe(false)
+    expect(isFifthDrink(null)).toBe(false)
+  })
+  it('says what a voucher does to the money', () => {
+    const plan = (over: object) => ({ totalCentavos: 12000, giveBackCentavos: 0, upsize: null, ...over }) as any
+    expect(voucherOutcome(plan({ upsize: { from: { name: 'Latte' } } }), 'cash')).toBe('One Latte becomes Large. The total stays ₱120.')
+    expect(voucherOutcome(plan({ giveBackCentavos: 2000 }), 'gcash')).toBe('The new total is ₱120. Give back ₱20 by GCash.')
+    expect(voucherOutcome(plan({ giveBackCentavos: 2000 }), null)).toBe('The new total is ₱120.')
+  })
+  it('does not say the same thing twice in a voucher label', () => {
+    expect(voucherLabel({ name: '5th Stamp — Free Upsize', discountKind: 'free_upsize', discountValue: 1 })).toBe('5th Stamp — Free Upsize')
+    expect(voucherLabel({ name: 'Birthday', discountKind: 'percent', discountValue: 10 })).toMatch(/^Birthday \(.*10%.*\)$/)
+  })
+  it('tells staff about a voucher after a stamp', () => {
+    expect(voucherNews([])).toBeNull()
+    expect(voucherNews([{ name: 'Free Upsize' } as any])).toBe('Stamped. They can use: Free Upsize. Tap Voucher.')
   })
 })

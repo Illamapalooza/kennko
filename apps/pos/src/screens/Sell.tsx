@@ -8,7 +8,7 @@ import { randomUuid } from '@kennko/core/portable-crypto'
 import { EMPTY_CART, type Cart, type CartLine } from '../App.tsx'
 import { AddCustomer } from '../components/AddCustomer.tsx'
 import { Modal } from '../components/Modal.tsx'
-import { customerLine, maskCode, splitReward } from '../loyaltyText.ts'
+import { customerLine, maskCode, splitReward, isFifthDrink } from '../loyaltyText.ts'
 import { CatToon } from '@kennko/cats'
 import { Customise } from './Customise.tsx'
 import { Pay } from './Pay.tsx'
@@ -328,6 +328,11 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
           Make one drink free
         </button>
       ) : null}
+      {isFifthDrink(customer?.info) && !cart.discount && drinkLines.length > 0 ? (
+        <p className="voucher-outcome">
+          <b>5th drink: free upsize.</b> Ring it up as Medium and charge it. Then tap Stamp card, and Voucher to make it Large.
+        </p>
+      ) : null}
       {customer?.info?.vouchers && customer.info.vouchers.length > 0 ? (
         <div className="stack" style={{ gap: 6, marginTop: 6 }}>
           {customer.info.vouchers.map((v) => {
@@ -435,6 +440,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
                   type: cart.type,
                   customerName: cart.customerName,
                   discount: cart.discount,
+                  ...(cart.voucher ? { voucherId: cart.voucher.id } : {}),
                   ...(cart.customer ? { customerCode: cart.customer.code } : {}),
                   ...(cart.catLook ? { catLook: cart.catLook } : {}),
                   ...(cart.visitorKey ? { visitorKey: cart.visitorKey } : {}),
@@ -552,6 +558,7 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
       {paying ? (
         <Pay
           boot={boot}
+          menu={menu}
           cart={cart}
           totalCentavos={sums.totalCentavos}
           onPaid={() => { setCart(EMPTY_CART); setCartOpen(false) }}

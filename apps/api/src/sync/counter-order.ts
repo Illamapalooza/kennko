@@ -7,11 +7,12 @@ import {
   type Fulfilment,
   type MenuSnapshot,
   type PaymentStatus,
+  type PricedLine,
   type PrepStatus,
   type SyncEvent,
 } from '@kennko/core'
 import type postgres from 'postgres'
-import { creditOrderPoints } from '../loyalty/points.js'
+import { creditOrderPoints, dropOrderPoints } from '../loyalty/points.js'
 import { recordVoucherSale } from '../loyalty/vouchers.js'
 import { readMenuVersion } from '../menu/read.js'
 import { PREP_PUSH_EVENTS } from '../push/notify.js'
@@ -356,4 +357,115 @@ export async function applyPaymentMethod(
     values (${event.id}, ${deviceId}, ${orderId}, 'payment', ${pay.method}, ${method}, ${staffId},
       ${event.occurredAt}, ${now})`
   return applied()
+}
+
+const optionNames = (names: string[]) => [...names].sort().join('\n')
+
+/**
+ * Makes one drink of a stored sale Large. The till says which line it was, as sold; a line of 2 or more keeps the rest
+ * and the Large one becomes a line of its own. False when no stored line matches.
+ */
+async function upsizeLine(tx: Tx, orderId: string, from: PricedLine, to: PricedLine): Promise<boolean> {
+  const rows = await tx<{ id: string; item_id: string | null; options: string[] }[]>`
+    select l.id, l.item_id, coalesce((select array_agg(o.option_name) from order_line_options o where o.line_id = l.id), '{}') as options
+    from order_lines l
+    where l.order_id = ${orderId} and not l.is_reward and l.item_name = ${from.name} and l.variant_code = ${from.size}
+      and l.unit_price_centavos = ${from.basePriceCentavos} and l.quantity = ${from.quantity}
+      and l.line_total_centavos = ${from.lineTotalCentavos} and l.note = ${from.note}
+      and l.ice_level is not distinct from ${from.iceLevel} and l.ice_serve is not distinct from ${from.iceServe}
+    order by l.id`
+  const wanted = optionNames(from.modifiers.map((m) => m.name))
+  const row = rows.find((r) => optionNames(r.options) === wanted)
+  if (!row) return false
+  const [variant] = row.item_id
+    ? await tx<{ id: string; label: string }[]>`select id, label from menu_variants where item_id = ${row.item_id} and code = ${to.size}`
+    : []
+  const label = variant?.label ?? SIZE_LABELS[to.size]
+  if (from.quantity === 1) {
+    await tx`
+      update order_lines set variant_id = ${variant?.id ?? null}, variant_code = ${to.size}, variant_label = ${label},
+        unit_price_centavos = ${to.basePriceCentavos}, line_total_centavos = ${to.lineTotalCentavos}
+      where id = ${row.id}`
+    return true
+  }
+  await tx`
+    update order_lines set quantity = quantity - 1, line_total_centavos = line_total_centavos / quantity * (quantity - 1)
+    where id = ${row.id}`
+  const [added] = await tx<{ id: string }[]>`
+    insert into order_lines (
+      order_id, item_id, variant_id, item_name, variant_code, variant_label, unit_price_centavos,
+      quantity, line_total_centavos, ice_level, ice_serve, note, is_reward, created_at
+    )
+    select order_id, item_id, ${variant?.id ?? null}, item_name, ${to.size}, ${label}, ${to.basePriceCentavos},
+      1, ${to.lineTotalCentavos}, ice_level, ice_serve, note, false, created_at
+    from order_lines where id = ${row.id}
+    returning id`
+  await tx`
+    insert into order_line_options (line_id, option_id, group_name, option_name, price_centavos)
+    select ${added!.id}, option_id, group_name, option_name, price_centavos from order_line_options where line_id = ${row.id}`
+  return true
+}
+
+/**
+ * A voucher put on a counter sale after it was rung up. The till used the voucher up online first; this records which
+ * sale it went on (so a void gives it back), the new totals and the points they earn.
+ */
+export async function applyOrderVoucher(
+  tx: Tx,
+  deviceId: string,
+  event: EventOf<'order.voucher'>,
+  staffId: string | null,
+  now: Date,
+): Promise<Applied> {
+  const p = event.payload
+  if (await eventRecorded(tx, event.id)) return applied('already_recorded')
+  const order = await loadOrder(tx, p.orderId)
+  if (!order) return held('order_unknown')
+  if (order.channel !== 'counter') return flagged('not_for_online')
+  if (order.prep_status === 'cancelled') {
+    // Cancelled in admin before this arrived: the customer keeps their voucher.
+    await recordVoucherSale(tx, p.voucherId, p.orderId, now)
+    await onOrderCancelled(tx, p.orderId, now)
+    return applied('already_cancelled')
+  }
+  const [was] = await tx<{ customer_id: string | null; subtotal_centavos: number; discount_centavos: number }[]>`
+    select customer_id, subtotal_centavos, discount_centavos from orders where id = ${p.orderId}`
+  // Noted first: whatever happens to the totals, voiding this sale has to give the voucher back.
+  await recordVoucherSale(tx, p.voucherId, p.orderId, now)
+  if (was!.discount_centavos > 0) return flagged('already_discounted')
+  const [spent] = await tx`select 1 from customer_vouchers where id = ${p.voucherId} and used_order_id = ${p.orderId}`
+  if (!spent) return flagged('voucher_unknown')
+  const { from, to } = p.upsize ?? { from: null, to: null }
+  const lineOk = (l: PricedLine) =>
+    l.lineTotalCentavos === (l.basePriceCentavos + l.modifiers.reduce((sum, m) => sum + m.priceCentavos, 0)) * l.quantity
+  const grew = from && to ? to.basePriceCentavos - from.basePriceCentavos : 0
+  if (
+    p.discountCentavos > p.subtotalCentavos ||
+    p.totalCentavos !== p.subtotalCentavos - p.discountCentavos ||
+    p.subtotalCentavos !== was!.subtotal_centavos + grew ||
+    (from && to && (!lineOk(from) || !lineOk(to) || to.quantity !== 1)) ||
+    (p.tenderedCentavos !== null && p.tenderedCentavos - (p.changeCentavos ?? 0) !== p.totalCentavos)
+  ) return flagged('totals_differ')
+
+  const found = from && to ? await upsizeLine(tx, p.orderId, from, to) : true
+  await tx`
+    update orders set subtotal_centavos = ${p.subtotalCentavos}, discount_centavos = ${p.discountCentavos},
+      total_centavos = ${p.totalCentavos}, discount_label = ${p.discount.label}, discount_kind = ${p.discount.kind},
+      discount_value = ${p.discount.value}, updated_at = ${now}
+    where id = ${p.orderId}`
+  await tx`
+    update payments set amount_centavos = ${p.totalCentavos},
+      tendered_centavos = case when method = 'cash' then ${p.tenderedCentavos}::int else tendered_centavos end,
+      change_centavos = case when method = 'cash' then ${p.changeCentavos}::int else change_centavos end
+    where order_id = ${p.orderId} and status <> 'rejected'`
+  if (was!.customer_id !== null) {
+    await dropOrderPoints(tx, p.orderId, was!.customer_id)
+    await creditOrderPoints(tx, p.orderId, now)
+  }
+  const reason = found ? null : 'line_unknown'
+  await tx`
+    insert into order_events (id, device_id, order_id, kind, to_value, staff_id, occurred_at, received_at, result, reason)
+    values (${event.id}, ${deviceId}, ${p.orderId}, 'voucher', ${p.discount.label}, ${staffId}, ${event.occurredAt}, ${now},
+      ${found ? 'applied' : 'flagged'}, ${reason})`
+  return found ? applied() : flagged('line_unknown')
 }

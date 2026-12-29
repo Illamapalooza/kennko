@@ -180,3 +180,5 @@ export const stampAdded = (p: Partial<P<'stamp.added'>> & { orderId: string }, o
   envelope('stamp.added', { stampId: randomUUID(), ...p }, over)
 
 export const rewardUsed = (p: P<'reward.used'>, over: EnvelopeOver = {}) => envelope('reward.used', p, over)
+
+export const orderVoucher = (p: P<'order.voucher'>, over: EnvelopeOver = {}) => envelope('order.voucher', p, over)

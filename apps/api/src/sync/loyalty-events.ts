@@ -1,6 +1,6 @@
 import { hasDrink, normalisePublicCode, type SyncEvent } from '@kennko/core'
 import type postgres from 'postgres'
-import { addStamp, removeOrderStamp, unclaim } from '../loyalty/cards.js'
+import { addStamp, removeOrderStamp, repackCards, unclaim } from '../loyalty/cards.js'
 import { customerByCode, lockCustomer } from '../loyalty/customers.js'
 import { creditOrderPoints, dropOrderPoints, reverseOrderPoints } from '../loyalty/points.js'
 import { restoreOrderVoucher } from '../loyalty/vouchers.js'
@@ -203,6 +203,10 @@ export async function onOrderCancelled(tx: Tx, orderId: string, now: Date): Prom
   await reverseOrderPoints(tx, orderId, now)
   await removeOrderStamp(tx, orderId, now)
   // The voucher first: `unclaim` repacks the cards, which closes a full card again while its voucher still reads used.
-  await restoreOrderVoucher(tx, orderId)
+  const owners = await restoreOrderVoucher(tx, orderId)
   await unclaim(tx, { orderId }, now)
+  // A 5th stamp's own order may have used the upsize it gave. The stamp is gone, so the voucher given back goes too.
+  for (const customerId of owners) {
+    if (await lockCustomer(tx, customerId)) await repackCards(tx, customerId, now)
+  }
 }

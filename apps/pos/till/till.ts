@@ -1,14 +1,14 @@
-import { OrderError, isCafeTheme, isShopOpenNow, isWallGame, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus, type WallGameId } from '@kennko/core'
+import { OrderError, isCafeTheme, isShopOpenNow, isWallGame, manilaDay, parseClosingTime, type Menu, type Order, type PrepStatus, type TillVoucher, type WallGameId } from '@kennko/core'
 import { randomUuid } from '@kennko/core/portable-crypto'
 import { currentCheckin, msToNextMinute, storedSkew } from './checkin.ts'
 import { checkPinFresh, createPinRefresh, forgetConnection, loadDevice, pairWithApi, saveDevice } from './device.ts'
 import type { TillHost, TillRequest, TillResponse } from './host.ts'
-import { NoAnswerError, addStock, awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, readStock, sendStock, useVoucher } from './kennko-api.ts'
+import { NoAnswerError, VoucherUnsureError, addStock, awardCustomerBonus, chargeWithFreeDrink, lookupCustomer, lookupVoucher, readStock, sendStock, useVoucher } from './kennko-api.ts'
 import { fetchApiMenu, loadSnapshot, saveSnapshot, splitSoldOut, tillDiscounts, tillMenu } from './menu.ts'
 import { createPinDirectory } from './pins.ts'
 import { reportCsv } from './report.ts'
 import { createSessions, type Who } from './sessions.ts'
-import { PriceDriftError, createStore } from './store.ts'
+import { PriceDriftError, createStore, isTillVoucher } from './store.ts'
 import { createSync, syncReady } from './sync.ts'
 import { tabletSnapshot } from './tablet-feed.ts'
 import { bounded } from './wait.ts'
@@ -304,6 +304,59 @@ export function createTill(host: TillHost) {
     return store.createOrder(current, body, t, by)
   }
 
+  /** A voucher tried on this order whose answer was lost: it may be used up, so only this order can still take it. */
+  const unsureVoucher = (id: number): TillVoucher | null => {
+    try {
+      const kept = JSON.parse(store.kvGet(`order_voucher:${id}`) ?? 'null')
+      return isTillVoucher(kept) ? kept : null
+    } catch { return null }
+  }
+
+  /**
+   * The vouchers the customer on a sale can use now. The till's waiting changes go out first, so the stamp just given
+   * (the 5th, say) has already earned its voucher.
+   */
+  async function orderVouchers(id: number): Promise<{ vouchers: TillVoucher[]; note: string | null }> {
+    const order = store.getOrder(id)
+    const unsure = unsureVoucher(id)
+    if (unsure) return { vouchers: [unsure], note: 'No answer came the last time. Apply it again to finish.' }
+    if (!order.customerCode) return { vouchers: [], note: null }
+    if (store.pending().events > 0 && canSync()) await bounded(sync.runOnce(), CHECK_WAIT_MS)
+    const found = await lookupCustomer(store, files, config.apiUrl, order.customerCode, fetchFn)
+    if (!found.customer) return { vouchers: [], note: 'Vouchers need the internet. Try again when online.' }
+    return { vouchers: found.customer.vouchers ?? [], note: null }
+  }
+
+  /** The voucher as Kennko has it now. What it takes off is never read from the request. */
+  async function kennkoVoucher(asked: unknown): Promise<TillVoucher> {
+    if (!isTillVoucher(asked)) throw new OrderError('Pick the voucher again.')
+    const found = await lookupVoucher(files, config.apiUrl, asked.code, fetchFn)
+    if (!isTillVoucher(found) || found.id !== asked.id) throw new OrderError('Pick the voucher again.')
+    return found
+  }
+
+  /** Puts a voucher on a sale already rung up. Checked first, then used up online under the order's own key, then saved. */
+  async function applyOrderVoucher(id: number, body: any, t: number, by: string | null): Promise<Order> {
+    const current = menu()
+    const lineIndex = Number.isInteger(body.lineIndex) ? (body.lineIndex as number) : null
+    const unsure = unsureVoucher(id)
+    if (unsure && unsure.id !== body.voucher?.id) throw new OrderError(`Finish ${unsure.name} (${unsure.code}) on this order first.`)
+    const voucher = unsure ?? (await kennkoVoucher(body.voucher))
+    const { uid } = store.prepareOrderVoucher(current, id, voucher, lineIndex)
+    const key = `order_voucher:${id}`
+    try {
+      await useVoucher(files, config.apiUrl, voucher.id, by, `Applied on POS (order #${store.getOrder(id).number})`, fetchFn, uid)
+    } catch (err) {
+      if (err instanceof VoucherUnsureError) store.kvSet(key, JSON.stringify(voucher))
+      else store.kvDelete(key)
+      throw err
+    }
+    const saved = store.applyOrderVoucher(current, id, voucher, lineIndex, t, by)
+    store.kvDelete(key)
+    store.removeCachedVoucher(voucher.id)
+    return saved
+  }
+
   async function handle(req: TillRequest): Promise<TillResponse> {
     const url = new URL(req.path, 'http://localhost')
     const route = url.pathname
@@ -400,6 +453,8 @@ export function createTill(host: TillHost) {
         try { code = decodeURIComponent(vLookup[1]!) } catch { /* refused below */ }
         return { status: 200, body: { voucher: await lookupVoucher(files, config.apiUrl, code, fetchFn) } }
       }
+      const voucherList = /^\/api\/orders\/(\d+)\/vouchers$/.exec(route)
+      if (voucherList) return { status: 200, body: await orderVouchers(Number(voucherList[1])) }
       if (route === '/api/orders') {
         const day = url.searchParams.get('day')
         return { status: 200, body: store.ordersForDay(isDay(day) ? day : manilaDay(t)) }
@@ -541,21 +596,45 @@ export function createTill(host: TillHost) {
       }))
     }
 
-    const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel|items)$/.exec(route)
+    const standbyAction = /^\/api\/standby\/(\d+)\/(served|pay|cancel|items|voucher)$/.exec(route)
     if (standbyAction) {
       const id = Number(standbyAction[1])
-      if (standbyAction[2] === 'served') return done(store.setStandbyServed(id, Boolean(body.served), t))
-      if (standbyAction[2] === 'cancel') return done(store.cancelStandby(id))
+      // One at a time per order: a payment may be waiting for its voucher's answer, and must find the order as it left it.
+      const lock = `standby:${id}`
+      if (standbyAction[2] === 'served') return done(await oneAtATime(lock, async () => store.setStandbyServed(id, Boolean(body.served), t)))
+      if (standbyAction[2] === 'cancel') return done(await oneAtATime(lock, async () => store.cancelStandby(id)))
       if (standbyAction[2] === 'items') {
-        return done(await oneAtATime(body.checkoutKey, async () => {
+        return done(await oneAtATime(lock, () => oneAtATime(body.checkoutKey, async () => {
           store.refuseIfSaved(body)
           return store.addStandbyItems(menu(), id, body.lines, t)
+        })))
+      }
+      if (standbyAction[2] === 'voucher') {
+        return done(await oneAtATime(lock, async () => {
+          const voucher = body.voucher ? await kennkoVoucher(body.voucher) : null
+          return store.setStandbyVoucher(menu(), id, voucher, Number.isInteger(body.lineIndex) ? body.lineIndex : null, t)
         }))
       }
-      return done(store.settleStandby(menu(), id, body.payment ?? body, t, by, body.expectedTotalCentavos ?? null))
+      return done(await oneAtATime(lock, async () => {
+        const current = menu()
+        const payment = body.payment ?? body
+        const expected = body.expectedTotalCentavos ?? null
+        // Parked with a voucher: it is used up now, once the payment is known to be good.
+        const held = store.prepareStandby(current, id, payment, expected)
+        if (held?.voucherId) {
+          try {
+            await useVoucher(files, config.apiUrl, held.voucherId, by, `Applied on POS (${held.customerName || 'Counter'})`, fetchFn, store.standbyUseKey(id))
+          } catch (err) {
+            store.setStandbyUnsure(id, err instanceof VoucherUnsureError)
+            throw err
+          }
+          store.removeCachedVoucher(held.voucherId)
+        }
+        return store.settleStandby(current, id, payment, t, by, expected)
+      }))
     }
 
-    const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove|note|payment-method)$/.exec(route)
+    const customerAction = /^\/api\/orders\/(\d+)\/(customer|customer\/remove|stamp|cat|table|wall-remove|note|payment-method|voucher)$/.exec(route)
     if (customerAction) {
       const id = Number(customerAction[1])
       if (customerAction[2] === 'customer') return done(store.linkCustomer(id, body.code, t, by))
@@ -572,8 +651,11 @@ export function createTill(host: TillHost) {
         return done(store.dismissFromWall(id))
       }
       if (customerAction[2] === 'note') return done(store.setOrderNote(id, typeof body.note === 'string' ? body.note : '', t, by))
+      // One at a time with a voucher that is waiting for its answer: the payment and a void need the final total.
+      if (customerAction[2] === 'voucher') return done(await oneAtATime(`order:${id}`, () => applyOrderVoucher(id, body, t, by)))
       if (customerAction[2] === 'payment-method') {
-        return done(store.setOrderPaymentMethod(id, { method: body.method, tenderedCentavos: body.tenderedCentavos, ref: body.ref }, t, by))
+        return done(await oneAtATime(`order:${id}`, async () =>
+          store.setOrderPaymentMethod(id, { method: body.method, tenderedCentavos: body.tenderedCentavos, ref: body.ref }, t, by)))
       }
       if (customerAction[2] === 'cat') {
         return done(store.setOrderCat(id, body.catLook ?? null, typeof body.customerName === 'string' ? body.customerName : undefined,
@@ -588,7 +670,7 @@ export function createTill(host: TillHost) {
       if (orderAction[2] === 'advance') return done(store.advance(id, t, by))
       if (orderAction[2] === 'undo') return done(store.undo(id, t, by))
       const manager = await checkPin(req.client, body.managerPin, 'manager')
-      return done(store.voidOrder(id, body.reason, t, manager.staffId))
+      return done(await oneAtATime(`order:${id}`, async () => store.voidOrder(id, body.reason, t, manager.staffId)))
     }
 
     const onlineAction = /^\/api\/online\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(advance|stamp|void|note|payment-method)$/i.exec(route)

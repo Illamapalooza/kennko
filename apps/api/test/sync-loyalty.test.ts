@@ -13,6 +13,7 @@ import {
   customerUnlinked,
   orderCancelled,
   orderCreated,
+  orderVoucher,
   rewardUsed,
   seedDevice,
   seedStaff,
@@ -725,5 +726,108 @@ describe('stamp vouchers used at the till', () => {
     await api.push(token, [...events, orderCancelled({ orderId })])
     const [v] = await db.sql<{ use_key: string | null }[]>`select use_key from customer_vouchers where id = ${id}`
     expect(v!.use_key).toBeNull()
+  })
+
+  describe('put on a sale already rung up', () => {
+    const large = (over: Partial<Line> = {}) => latte({ size: 'L', basePriceCentavos: 20000, lineTotalCentavos: 20000, ...over })
+    const row = async (orderId: string) => (await db.sql`
+      select subtotal_centavos, discount_centavos, total_centavos, discount_label from orders where id = ${orderId}`)[0]!
+    const linesOf = (orderId: string) => db.sql<{ variant_code: string; quantity: number; line_total_centavos: number; options: number }[]>`
+      select variant_code, quantity, line_total_centavos,
+        (select count(*)::int from order_line_options o where o.line_id = l.id) as options
+      from order_lines l where order_id = ${orderId} order by variant_code desc`
+    const upsized = (orderId: string, voucherId: string, from: Line, to: Line, subtotal: number) => orderVoucher({
+      orderId, voucherId, upsize: { from, to }, discount: { label: '5th Stamp (KV-ABCDEF)', kind: 'amount', value: 2000 },
+      subtotalCentavos: subtotal, discountCentavos: 2000, totalCentavos: subtotal - 2000,
+      tenderedCentavos: subtotal - 2000, changeCentavos: 0,
+    })
+
+    test('the 5th drink itself becomes Large for the same total, and a void takes the stamp and the upsize back', async () => {
+      const c = await stampedCustomer(4)
+      const { orderId, events } = saleFor(c)
+      await api.push(token, [...events, stampAdded({ orderId })])
+      const id = voucherOf(await meOf(c), 5).id
+      expect((await use(id)).status).toBe(200)
+      const event = upsized(orderId, id, latte(), large(), 20000)
+      expect(answers(await api.push(token, [event]))).toEqual([['applied', null]])
+      expect(await row(orderId)).toEqual({ subtotal_centavos: 20000, discount_centavos: 2000, total_centavos: 18000, discount_label: '5th Stamp (KV-ABCDEF)' })
+      expect((await linesOf(orderId)).map((l) => ({ ...l }))).toEqual([{ variant_code: 'L', quantity: 1, line_total_centavos: 20000, options: 0 }])
+      expect((await meOf(c)).card).toMatchObject({ upsizeUsed: true })
+
+      await api.push(token, [orderCancelled({ orderId })])
+      const back = await meOf(c)
+      expect(back.card.stamps).toHaveLength(4)
+      expect(back.vouchers.filter((v: any) => v.status === 'active')).toEqual([])
+      // The next drink is the 5th again and earns it again.
+      const next = saleFor(c)
+      await api.push(token, [...next.events, stampAdded({ orderId: next.orderId })])
+      expect((await meOf(c)).vouchers.filter((v: any) => v.status === 'active' && v.stampMilestone === 5)).toHaveLength(1)
+    })
+
+    test('a voucher Kennko does not have changes nothing', async () => {
+      const { orderId, events } = saleFor(await stampedCustomer(1))
+      await api.push(token, events)
+      const before = await row(orderId)
+      expect(answers(await api.push(token, [upsized(orderId, '99999999-9999-4999-8999-999999999999', latte(), large(), 20000)]))).toEqual([['flagged', 'voucher_unknown']])
+      expect(await row(orderId)).toEqual(before)
+    })
+
+    test('one drink of a line of two gets its own line, add-ons included', async () => {
+      const c = await stampedCustomer(5)
+      const id = voucherOf(await meOf(c), 5).id
+      const oat = { id: oatId, name: 'Oat milk', priceCentavos: 2000 }
+      const from = latte({ quantity: 2, modifiers: [oat], lineTotalCentavos: 40000 })
+      const made = sale([latte({ quantity: 2, lineTotalCentavos: 36000 }), from])
+      const orderId = made.payload.orderId
+      await use(id)
+      const to = large({ modifiers: [oat], lineTotalCentavos: 22000 })
+      await api.push(token, [made])
+      expect(answers(await api.push(token, [upsized(orderId, id, from, to, 78000)]))).toEqual([['applied', null]])
+      expect((await linesOf(orderId)).map((l) => [l.variant_code, l.quantity, l.line_total_centavos, l.options]).sort()).toEqual([
+        ['L', 1, 22000, 1], ['M', 1, 20000, 1], ['M', 2, 36000, 0],
+      ])
+      const [sum] = await db.sql`select sum(line_total_centavos)::int as n from order_lines where order_id = ${orderId}`
+      expect(sum!.n).toBe(78000)
+    })
+
+    test('money off after the sale lowers the total, the payment and the points', async () => {
+      const c = await stampedCustomer(10)
+      const id = voucherOf(await meOf(c), 10).id
+      const { orderId, events } = saleFor(c)
+      await api.push(token, events)
+      const points = async () => (await db.sql`select coalesce(sum(delta), 0)::int as n from points_ledger where order_id = ${orderId}`)[0]!.n
+      expect(await points()).toBeGreaterThan(0)
+      await use(id)
+      await api.push(token, [orderVoucher({
+        orderId, voucherId: id, upsize: null, discount: { label: 'Free Drink', kind: 'amount', value: 18000 },
+        subtotalCentavos: 18000, discountCentavos: 18000, totalCentavos: 0, tenderedCentavos: 18000, changeCentavos: 18000,
+      })])
+      expect(await row(orderId)).toMatchObject({ total_centavos: 0 })
+      const [pay] = await db.sql`select amount_centavos, tendered_centavos, change_centavos from payments where order_id = ${orderId}`
+      expect({ ...pay }).toEqual({ amount_centavos: 0, tendered_centavos: 18000, change_centavos: 18000 })
+      expect(await points()).toBe(0)
+    })
+
+    test('one the website cannot use still gives the voucher back when the sale is void, and never blocks the till', async () => {
+      const c = await stampedCustomer(5)
+      const id = voucherOf(await meOf(c), 5).id
+      const { orderId, events } = saleFor(c)
+      await use(id)
+      const wrong = upsized(orderId, id, latte(), large(), 99000)
+      expect(answers(await api.push(token, [...events, wrong]))).toEqual([['applied', null], ['applied', null], ['flagged', 'totals_differ']])
+      expect(await row(orderId)).toMatchObject({ total_centavos: 18000, discount_centavos: 0 })
+      expect(answers(await api.push(token, [orderCancelled({ orderId })]))).toEqual([['applied', null]])
+      expect(voucherOf(await meOf(c), 5)).toMatchObject({ id, status: 'active' })
+    })
+
+    test('a sale cancelled in admin first gives the voucher back', async () => {
+      const c = await stampedCustomer(5)
+      const id = voucherOf(await meOf(c), 5).id
+      const { orderId, events } = saleFor(c)
+      await api.push(token, [...events, orderCancelled({ orderId })])
+      await use(id)
+      expect(answers(await api.push(token, [upsized(orderId, id, latte(), large(), 20000)]))).toEqual([['applied', 'already_cancelled']])
+      expect(voucherOf(await meOf(c), 5)).toMatchObject({ id, status: 'active' })
+    })
   })
 })

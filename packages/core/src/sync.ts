@@ -38,6 +38,7 @@ export type SyncEventKind =
   | 'order.cancelled'
   | 'order.note'
   | 'order.payment_method'
+  | 'order.voucher'
   | 'shift.opened'
   | 'shift.closed'
   | 'cash.moved'
@@ -71,6 +72,20 @@ export type CounterOrderPayload = {
   voucherId?: string
 }
 
+/** A voucher put on a counter sale after it was rung up. The sums are the whole order's, as they are from now on. */
+export type OrderVoucherPayload = {
+  orderId: string
+  voucherId: string
+  /** The drink made Large, or null when no line changed. */
+  upsize: { from: PricedLine; to: PricedLine } | null
+  discount: Discount
+  subtotalCentavos: number
+  discountCentavos: number
+  totalCentavos: number
+  tenderedCentavos: number | null
+  changeCentavos: number | null
+}
+
 export type SyncEvent = { id: string; seq: number; occurredAt: string; staffId: string | null } & (
   | { kind: 'order.created'; payload: CounterOrderPayload }
   | { kind: 'order.prep_status'; payload: { orderId: string; to: PrepStatus } }
@@ -86,6 +101,7 @@ export type SyncEvent = { id: string; seq: number; occurredAt: string; staffId: 
         reference: string | null
       }
     }
+  | { kind: 'order.voucher'; payload: OrderVoucherPayload }
   | { kind: 'shift.opened'; payload: { shiftId: string; openingFloatCentavos: number } }
   | { kind: 'shift.closed'; payload: { shiftId: string; countedCentavos: number; expectedCentavos: number; note: string } }
   | { kind: 'cash.moved'; payload: { id: string; shiftId: string; kind: 'in' | 'out'; amountCentavos: number; reason: string } }
@@ -473,6 +489,8 @@ export function eventSummary(kind: string, payload: unknown): EventSummary {
       return say(isStr(p.note) ? (p.note ? `Note: ${p.note}` : 'Note cleared') : null)
     case 'order.payment_method':
       return say(isStr(p.method) ? `Payment changed to ${p.method}` : null)
+    case 'order.voucher':
+      return say(isObj(p.discount) && isStr(p.discount.label) ? `Voucher added: ${p.discount.label}` : null, p.discountCentavos)
     case 'shift.opened':
       return say('Shift opened', p.openingFloatCentavos)
     case 'shift.closed':
