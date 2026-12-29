@@ -1,0 +1,262 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Kennko · Commander room</title>
+<style>
+*{box-sizing:border-box}body{background:#edf1f7;color:#10223c;font:14px/1.4 system-ui;margin:0}button,input,select,textarea{font:inherit;border:1px solid #ccd5df;border-radius:9px;background:white;color:inherit;padding:8px 11px;font-weight:650;cursor:pointer}button:hover{border-color:#05f;background:#e7efff;color:#172a53}button:disabled{opacity:.4;cursor:default}button.primary{background:#05f;color:white;border-color:#05f}button.primary:hover{background:#1643ad}nav,header,.row{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}header{padding:14px 1.5vw}header strong{font-size:22px;color:#05f;letter-spacing:-1px;margin-right:12px}header b{font-size:18px}small{font-size:11px;letter-spacing:1px;font-weight:750;text-transform:uppercase}h2,h3,p{margin:0}h2{font-size:20px}#table{display:grid;grid-template-columns:minmax(225px,21fr) minmax(530px,58fr) minmax(225px,21fr);gap:14px;padding:0 1.5vw;height:calc(100vh - 109px);min-height:590px}
+.rail{display:grid;grid-auto-rows:1fr;gap:10px;min-height:0}.pad{border:1px solid #d4dce9;border-top:4px solid var(--c);border-radius:15px;background:white;padding:10px;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px}
+.pad h3{color:var(--c);font-size:16px}.pad button{font-size:13px;padding:5px 8px}.pad .row:last-child{margin-top:auto}.pad button:first-child{flex:1}.pad .hand{display:flex;gap:4px;flex-wrap:wrap;overflow:auto;flex:1;min-height:0;align-content:flex-start}
+.pad .hand button{font-size:12px;padding:4px 6px;line-height:1.2;flex:1 0 40%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+.pad.live{box-shadow:0 0 0 2px var(--c)}.rail .pad .hand button{max-width:49%}
+.pad small{color:#617389}.pad .hand button.land{background:#f0f7eb}
+#board{display:flex;flex-direction:column;min-height:0;gap:12px;background:radial-gradient(ellipse at 48% 50%,#286053,#0e312f);border-radius:20px;padding:15px;color:#f8fcf9}
+#board button{color:white;background:#ffffff0c;border:1px solid #ffffff35;font-size:13px;padding:6px 9px}
+#board button:hover{background:#ffffff26}#board button.pass{color:#243426;background:#ffe098}
+#zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(135px,1fr);gap:9px;flex:1;min-height:0;overflow:auto}
+.zone{border:1px solid #ffffff38;border-radius:13px;overflow:auto;background:#ffffff05;padding:11px;scrollbar-width:thin}.zone.active{border-color:#f6d082;background:#ffffff0c;box-shadow:inset 0 0 0 1px #f6d082}.zone.out{opacity:.6}
+.zone h3{font-size:18px}.zone .row{gap:5px}.dot{display:inline-block;width:12px;height:12px;background:var(--c);border:2px solid #ffffffb5;border-radius:50%;margin-right:6px}
+.zone small{font-size:11px;color:#c1ddd7;letter-spacing:.4px}.zone .meta{font-size:12px;color:#c1ddd7;margin:5px 0}
+#board .zone .commander{color:#ffe6a7;text-align:left;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.field{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+#board .field button{background:#f8f6e8;color:#1f372d;text-align:left;font-size:12px;overflow-wrap:anywhere}#board .field .tapped{background:#b0c8c1}
+#event{color:#d3e7e1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}footer{padding:9px 1.5vw;font-size:13px;color:#465e72}
+.display #table{display:block}.display .rail{display:none}.display #board{height:100%}.display #zones{grid-template-columns:repeat(3,minmax(0,1fr))}
+.display .zone h3{font-size:26px}.display .zone .meta,.display .zone small,.display #board button{font-size:16px}
+dialog{color:#10223c;border:none;border-radius:18px;width:min(520px,96vw);padding:20px;max-height:93dvh;overflow:auto}dialog::backdrop{background:#071530b0;backdrop-filter:blur(4px)}
+dialog h2{overflow-wrap:anywhere;max-width:80%}dialog p,.note{margin:12px 0;color:#496077}
+#phone{margin:auto;max-width:520px;padding:12px}#phone .box,.box{border:1px solid #d1dbe6;border-radius:14px;background:white;margin:10px 0;padding:13px}.suite{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.list{max-height:42vh;overflow:auto}.list button,.line{width:100%;text-align:left;display:block;margin:5px 0;overflow-wrap:anywhere}
+textarea,input,select{width:100%;margin:8px 0;font-weight:400}textarea{height:180px}.box .row,.meter{margin:7px 0}.meter button{min-width:42px}
+img{width:200px;display:block;margin:8px auto}a{color:#05f;overflow-wrap:anywhere}
+#notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#13233d;color:white;padding:12px 20px;border-radius:12px;z-index:9}
+[hidden]{display:none!important}
+@media(max-width:650px){#phone button,dialog button{min-height:44px}#phone,dialog,input,textarea{font-size:16px}h2{font-size:19px}}
+.painting{display:block;position:relative;background-position:center;background-size:cover;border-radius:7px;overflow:hidden;aspect-ratio:5/3}
+.painting i{position:absolute;inset:9% 0 3%;background-position:center bottom;background-size:contain;background-repeat:no-repeat;image-rendering:pixelated;filter:drop-shadow(0 3px 1px #12193388)}
+.printcard{margin:14px auto;padding:14px;border-radius:17px;max-width:290px;background:#123437;color:#fff9df;border:4px double #dcc384;box-shadow:0 6px 14px #25495227;display:grid;gap:10px;text-align:center}
+.printcard .row b{font:700 21px Georgia}.printcard .stat{font-size:13px;color:#f9df98}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.album button{padding:5px;overflow:hidden;font-size:12px}.album b{display:block;margin:5px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0;flex:1}
+.tiles .tile{padding:3px;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:2px}
+.tiles .tile .painting{aspect-ratio:auto;min-height:34px;width:100%;height:100%}.tiles .tile span{font-size:12px}
+.auto.pad{gap:5px;padding:7px 9px}
+.auto.pad .tile{min-height:53px}
+.tile.dim{opacity:.62}
+dialog .tiles,#phone .tiles{grid-auto-rows:130px;margin-bottom:12px}
+.reveal{display:flex;gap:10px;align-items:center;font-size:13px}.reveal .painting{width:36%;max-width:180px;flex:none}
+.zone.duel{display:flex;flex-direction:column;justify-content:center}
+.zone.duel .meta{margin:6px 0}
+.pad .hand button:has(.painting){padding-left:0}.hand button .painting,.line .painting,#board button .painting{vertical-align:middle;display:inline-block;width:24px;margin:0 6px 0 3px}
+#board .field button .painting,.line .painting{width:55px}
+header nav button{font-size:13px;padding:7px 9px}
+@media(max-width:600px){.album{grid-template-columns:1fr 1fr}}
+</style>
+<div id=root>Connecting to Kennko…</div><dialog id=pop></dialog><div id=notice hidden></div>
+<script>
+const $=id=>document.getElementById(id),pop=$('pop'),names=['Blue','Amber','Jade','Violet','Rose','Slate'],colors=['#1859d2','#ac5808','#098262','#7448bd','#bc345b','#506179']
+const zones={hand:'Hand',field:'Battlefield',command:'Command zone',stack:'Stack',grave:'Graveyard',exile:'Exile',deck:'Library'}
+const esc=s=>String(s).replace(/[&<>"']/g,b=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[b]))
+const btn=(label,a,p=-1,x='',cls='')=>'<button data-a="'+a+'" data-p="'+p+'" data-x="'+esc(x)+'" class="'+cls+'">'+label+'</button>'
+let g,display=false,menu=null,chain=Promise.resolve(),busy=0,timer
+const own=p=>g.admin?g.connected[p]==='open'&&!display:g.seat===p
+function warn(msg){
+ const d=pop.open?$('problem'):$('notice');d.textContent=msg;d.hidden=false;clearTimeout(timer);timer=setTimeout(()=>d.hidden=true,4000)
+}
+function request(data={}){
+ busy++
+ const task=chain.then(async()=>{
+  const res=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const reply=await res.json()
+  if(!res.ok)throw Error(reply.error)
+  if(!reply.people){
+   if(g&&String(reply.connected)!==String(g.connected)){g.connected=reply.connected;render()}
+   return
+  }
+  if(g&&g.arena&&reply.turn!==g.turn)shut()
+  if(g&&g.seat!==reply.seat&&!reply.admin){pop.close();menu=null}
+  if(g&&reply.admin&&g.join&&g.seat>=0&&reply.connected[g.seat]!=='open'&&menu!=='phones')shut()
+  g=reply;render()
+ })
+ chain=task.catch(e=>warn(e.message)).finally(()=>busy--)
+ return task
+}
+function call(op,p=-1,extra={}){return request({op,p,...extra})}
+function move(p,action,args={}){return call('act',p,{revision:g.version,move:{action,...args}})}
+function show(title,body){
+ pop.innerHTML='<div class=row><h2>'+esc(title)+'</h2>'+btn('Close','close')+'</div>'+body+'<p id=problem hidden></p>'
+ if(!pop.open)pop.showModal()
+}
+function shut(){menu=null;pop.close()}
+pop.oncancel=()=>menu=null
+/*ART*/
+function named(p){return '<span class=dot style="--c:'+colors[p]+'"></span>'+names[p]}
+const cardBtn=(p,z,c,cls='')=>btn(pic(c.name)+(c.tap?'↷ ':'')+esc(c.name)+(c.n?' +'+c.n:''),'card',p,z+':'+c.id,cls)
+function pad(u,p){
+ if(g.arena)return arenaPad(u,p)
+ const free=own(p),turn=g.active===p
+ return '<div style="--c:'+colors[p]+'" class="pad '+(turn?'live':'')+'"><div class=row><h3>'+names[p]+' · '+u.life+' ♥</h3><small>'+(free?'Seat '+(p+1):g.connected[p])+'</small></div>'+
+ (g.demo?'<div class=hand>'+g.demo[p].map(c=>cardBtn(p,'hand',c,c.name==='Forest'?'land':'')).join('')+'</div>':'<div class=note>'+u.handSize+' in hand · '+u.librarySize+' in library</div>')+
+ '<div class=row>'+(free?btn('Control','control',p,'','primary')+btn('Draw','draw',p)+(turn?btn('Pass','pass',p):''):btn('Phone connected','phones'))+'</div></div>'
+}
+function board(u,p){
+ if(g.arena)return arenaZone(u,p)
+ return '<div class="zone '+(u.out?'out':p===g.active?'active':'')+'"><div class=row><h3>'+named(p)+' · '+u.life+' ♥</h3><small>'+(u.out?'Out':u.handSize+' hand · '+u.librarySize+' deck')+'</small></div>'+
+ '<div class=meta>Mana '+u.mana+' · Poison '+u.poison+' · Cmd dmg '+u.damage+'</div>'+
+ u.command.map(c=>cardBtn(p,'command',c,'commander')).join('')+
+ '<div class=field>'+u.field.map(c=>cardBtn(p,'field',c,c.tap?'tapped':'')).join('')+
+ (u.grave.length?btn('Grave '+u.grave.length,'zone',p,'grave'):'')+(u.exile.length?btn('Exile '+u.exile.length,'zone',p,'exile'):'')+'</div></div>'
+}
+function hand(p){
+ if(g.arena)return arenaHand(p)
+ const u=g.people[p]
+ return '<div class="row meter"><h2>'+named(p)+' · '+u.life+' ♥</h2><nav>'+btn('−','minus',p,'life')+btn('+','plus',p,'life')+'</nav></div>'+
+ '<p class=note>Turn '+g.turn+' · '+names[g.active]+' · '+u.librarySize+' in library</p>'+
+ '<div class=suite>'+btn('Draw','draw',p,'','primary')+(p===g.active?btn('Pass turn','pass',p):btn('Shared board','public'))+btn('Untap all','untap',p)+btn('Counters','counters',p)+'</div>'+
+ '<small>Hand · '+u.handSize+'</small>'+(u.hand||[]).map(c=>cardBtn(p,'hand',c,'line')).join('')+
+ '<div class=suite>'+Object.keys(zones).filter(z=>z!=='hand').map(z=>btn(zones[z]+' · '+u[z].length,'zone',p,z)).join('')+btn('Token','token',p)+btn('Redraw 7','redraw',p)+btn('Load deck','import',p)+btn('Save list','export',p)+'</div>'
+}
+function render(){
+ const top='<header><div><strong>kennko</strong><b>'+(g.arena?'Night Market':'Commander')+'</b></div>'
+ const count=g.connected.filter(x=>x!=='open').length
+ if(g.admin){
+ document.body.className=display?'display':''
+ const head=top+'<nav><small>'+(g.join?count+' phones connected':'Mac rehearsal')+'</small>'+btn(display?'Show controls':'Board only','display')+(g.forgeHost&&!g.arena?btn('Network Rooms','network',-1,'','primary')+btn('Card studio','create')+btn('Battlefield','studio')+btn('Forge','forge',-1,'','primary'):'')+btn('Gallery','gallery',-1,g.arena?'cats':'lands')+btn('Undo','undo')+btn('New table','reset')+btn(g.join?'Join QR · '+count:'Connect phones','phones',-1,'','primary')+'</nav></header>'
+ const split=Math.ceil(g.people.length/2)
+ const middle=g.arena?'<section id=board><div class=row><h2>'+ (g.end||'Round '+g.turn+' / 9')+'</h2><nav>'+btn('Rules','guide')+btn('Battle log','log')+(g.admin&&!display&&!g.end?btn('Auto-play round','auto',-1,'','pass'):'')+'</nav></div><div id=zones>'+g.people.map(board).join('')+'</div><div id=event>'+(g.end||g.people.filter(u=>u.ready).length+' locked · Attacks go to the next active seat')+'</div></section>':'<section id=board><div class=row><h2>Turn '+g.turn+' · '+names[g.active]+'</h2><nav>'+btn('Log','log')+btn('Stack · '+g.people.flatMap(u=>u.stack).length,'stack')+(own(g.active)?btn('Pass turn →','pass',g.active,'','pass'):'')+'</nav></div><div id=zones>'+g.people.map(board).join('')+'</div><div id=event>'+esc(g.log[0])+'</div></section>'
+ const pads=g.people.map(pad)
+ $('root').innerHTML=head+'<div id=table><div class=rail>'+pads.slice(0,split).join('')+'</div>'+middle+'<div class=rail>'+pads.slice(split).join('')+'</div></div><footer>'+ (display?'Public view · No hands displayed':g.join?'Use Control for unclaimed seats. Board only hides Mac controls.':'All hands visible for testing · Choose a card or open the full hand.')+' &nbsp; · &nbsp; '+(g.arena?'Automatic combat':'Assisted play')+' · Saved on Mac</footer>'
+ }else{
+ const p=g.seat
+ $('root').innerHTML='<main id=phone>'+top+'</header>'+(p>=0&&g.forgeActive?btn('Join Forge match','enterForge',p,'','primary'):'')+(p<0?'<h2>Choose your seat</h2><p class=note>Match your color on the Mac. One seat per phone.</p><div class=suite>'+g.people.map((u,i)=>g.connected[i]==='open'?btn(named(i),'join',i):'<button disabled>'+names[i]+' · Taken</button>').join('')+'</div>':'<div class=box>'+hand(p)+'</div><nav>'+btn('Board','public')+(g.arena?btn('Gallery','gallery',-1,'cats'):btn('Stack','stack'))+btn('Leave seat','leave')+'</nav>')+'</main>'
+ }
+ if(pop.open&&menu==='phones')phones()
+ if(pop.open&&menu==='control'&&g.admin){
+  if(g.seat<0||display)shut()
+  else{const at=pop.scrollTop;show('Seat '+(g.seat+1),hand(g.seat));pop.scrollTop=at}
+ }
+}
+function phones(){
+ menu='phones'
+ show('Phone controllers',g.join?'<div style="text-align:center"><img alt="Scan to join" src="'+g.qr+'"><br><a href="'+esc(g.join)+'" target="_blank">'+esc(g.join)+'</a></div><p>Scan with each phone on this Wi-Fi. Pick a free color. Close this panel to see the board.</p>'+
+ g.connected.map((s,p)=>'<div class=row style="padding:4px 0">'+named(p)+' · '+s+(s==='open'?'':btn('Release','release',p))+'</div>').join('')+'<hr>'+btn('Disconnect phones & rehearse','disable'):
+ '<p>Enable a temporary room on trusted Wi-Fi. Anyone with the link can claim an open seat and see its hand. Each phone controls one color. The Mac switches to board only.</p><p>The current cards and scores carry over. Start a new table first if the players saw the rehearsal hands.</p>'+btn('Enable Wi-Fi room','enable',-1,'','primary'))
+}
+async function control(p){
+ if(!g.admin)return shut()
+ if(!own(p))return
+ if(g.seat!==p)await call('view',p)
+ if(!own(p)||g.seat!==p)return
+ menu='control';show('Seat '+(p+1),hand(p))
+}
+function counter(p,k,t,v,source){
+ return '<div class="row meter"><b>'+t+' · '+v+'</b><nav>'+btn('−','minus',p,source??k)+btn('+','plus',p,source??k)+'</nav></div>'
+}
+function counters(p){
+ const u=g.people[p]
+ show(names[p]+' · Trackers',['life','mana','poison','casts'].map(k=>counter(p,k,k.toUpperCase(),u[k])).join('')+'<hr><b>Commander damage received</b>'+u.sources.map((n,i)=>i===p?'':counter(p,null,'From '+names[i],n,i)).join('')+'<hr>'+btn(u.out?'Rejoin turn order':'Skip seat in turn order','out',p))
+}
+function inspect(p,x){
+ const [z,id]=x.split(':'),u=g.people[p],c=(u[z]||g.demo?.[p]||[]).find(c=>c.id===id)
+ if(!c)throw Error('Reopen this card from its current zone.')
+ show(c.name,printCard(c)+'<small>'+names[p]+' · '+zones[z]+'</small>'+(own(p)?'<div class=suite>'+(z==='field'?btn(c.tap?'Untap':'Tap','tap',p,x,'primary')+btn('Counters · '+c.n,'marker',p,x)+(c.tap?'':btn('Resolve','effect',p,x)):'')+Object.keys(zones).filter(k=>k!==z).map(k=>btn(k==='deck'?'Library top':zones[k],'move',p,x+':'+k,k==='field'?'primary':'')).join('')+btn('Library bottom','move',p,x+':bottom')+(c.token?btn('Remove token','move',p,x+':remove'):'')+'</div>':'<p>Controlled by '+names[p]+'.</p>'))
+}
+async function handle(a,p,x){
+ if(a==='print')return printSheets(x)
+ const prior=menu
+ menu=null
+ if(a==='close')return shut()
+ if(a==='control')return control(p)
+ if(a==='display'){display=!display;shut();render();return}
+ if(a==='network'){
+  if(g.join)return show('Network Rooms','<p>Disconnect the current manual room before opening Commander. Your manual save stays on this Mac.</p>'+btn('Connect phones','phones'))
+  if(g.forgeActive){location.href=location.pathname+'/studio';return}
+  return show('Kennko Tabletop','<p>Choose a game, then host a Network Room for your phones.</p>'+btn('Bloomburrow · 2–6 players','roomIntro')+btn('Commander · 6 players','roomCommander',-1,'','primary')+'<p>Hosting on this Mac keeps your manual table saved separately.</p>')
+ }
+ if(a==='roomIntro'||a==='roomCommander'){
+  location.href=location.pathname+'/create?room='+(a==='roomIntro'?'intro':'commander')+'#seats'
+  return
+ }
+ if(a==='create'){location.href=location.pathname+'/create';return}
+ if(a==='studio'){location.href=location.pathname+'/studio';return}
+ if(a==='forge')return show('Commander with Forge','<p>Start a separate match using this table’s deck lists. The shared Forge library refreshes on launch. Your manual save stays here.</p><p>Use trusted Wi-Fi. Forge listens on all interfaces with a reusable invite link. Keep private hands off the projector.</p>'+btn(g.forgeActive?'Open Forge':'Start Forge','startForge',-1,'','primary')+(g.forgeActive?btn('Stop Forge','stopForge'):g.join?'':btn('Rehearse '+g.people.length+' on Mac','rehearse'))+'<p><b>Mac rehearsal</b> opens one private Chrome window per player and selects their decks. On Blue, press Play.</p><p><b>Phone game</b> · Start Forge, enter the host name, then Play with Friends → Constructed → Format → Commander. Choose the player count and bring guests in from Connect phones. Each player uses Change deck → Kennko color → Use this deck → Press when ready.</p><p>Stopping the Kennko Wi-Fi room does not disconnect Forge. Use Stop Forge to end the match.</p>')
+ if(['startForge','stopForge','enterForge','rehearse'].includes(a)){
+  if(a==='stopForge'&&!confirm('End the Forge session for everyone?'))return
+  const w=['stopForge','rehearse'].includes(a)?null:window.open('','_blank')
+  if(w){w.opener=null;w.document.body.textContent='Opening Forge…'}
+  show('Forge','<p>Waiting for the local engine…</p>')
+  try{
+   const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:a==='startForge'?'forge':a==='enterForge'?'forgeSeat':a})})
+   const data=await r.json()
+   if(data.error)throw Error(data.error)
+   if(a==='stopForge')return shut()
+   if(a==='rehearse')return show('Mac rehearsal','<p>'+(data.ready?'Go to Blue and press Play. Switch Chrome windows to answer each player’s prompts.':'Automatic setup paused. Finish choosing Commander, players and decks in Forge.')+'</p>'+btn('Stop Forge','stopForge'))
+   const url=data.local||data.url
+   if(!url)throw Error('Host must start Forge first.')
+   if(w)w.location.replace(url)
+   show('Forge Web','<p><a id=forgeSeat href="'+esc(url)+'" target="_blank" rel="noreferrer">Open player window</a></p><p>Keep a Forge window open. The server closes after 15 seconds without players.</p>'+(g.admin?'<p>Use Connect phones, then have each player claim a color and tap Join Forge match. Choose the matching Kennko deck in Forge.</p>'+btn('Connect phones','phones')+btn('Stop Forge','stopForge'):''))
+  }catch(e){w?.close();show('Forge',esc(e.message))}
+  return
+ }
+ if(a==='phones')return phones()
+ if(a==='enable'){await call('enable');display=true;render();return phones()}
+ if(a==='disable'){await call('disable');display=false;shut();render();return}
+ if(a==='join'||a==='leave'){await call(a,p);return shut()}
+ if(a==='release'){await call(a,p);return phones()}
+ if(a==='undo'){if(!g.canUndo)throw Error('No earlier action in this session.');return call('undo')}
+ if(a==='guide')return guide()
+ if(a==='gallery')return gallery(x)
+ if(a==='enlarge')return show('Illustration',printCard(x==='cats'?roster[p]:{name:references[p]})+btn('Back to gallery','gallery',-1,x))
+ if(a==='choose'){
+   const u=g.people[p], c=(u.hand||g.demo[p]).find(c=>c.id===x)
+   return show('Choose a card',printCard(c)+'<p>Target · '+names[u.target]+' · You have '+u.mana+' charge.</p>'+(costly(c,u)?'Not enough charge. Pick another card or rest.':btn('Lock '+c.name,'pick',p,x,'primary')))
+ }
+ if(a==='rest'||a==='pick'){await move(p,a,{id:x,round:g.turn});return shut()}
+ if(a==='auto'){await call('auto',-1,{revision:g.version});return}
+ if(a==='effect'){
+  const inputs=['Attack','Guard','Heal self','Draw'].map((t,i)=>'<label>'+t+'<input type=number id=val'+i+' min=0 max=99 value=0></label>').join('')
+  return show('Resolve action','<p>Enter the agreed values. The source taps, guard reduces incoming damage, and healing and draws apply to your seat.</p><select id=target>'+g.people.map((u,i)=>u.out?'':'<option value="'+i+'" '+(i===(p+1)%g.people.length?'selected':'')+'>'+names[i]+'</option>').join('')+'</select><div class=suite>'+inputs+'</div>'+btn('Apply','resolve',p,x,'primary'))
+ }
+ if(a==='resolve'){
+  const [hit,guard,heal,draw]=[0,1,2,3].map(i=>Number($('val'+i).value))
+  await move(p,'effect',{id:x.split(':')[1],hit,guard,heal,draw,target:Number($('target').value)})
+  return shut()
+ }
+ if(a==='reset')return show('New table','<p>Resets the game and clears undo history. Disconnect phones first.</p><select id=size>'+[2,3,4,5,6].map(n=>'<option value="'+n+'" '+(n===g.people.length?'selected':'')+'>'+n+' players</option>').join('')+'</select><p><b>Night Market</b> · Automated Kennko card effects and simultaneous combat.</p>'+btn('Start automatic battle','new',-1,'arena','primary')+'<p><b>Commander companion</b> · Players decide effects. Resolve applies the numbers.</p><div class=suite>'+(g.arena?'':btn('Keep lists','new',-1,'same'))+btn('New green lists','new',-1,'green')+'</div>')
+ if(a==='new'){await call('reset',-1,{count:+$('size').value,keep:x==='same',format:x});return shut()}
+ if(a==='log')return show('Public actions',g.log.map(t=>'<p>'+esc(t)+'</p>').join(''))
+ if(a==='public'&&g.arena)return show('Battlefield',g.people.map(board).join(''));
+ if(a==='public')return show('Shared table',g.people.map((u,i)=>'<div class=box><b>'+named(i)+' · '+u.life+' ♥</b><p>'+u.handSize+' in hand · '+u.librarySize+' in library</p>'+[...u.command,...u.field].map(c=>esc(c.name)+(c.tap?' ↷':'')).join(' · ')+'</div>').join(''))
+ if(a==='stack')return show('Stack · Latest first',g.people.flatMap((u,i)=>u.stack.map(c=>({c,i}))).sort((a,b)=>b.c.seq-a.c.seq).map(({c,i})=>btn(names[i]+' · '+esc(c.name),'card',i,'stack:'+c.id,'line')).join('')||'<p>Empty stack</p>')
+ const u=g.people[p]
+ if(a==='card')return inspect(p,x)
+ if(a==='zone')return show(names[p]+' · '+zones[x],(x==='deck'?'<p>Top card first. Shuffle after searching if needed.</p>'+btn('Shuffle','shuffle',p)+'<input id=search placeholder="Find a card">':'')+'<div class=list>'+ (u[x].map(c=>cardBtn(p,x,c)).join('')||'Empty zone')+'</div>')
+ if(a==='counters')return counters(p)
+ if(a==='plus'||a==='minus'){
+ const delta=a==='plus'?1:-1
+ if(/^\d+$/.test(x))await move(p,'damage',{source:+x,delta});else await move(p,'counter',{key:x,delta})
+ if(prior==='control')return control(p)
+ if(pop.open)counters(p)
+ return
+ }
+ if(a==='marker'||a==='up'||a==='down'){
+ const id=x.split(':')[1]
+ if(a!=='marker')await move(p,'marker',{id,delta:a==='up'?1:-1})
+ const c=g.people[p].field.find(c=>c.id===id)
+ return show(c.name,btn('−','down',p,x)+' '+c.n+' '+btn('+','up',p,x))
+ }
+ if(a==='redraw')return show('Redraw 7?', '<p>Shuffle your hand into the library and draw seven cards.</p>'+btn('Confirm redraw','redraw7',p))
+ if(a==='token')return show('Add token','<input id=title maxlength=60 placeholder="Name and stats">'+btn('Create','place',p))
+ if(a==='import')return show('Replace this seat’s deck','<p>Use a plain text deck list with the commander first, followed by 99 cards. Loading resets this player.</p><input type=file id=file accept=".txt,.dec"><textarea id=list placeholder="1 Commander name&#10;38 Forest&#10;…"></textarea>'+btn('Load 100 cards','load',p))
+ if(a==='export'){const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([u.list.map(n=>'1 '+n).join('\n')]));link.download=names[p]+'-deck.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);return}
+ if(a==='move'){const [from,id,to]=x.split(':');await move(p,a,{from,id,to})}
+ else if(a==='tap')await move(p,a,{id:x.split(':')[1]})
+ else if(a==='load')await move(p,'import',{text:$('list').value})
+ else if(a==='place')await move(p,'token',{text:$('title').value})
+ else await move(p,a==='redraw7'?'redraw':a)
+ if(prior==='control'&&a!=='pass')return control(p)
+ shut()
+}
+document.onclick=e=>{const b=e.target.closest('button[data-a]');if(b)handle(b.dataset.a,+b.dataset.p,b.dataset.x).catch(e=>warn(e.message))}
+pop.oninput=e=>{if(e.target.id==='search')pop.querySelectorAll('.list button').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(e.target.value.toLowerCase()))}
+pop.onchange=async e=>{if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];if(f.size>50000)return warn('Choose a smaller text file.');$('list').value=await f.text()}}
+function poll(){if(!busy)request({op:'poll',forgeActive:g?.forgeActive,revision:g?.version,seat:g?.seat,p:g?.admin&&!display?g.seat:-1}).catch(()=>{})}
+poll();setInterval(poll,750)
+</script>

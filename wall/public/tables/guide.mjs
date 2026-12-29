@@ -28,6 +28,16 @@ const GUIDES = {
     ["Guess a square", "Yellow is a hit, and you shoot again. A white dot is a miss, and the turn passes.", () => still("sea", (s) => { const i = s.sea[1].indexOf(0), m = s.sea[1].indexOf(-1); return { ready: [true, true], shot: [range(64).map((x) => (x === i || x === m ? 1 : 0)), Array(64).fill(0)] }; })],
     ["Sink all four", "A sunk boat turns pink. Sink the whole fleet first to win.", () => still("sea", (s) => ({ ready: [true, true], shot: [s.sea[1].map((x) => (x === 0 || x === 3 ? 1 : 0)), Array(64).fill(0)] }))],
   ],
+  catbattle: [
+    ["Build a trio", "The host picks Classic, Blitz or Overdrive before either team locks. Keep your trio or tap a checked cat to swap it.", () => still("catbattle", {})],
+    ["Tap one cat in secret", "Both moves happen together. Kape deals 2 and gains 1 energy. Biko spends 2 to deal 4. Without Kape or Latte you recharge 1 per round.", () => still("catbattle", { draft:false, round:4, last:[0,2], energy:[2,0], damage:[4,2], hp:[4,6] })],
+    ["Protect your health", "Mochi blocks, then rests one round. Win by knockout or lead after 9 rounds, 5 in Blitz. Overdrive gives extra energy.", () => still("catbattle", { draft:false, round:3, last:[1,2], energy:[2,0], damage:[0,0], hp:[8,8] })],
+  ],
+  shift: [
+    ["Choose in secret", "Tap one of three cards on your phone. Your choice locks until both players are ready.", () => secret("Your opening hand", "Pick one", ["Brew", "Pour", "Serve"])],
+    ["Read the reveal", "Brew beats Serve. Serve beats Pour. Pour beats Brew. Same move means no stars.", () => still("shift", { last: [1, 0], points: [1, 0], round: 2, note: "Mochi wins a star" })],
+    ["Race to five", "The played card refills automatically. First to five stars wins. After nine rounds the higher score wins, or you draw.", () => still("shift", { last: [0, 2], points: [5, 2], round: 8, note: "Brew beats Serve", over: "Mochi wins!" })],
+  ],
   memory: [
     ["Flip two cards", "Everyone sees what you flip, so watch every turn.", () => still("memory", { c: range(20).map((i) => i >> 1), up: [1, 6] })],
     ["Find a pair", "Keep it and go again. If they don't match, the next cat plays.", () => still("memory", { c: range(20).map((i) => i % 10), got: range(20).map((i) => (i % 10 === 3 ? 0 : i % 10 === 5 ? 1 : -1)) })],

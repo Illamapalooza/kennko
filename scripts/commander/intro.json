@@ -1,0 +1,493 @@
+{
+  "cards": [
+    {
+      "name": "Volcanic Dragon",
+      "type": "Creature",
+      "mana": "4 R R",
+      "stats": "4/4",
+      "ref": "https://api.scryfall.com/cards/named?exact=Volcanic%20Dragon&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Raging Goblin",
+      "type": "Creature",
+      "mana": "R",
+      "stats": "1/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Raging%20Goblin&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Goblin Piker",
+      "type": "Creature",
+      "mana": "1 R",
+      "stats": "2/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Goblin%20Piker&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Nest Robber",
+      "type": "Creature",
+      "mana": "1 R",
+      "stats": "2/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Nest%20Robber&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Goblin Shortcutter",
+      "type": "Creature",
+      "mana": "1 R",
+      "stats": "2/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Goblin%20Shortcutter&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Hill Giant",
+      "type": "Creature",
+      "mana": "3 R",
+      "stats": "3/3",
+      "ref": "https://api.scryfall.com/cards/named?exact=Hill%20Giant&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Shock",
+      "type": "Instant",
+      "mana": "R",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Shock&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Lightning Strike",
+      "type": "Instant",
+      "mana": "1 R",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Lightning%20Strike&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Byrke, Long Ear of the Law",
+      "type": "Legendary • Rabbit Soldier",
+      "mana": "4 G W",
+      "stats": "4/4",
+      "ref": "https://api.scryfall.com/cards/named?exact=Byrke%2C%20Long%20Ear%20of%20the%20Law&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Finneas, Ace Archer",
+      "type": "Legendary • Rabbit Archer",
+      "mana": "G W",
+      "stats": "2/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Finneas%2C%20Ace%20Archer&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Bria, Riptide Rogue",
+      "type": "Legendary • Otter Rogue",
+      "mana": "2 U R",
+      "stats": "3/3",
+      "ref": "https://api.scryfall.com/cards/named?exact=Bria%2C%20Riptide%20Rogue&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Alania, Divergent Storm",
+      "type": "Legendary • Otter Wizard",
+      "mana": "3 U R",
+      "stats": "3/5",
+      "ref": "https://api.scryfall.com/cards/named?exact=Alania%2C%20Divergent%20Storm&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Serra Redeemer",
+      "type": "Creature",
+      "mana": "3 W W",
+      "stats": "2/4",
+      "ref": "https://api.scryfall.com/cards/named?exact=Serra%20Redeemer&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Fecund Greenshell",
+      "type": "Creature",
+      "mana": "3 G G",
+      "stats": "4/6",
+      "ref": "https://api.scryfall.com/cards/named?exact=Fecund%20Greenshell&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Pileated Provisioner",
+      "type": "Creature",
+      "mana": "4 W",
+      "stats": "3/4",
+      "ref": "https://api.scryfall.com/cards/named?exact=Pileated%20Provisioner&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Warren Elder",
+      "type": "Creature • Rabbit",
+      "mana": "1 W",
+      "stats": "2/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Warren%20Elder&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Druid of the Spade",
+      "type": "Creature • Rabbit",
+      "mana": "2 G",
+      "stats": "2/3",
+      "ref": "https://api.scryfall.com/cards/named?exact=Druid%20of%20the%20Spade&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Treeguard Duo",
+      "type": "Creature • Frog Rabbit",
+      "mana": "3 G",
+      "stats": "3/4",
+      "ref": "https://api.scryfall.com/cards/named?exact=Treeguard%20Duo&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Clifftop Lookout",
+      "type": "Creature",
+      "mana": "2 G",
+      "stats": "1/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Clifftop%20Lookout&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Burrowguard Mentor",
+      "type": "Creature • Rabbit",
+      "mana": "G W",
+      "stats": "*/*",
+      "ref": "https://api.scryfall.com/cards/named?exact=Burrowguard%20Mentor&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Colossification",
+      "type": "Enchantment",
+      "mana": "5 G G",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Colossification&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Rabbit Response",
+      "type": "Instant",
+      "mana": "2 W W",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Rabbit%20Response&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Carrot Cake",
+      "type": "Artifact",
+      "mana": "1 W",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Carrot%20Cake&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Repel Calamity",
+      "type": "Instant",
+      "mana": "1 W",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Repel%20Calamity&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Hop to It",
+      "type": "Sorcery",
+      "mana": "2 W",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Hop%20to%20It&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Mockingbird",
+      "type": "Creature",
+      "mana": "X U",
+      "stats": "1/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Mockingbird&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Thieving Otter",
+      "type": "Creature • Otter",
+      "mana": "2 U",
+      "stats": "2/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Thieving%20Otter&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Bellowing Crier",
+      "type": "Creature",
+      "mana": "1 U",
+      "stats": "2/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Bellowing%20Crier&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Waterspout Warden",
+      "type": "Creature",
+      "mana": "2 U",
+      "stats": "3/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Waterspout%20Warden&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Alania's Pathmaker",
+      "type": "Creature • Otter",
+      "mana": "3 R",
+      "stats": "4/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Alania%27s%20Pathmaker&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Coruscation Mage",
+      "type": "Creature • Otter",
+      "mana": "1 R",
+      "stats": "2/2",
+      "ref": "https://api.scryfall.com/cards/named?exact=Coruscation%20Mage&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Quaketusk Boar",
+      "type": "Creature",
+      "mana": "3 R R",
+      "stats": "5/5",
+      "ref": "https://api.scryfall.com/cards/named?exact=Quaketusk%20Boar&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Stormcatch Mentor",
+      "type": "Creature • Otter",
+      "mana": "U R",
+      "stats": "1/1",
+      "ref": "https://api.scryfall.com/cards/named?exact=Stormcatch%20Mentor&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Mind Spring",
+      "type": "Sorcery",
+      "mana": "X U U",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Mind%20Spring&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Sword of Vengeance",
+      "type": "Artifact",
+      "mana": "3",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Sword%20of%20Vengeance&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Pearl of Wisdom",
+      "type": "Sorcery",
+      "mana": "2 U",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Pearl%20of%20Wisdom&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Charmed Sleep",
+      "type": "Enchantment",
+      "mana": "1 U U",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Charmed%20Sleep&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Flame Lash",
+      "type": "Instant",
+      "mana": "3 R",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Flame%20Lash&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Rabid Gnaw",
+      "type": "Instant",
+      "mana": "1 R",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Rabid%20Gnaw&format=image&version=normal",
+      "art": ""
+    },
+    {
+      "name": "Swiftwater Cliffs",
+      "type": "Land",
+      "mana": "",
+      "stats": "",
+      "ref": "https://api.scryfall.com/cards/named?exact=Swiftwater%20Cliffs&format=image&version=normal",
+      "art": ""
+    }
+  ],
+  "decks": [
+    {
+      "title": "Hare Raising · White / Green",
+      "rows": [
+        [
+          "Byrke, Long Ear of the Law",
+          1
+        ],
+        [
+          "Finneas, Ace Archer",
+          1
+        ],
+        [
+          "Serra Redeemer",
+          1
+        ],
+        [
+          "Fecund Greenshell",
+          1
+        ],
+        [
+          "Pileated Provisioner",
+          3
+        ],
+        [
+          "Warren Elder",
+          3
+        ],
+        [
+          "Druid of the Spade",
+          3
+        ],
+        [
+          "Treeguard Duo",
+          3
+        ],
+        [
+          "Clifftop Lookout",
+          2
+        ],
+        [
+          "Burrowguard Mentor",
+          2
+        ],
+        [
+          "Colossification",
+          1
+        ],
+        [
+          "Rabbit Response",
+          2
+        ],
+        [
+          "Carrot Cake",
+          2
+        ],
+        [
+          "Repel Calamity",
+          2
+        ],
+        [
+          "Hop to It",
+          2
+        ],
+        [
+          "Rabid Bite",
+          2
+        ],
+        [
+          "Giant Growth",
+          2
+        ],
+        [
+          "Blossoming Sands",
+          4
+        ],
+        [
+          "Plains",
+          12
+        ],
+        [
+          "Forest",
+          11
+        ]
+      ]
+    },
+    {
+      "title": "Otter Limits · Blue / Red",
+      "rows": [
+        [
+          "Bria, Riptide Rogue",
+          1
+        ],
+        [
+          "Alania, Divergent Storm",
+          1
+        ],
+        [
+          "Mockingbird",
+          1
+        ],
+        [
+          "Thieving Otter",
+          3
+        ],
+        [
+          "Bellowing Crier",
+          3
+        ],
+        [
+          "Waterspout Warden",
+          3
+        ],
+        [
+          "Alania's Pathmaker",
+          3
+        ],
+        [
+          "Coruscation Mage",
+          2
+        ],
+        [
+          "Quaketusk Boar",
+          2
+        ],
+        [
+          "Stormcatch Mentor",
+          2
+        ],
+        [
+          "Mind Spring",
+          1
+        ],
+        [
+          "Sword of Vengeance",
+          1
+        ],
+        [
+          "Pearl of Wisdom",
+          3
+        ],
+        [
+          "Charmed Sleep",
+          2
+        ],
+        [
+          "Flame Lash",
+          3
+        ],
+        [
+          "Rabid Gnaw",
+          2
+        ],
+        [
+          "Swiftwater Cliffs",
+          4
+        ],
+        [
+          "Island",
+          11
+        ],
+        [
+          "Mountain",
+          12
+        ]
+      ]
+    }
+  ],
+  "source": "https://magic.wizards.com/en/news/announcements/bloomburrow-starter-kit-decklists"
+}

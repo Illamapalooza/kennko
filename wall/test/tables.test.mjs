@@ -41,7 +41,7 @@ for (const g of TABLE_GAMES) test(`${g.title}: people can play it to the end wit
     assert.equal(x.say(x.first, { t: "start" }) ?? null, null);
     let steps = 0;
     for (; steps < 60_000 && !x.results.length; steps++) {
-      x.tick(["werewolf", "impostor"].includes(g.id) ? 8000 : g.hosted ? 700 : 400); // people talk before they vote; under 20 s earns nothing
+      x.tick(g.id === "catbattle" ? 8000 : g.id === "shift" ? 5000 : ["werewolf", "impostor"].includes(g.id) ? 8000 : g.hosted ? 700 : 400); // people talk before they vote; under 20 s earns nothing
       const t = x.t(); assert.ok(t, "the table is still there");
       if (t.phase === "over") break;
       const wall = wallHtml(t);

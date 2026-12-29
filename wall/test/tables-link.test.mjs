@@ -96,3 +96,29 @@ test("the clock alone sends nothing, and the result reaches only those who playe
   assert.equal(a.view.result.raceId, r.results[0].raceId);
   assert.equal(b.view, null);
 });
+
+test("Coffee Shift keeps hands private, locks once, and ignores a stale tap", async () => {
+  const r = room(), [a,b] = await seated(r, "shift", 2);
+  const say = async (p, m) => { p.seat.say(m); await r.rest(); };
+  await say(a, { t: "start" });
+  await say(a, { t: "show" });
+  assert.match(a.view.control, /How to play/);
+  await say(b, { t: "act", a: { g: "skip" } });
+  assert.match(a.view.control, /How to play/);
+  await say(a, { t: "act", a: { g: "skip" } });
+  const state = () => r.desk.tables.onWall().s;
+  const tap = (p,i,q=1) => say(p,{ t: "act", a: { i, q } });
+  const slot = state().hands[a.view.seat].findIndex(v => v % 3 === 1);
+  const other = state().hands[b.view.seat].findIndex(v => v % 3 === 0);
+  const before = b.view.html;
+  await tap(a, slot);
+  await tap(a, (slot+1)%3);
+  assert.equal(b.view.html,before);
+  assert.equal(state().locks[a.view.seat],slot);
+  assert.equal(state().last,undefined);
+  await tap(b, other);
+  assert.equal(state().points[a.view.seat],1);
+  assert.match(b.view.html,/Pour beats Brew/);
+  await tap(a, slot);
+  assert.deepEqual(state().locks,[null,null]);
+});

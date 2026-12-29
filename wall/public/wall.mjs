@@ -219,7 +219,7 @@ function syncWallTv(nextTv = currentWallTv) {
   if (!wrap || !frame) return;
 
   const hasMedia = Boolean(currentWallTv?.enabled && (currentWallTv.videoId || currentWallTv.playlistId || currentWallTv.queue?.length));
-  const derbyActive = isDerbyVisible();
+  const derbyActive = isDerbyVisible() || Boolean(document.getElementById("commander-screen"));
   const show = hasMedia && !sim && !derbyActive;
 
   if (!hasMedia || sim) {
@@ -505,7 +505,7 @@ function pushDemoInput() {
 }
 
 addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || $("commander-screen")) return;
   if (!opened && e.key === "6") {
     opened = true;
     const startOverlay = $("start");
@@ -609,3 +609,44 @@ start();
 
 // Offline copy of the scene's files. Needs https or localhost, so on a plain LAN address the page simply runs without it.
 if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+
+// A local Mac host can hand the wall a public spectator ID. Never frame a host or phone URL.
+if (location.origin === "http://localhost:4455") {
+  const match = /^#tabletop=([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(location.hash);
+  if (match) {
+    const origin = "http://127.0.0.1:8792";
+    const stage = document.createElement("div");
+    stage.id = "commander-screen";
+    stage.style.cssText = "position:fixed;inset:0;z-index:99999;background:#fffaf1";
+    const frame = document.createElement("iframe");
+    frame.title = "Kennko Tabletop public battlefield";
+    frame.referrerPolicy = "no-referrer";
+    frame.style.cssText = "border:0;width:100%;height:100%";
+    const exit = document.createElement("button");
+    exit.textContent = "Back to café";
+    exit.style.cssText = "position:absolute;right:12px;bottom:12px;background:#0055ff;color:white;border:0;border-radius:14px;padding:10px 16px";
+    let heartbeat = Date.now();
+    function back() {
+      clearInterval(timer);
+      removeEventListener("message", receive);
+      stage.remove();
+      if (!opened) open();
+      history.replaceState(null, "", location.pathname + location.search);
+      syncWallTv();
+    }
+    function receive(event) {
+      if (event.origin !== origin || event.source !== frame.contentWindow) return;
+      if (event.data === "kennko-table-live") heartbeat = Date.now();
+      if (event.data === "kennko-table-ended") back();
+    }
+    const timer = setInterval(() => {
+      if (isDerbyVisible() || Date.now() - heartbeat > 15000) back();
+    }, 1000);
+    addEventListener("message", receive);
+    exit.onclick = back;
+    frame.src = origin + "/watch/" + match[1] + "?wall";
+    stage.append(frame, exit);
+    document.body.append(stage);
+    syncWallTv();
+  }
+}

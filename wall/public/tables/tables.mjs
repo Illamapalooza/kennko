@@ -51,7 +51,7 @@ export function wallHtml(t) {
   return `<div class="wl"><div class="wh"><b>${g.title}</b><span>${s.over ?? g.say(s)}</span></div><div class="wb"><div class="brd" style="--bw:${BW[g.id] ?? "78cqh"}">${g.board(s, null)}</div><div class="ppls">${list}</div></div></div>`;
 }
 
-export function createTables({ now = () => Date.now(), newId = () => crypto.randomUUID(), wallFree = () => true, onResult, onSound, keep = null } = {}) {
+export function createTables({ now = () => Date.now(), newId = () => crypto.randomUUID(), wallFree = () => true, onResult, onSound, keep = null, collections = null } = {}) {
   let tables = [], shown = null, keptAt = 0, kept = ""; // shown: the id of the table on the wall
   const isOwner = (t, id) => t.owner.id === id;
   const tableOf = (id) => tables.find((t) => isOwner(t, id) || t.players.some((p) => p.id === id && !p.robot));
@@ -93,9 +93,38 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     t.players = g.fill ? shuffle(seats) : seats; deal(t);
     return null;
   }
+  const bookKey = player => "kennko.catbattle.v1."+player.id;
+  // The wall keeps progress by customer, never by shuffled seat or display name.
+  function saveBook(t,s,p) {
+    if(t.players[p].robot || t.players[p].left)return;
+    try {
+      (collections ?? globalThis.localStorage).setItem(bookKey(t.players[p]), JSON.stringify(s.books[p]));
+      s.unsaved[p]=false;
+    } catch { s.unsaved[p]=true; }
+  }
+  // Keep the current month on this wall only. Send ranks, never customer IDs, to clients.
+  function standings(t,s,update=false) {
+    const month=s.calendar.month;
+    const key="kennko.catbattle.standings.v1";
+    try {
+      const store=collections ?? globalThis.localStorage;
+      const existing=JSON.parse(store.getItem(key)||"null");
+      const rows=new Map(existing?.month===month && Array.isArray(existing.rows)?existing.rows:[]);
+      t.players.forEach((player,p)=>{
+        if(!player.robot && !player.left && s.books[p].games)rows.set(player.id,s.books[p].points);
+      });
+      if(update)store.setItem(key,JSON.stringify({month,rows:[...rows]}));
+      const values=[...rows.values()];
+      s.ranks=s.books.map(book=>1+values.filter(n=>n>book.points).length);
+    } catch { s.ranks=null; }
+  }
   function deal(t) {
     const { g } = t;
     t.s = g.init(t.players.length, t.plays);
+    if(g.id==="catbattle")t.players.forEach((player,p)=>{
+      if(!player.robot)g.load(t.s,p,()=> (collections ?? globalThis.localStorage).getItem(bookKey(player)));
+    });
+    if(g.id==="catbattle")standings(t,t.s);
     Object.assign(t.s, { names: t.players.map((p) => p.name), boss: g.hosted ? "H" : t.players.findIndex((p) => p.id === t.owner.id) });
     Object.assign(t, { phase: "play", cool: 1200, at: now(), acts: {}, began: null, saved: false, quit: null, cover: {} });
     ding(t, "go");
@@ -116,7 +145,14 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
     const next = structuredClone(t.s), before = t.s;
     try { t.g.act(next, seat, a); } catch (err) { console.warn("[tables] move refused", t.g.id, err?.message); return; }
     if (!a.g && seat !== "H" && !t.players[seat].robot && !t.players[seat].left) t.acts[seat] = (t.acts[seat] ?? 0) + 1;
-    if (before.setup && !next.setup) { t.began = null; t.saved = false; t.acts = {}; t.phase = "play"; }
+    if(t.g.id==="catbattle") {
+      if(!before.ready[seat] && next.ready[seat])saveBook(t,next,seat);
+      if(!before.over && next.over){
+        next.books.forEach((_,p)=>saveBook(t,next,p));
+        standings(t,next,true);
+      }
+    }
+    if ((before.setup && !next.setup) || (t.g.id === "catbattle" && before.draft && !next.draft)) { t.began = null; t.saved = false; t.acts = {}; t.phase = "play"; }
     if (next.setup) t.phase = "play";
     t.s = next; if (!side) t.cool = t.g.pace?.(next) ?? 700 + Math.random() * 500; t.at = now();
   }
@@ -205,7 +241,7 @@ export function createTables({ now = () => Date.now(), newId = () => crypto.rand
         const { g, s } = t;
         try {
           g.tick?.(s, dt);
-          if (t.began === null && s.guide === undefined && !s.setup) t.began = at;
+          if (t.began === null && s.guide === undefined && !s.setup && !(g.id === "catbattle" && s.draft)) t.began = at;
           const who = s.over ? [] : g.who(s);
           if (!s.over && who.length) {
             const auto = who.filter((p) => { const x = t.players[p]; return x.robot || x.left || t.cover?.[p]; }); // never for a phone that only went dark while people talk: the host has Next step

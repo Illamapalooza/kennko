@@ -252,3 +252,55 @@
 .tbl .coin button{padding:4px}
 .tbl .gd-art .tyg{width:76cqh}
 @media(prefers-reduced-motion:reduce){.tbl *{animation:none!important;transition:none!important}}
+
+/* Coffee Shift */
+.tbl .cs-game{display:grid;gap:.55em;text-align:center;overflow-wrap:anywhere}
+.tbl .cs-game strong{display:block;font-size:1.24em;line-height:1.2}
+.tbl .cs-pair{display:grid;grid-template-columns:1fr 1fr;gap:.5em}
+.tbl .cs-pair>div,.tbl .cs-game button{padding:.55em;border-radius:16px;border:2px solid var(--ink)}
+.tbl .cs-game .cs0{background:var(--blue);color:white}
+.tbl .cs-game .cs1{background:var(--amber);color:var(--ink)}
+.tbl .cs-game .cs2{background:var(--mint);color:var(--ink)}
+.tbl .wl .cs-game{font-size:3.1cqh}
+
+/* Coffee Shift • Cat Battle */
+.tbl .cb-game{display:grid;gap:.5em;text-align:center;overflow-wrap:anywhere}
+.tbl .cb-pair,.tbl .cb-team{display:grid;grid-template-columns:repeat(2,1fr);gap:.5em}
+.tbl .cb-team{grid-template-columns:repeat(3,1fr)}
+.tbl .cb-stat,.tbl .cb-result,.tbl .cb-game button{padding:.55em;border:2px solid var(--ink);border-radius:16px}
+.tbl .cb-stat{display:grid;grid-template-columns:1fr 1fr;background:white;color:var(--ink);font-size:.9em}
+.tbl .cb-stat b{grid-column:1/-1}
+.tbl .cb-result{display:grid;justify-items:center}
+.tbl .cb-game .cb-0{background:#0055ff;color:white}
+.tbl .cb-game .cb-1{background:#a6ead4;color:var(--ink)}
+.tbl .cb-game .cb-2{background:#ffbf49;color:var(--ink)}
+.tbl .cb-game button{display:flex;align-items:center;gap:.7em;text-align:left;width:100%}
+.tbl .cb-game button:disabled{background:#eceff6;color:#465373;opacity:1;border-style:dashed;cursor:default}
+.tbl .cb-game small{display:block;font-size:.84em;font-weight:650}
+.tbl .cb-game .cat{width:2.7em;height:2.7em;flex:none}
+.tbl .wl .cb-game{font-size:3cqh}
+.tbl .wl .cb-game .cat{width:4em;height:4em}
+
+/* Cat collection and three-cat team builder */
+.tbl .cb-game .cb-3{background:#e4d6ff;color:var(--ink)}
+.tbl .cb-game .cb-4{background:#ffd9b8;color:var(--ink)}
+.tbl .cb-game .cb-5{background:#efe2ce;color:var(--ink)}
+.tbl .cb-game .cb-6{background:#ffe897;color:var(--ink)}
+.tbl .cb-game .cb-7{background:#f9cee3;color:var(--ink)}
+.tbl .cb-roster{display:grid;grid-template-columns:repeat(4,1fr);gap:.5em}
+.tbl .cb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tbl .cb-grid button.cb-choice{flex-direction:column;justify-content:flex-start;text-align:center;gap:.18em;padding:7px 4px;font-size:15px;border-radius:14px}
+.tbl .cb-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 3px white,0 0 0 2px #05f}
+.tbl .cb-game .cb-gold{border:3px solid #ba7900;outline:2px solid #ffda67;outline-offset:-5px}
+.tbl .cb-game .cb-lock:not(:disabled){background:var(--ink);color:white;justify-content:center}
+.tbl .cb-game .cb-lineup{font-size:.7em}
+.tbl .cb-game .cb-lineup .cat{width:2.6em;height:2.6em}
+.tbl .cb-lineup .cb-result{padding:.3em}
+
+/* Cat Battle rules and collectible finishes */
+.tbl .cb-game .cb-modes{display:flex;gap:4px}
+.tbl .cb-game .cb-modes button{padding:5px 3px;justify-content:center;font-size:12px;min-height:34px;flex:1;border-radius:9px}
+.tbl .cb-game .cb-modes button[aria-pressed=true]{background:#102143;color:white}
+.tbl .cb-game .cb-foil{background-image:linear-gradient(125deg,transparent 10%,#ffffff66 30%,#c3edff55 40%,transparent 65%,#ffb2e866)}
+.tbl .cb-game .cb-foil .cat{filter:drop-shadow(0 0 4px #fff9b5)}
+.tbl .cb-game .cb-summary{justify-content:center;background:#edf3ff;font-size:14px}

@@ -1,0 +1,237 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta name=referrer content=no-referrer><title>Kennko • Card studio</title>
+<link rel=stylesheet href="create/tokens">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--blue-wash);color:var(--ink);font:15px var(--font)}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding:14px 3vw;background:white;border-bottom:1px solid var(--line)}header img{width:115px}nav{justify-content:start}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:-.8px;border-left:1px solid var(--line);padding-left:14px}h2{font-size:clamp(21px,2vw,32px);letter-spacing:-1px}small,p,#notice{font-size:13px;color:var(--ink-soft);line-height:1.5}button,input,select,a{font:inherit;border:1px solid var(--line);border-radius:var(--radius-sm);background:white;color:var(--ink);padding:10px 13px;max-width:100%;text-decoration:none}button,a,select{cursor:pointer;font-weight:650}button:hover,a:hover,input:focus,select:hover{border-color:var(--blue)}.cta{background:var(--blue);color:white;border-radius:var(--radius-pill)}button:disabled{opacity:.55;cursor:wait}main{padding:2vw 3vw;display:grid;grid-template-columns:minmax(230px,21%) 1fr;gap:20px}aside,.box,#lobby{background:white;border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px;min-width:0}aside{display:flex;flex-direction:column;gap:10px;height:calc(100vh - 128px);position:sticky;top:14px}#items{overflow:auto;flex:1}#items button{border:0;display:flex;align-items:center;text-align:left;width:100%;font-size:14px;gap:9px;padding:8px}#items img{width:38px;border-radius:4px}#items span{flex:1}#items button:hover,#items .sel{background:var(--blue-soft);color:var(--blue-dark)}.work{display:grid;grid-template-columns:1fr 1fr minmax(232px,.96fr);gap:14px;margin-top:19px}.box{display:flex;flex-direction:column;gap:12px;align-self:start}.label{font-weight:800;text-transform:uppercase;font-size:11px;color:var(--ink-soft);letter-spacing:1.3px}.box img{display:block;width:100%;border-radius:var(--radius-sm)}.card{aspect-ratio:5/7;object-fit:contain;background:var(--blue-wash)}.art{aspect-ratio:560/470;object-fit:cover}.box label{display:grid;gap:5px;font-size:13px;font-weight:700}#swatches button{padding:0;width:29px;height:29px;border-radius:50%;border:2px solid white}#swatches .active{outline:2px solid var(--ink)}#swatches{gap:6px}.box input{width:100%;min-width:0}#membership{font-size:13px;color:var(--blue-dark);margin-top:5px}#lobby{margin:22px auto;width:min(1120px,96%)}#picks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px auto}#picks section{background:var(--blue-wash);padding:14px;border-radius:var(--radius-md);display:flex;align-items:center;gap:14px;min-width:0}#picks img{width:29%;border-radius:7px}#picks select{width:100%;padding:8px 4px;font-size:14px;margin:9px 0}#picks div{min-width:0}#picks h3{color:var(--blue)}.hint{margin:16px 0;color:var(--ink-soft)}#notice{margin-top:10px;color:var(--blue-dark)}[hidden]{display:none!important}#crop{overflow:hidden;border-radius:var(--radius-sm);aspect-ratio:560/470}#crop img{object-fit:cover;transform:scale(1.19) translateY(-11%);transform-origin:top}#crop img.full{transform:none}#upload{font-size:12px;padding:7px}#main{min-width:0} @media(max-width:1100px){.work{grid-template-columns:1fr 1fr}.controls{grid-column:span 2}#picks{grid-template-columns:1fr 1fr}} @media(max-width:700px){main{display:block}aside{position:static;height:300px;margin:10px auto}.box{padding:9px}.work{gap:6px}#picks{grid-template-columns:1fr}h1{font-size:16px}}
+textarea{font:inherit;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:9px;color:var(--ink);min-width:0;width:100%}summary{cursor:pointer;font-weight:750;color:var(--blue-dark)}details label{margin:9px 0}details{padding-top:8px;border-top:1px solid var(--line)}
+#learn,#lesson{background:var(--blue-wash);padding:14px;border-radius:var(--radius-md);line-height:1.5}#learn p,#lesson p{margin-top:6px;color:var(--ink);font-size:14px}#borderName{color:var(--blue-dark);font-weight:700}#picks.duel{grid-template-columns:repeat(2,minmax(0,1fr))}#picks.duel img{width:32%}#preview{cursor:zoom-in}dialog{padding:12px;border:none;border-radius:18px}dialog img{display:block;max-width:84vw;max-height:82vh;margin:0 auto}dialog::backdrop{background:#0d1b3d99}@media(max-width:680px){#picks.duel{grid-template-columns:1fr}}
+</style>
+<header><nav><img id=logo alt=Kennko><h1>Card studio</h1></nav><nav><button id=back hidden>Edit cards</button><button class=cta id=switch>Choose decks →</button><a href=studio>Battlefield</a></nav></header>
+<main id=editor><aside><div class=row><b>Library</b><small id=progress></small></div><select id=deck aria-label=Deck></select><input id=search type=search placeholder="Search card or custom name"><select id=filter aria-label="Design status"><option value="">All designs</option><option value=saved>Saved</option><option value=open>Needs artwork</option></select><small id=count></small><div id=items></div></aside>
+<div id=main><div class=row><div><h2 id=title>Loading…</h2><div id=membership></div></div><nav><button id=prev>←</button><button id=next>Next →</button></nav></div>
+<div class=work><section class=box><span class=label>Reference · Studio only</span><img class=card id=ref alt="Reference card"><span class=label>Reference detail</span><div id=crop><img id=detail alt="Reference illustration"></div><p>The reference stays in the editor. Forge handles the original card’s rules.</p></section>
+<section class=box><div class=row><span class=label>Kennko card</span><small id=status></small></div><img class=card id=preview alt="Custom card"><div id=learn hidden></div><span class=label>Your artwork</span><img class=art id=art alt="Artwork alone"><button id=download>Export custom PNG</button></section>
+<section class="box controls"><h3>Design</h3><details><summary>Art direction feedback</summary><label>Style verdict<select id=verdict><option>Unreviewed</option><option>Keep this style</option><option>Refine this direction</option><option>Try a different style</option></select></label><label>What should stay or change?<textarea rows=3 id=notes placeholder="Palette, character, lighting, composition…"></textarea></label><button id=feedback>Save feedback</button><p id=review>Stored in this browser for this card.</p></details><label>Card title<textarea id=alias rows=2 maxlength=72></textarea></label><label>Flavor text<textarea id=caption rows=5 maxlength=200 placeholder="Kennko Coffee Club"></textarea></label><div id=borderName></div><label>Artwork accent</label><nav id=swatches></nav><label>Café mascot<select id=cat><option>Tuxedo</option><option>Cream</option><option>Calico</option><option>Ginger</option><option>Tabby</option></select></label>
+<label>Use your own illustration<input type=file id=upload accept="image/png,image/jpeg,image/webp"></label><div id=adjust hidden><label>Zoom<input type=range id=scale min=1 max=3 step=.01 value=1></label><label>Horizontal<input type=range id=x min=0 max=100 value=50></label><label>Vertical<input type=range id=y min=0 max=100 value=50></label></div>
+<button id=remove>Use café artwork</button><button class=cta id=save>Save design</button><button id=revert>Undo unsaved changes</button><p>Commander edits stay in the selected animal deck. The original cat designs remain in All cards. Save to this Mac for your next rehearsal.</p></section></div><div id=notice role=status></div></div></main>
+<section id=lobby hidden><div class=row><h2>Choose your table</h2><button id=reset>Reset seats</button></div><nav class=hint><button id=easy>Intro · Bloomburrow</button><button id=advanced>Commander</button><label id=sizeLabel>Players <select id=size><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label></nav><div id=lesson></div><div class=row style="margin-top:14px"><span id=readyCount></span><button id=inviteMac>Invite on Mac</button><button id=inviteWiFi>Invite on Wi-Fi</button><button id=cancelInvites hidden>Close invitations</button></div>
+<dialog id=inviteDialog style="max-width:90vw;color:inherit;border:none;border-radius:18px;padding:22px">
+<h2 id=inviteTitle></h2><p>Keep this invitation private. Replacing it disconnects the previous player.</p>
+<img id=code style="display:block;max-width:100%;margin:auto" alt="Private seat QR">
+<div class=row><a id=inviteLink target="_blank" rel="noreferrer">Open controller ↗</a><button id=replace>Replace invitation</button><form method=dialog><button>Close</button></form></div></dialog><div class=row><button id=hostNetwork class=cta>Host Network Room</button><a id=projector target="_blank" rel="noreferrer" hidden>Open projector ↗</a></div>
+<div id=networkInfo hidden><a id=cafe hidden target="_blank" rel="noreferrer">Open in Mac café wall ↗</a><p>Display the projector tab for players to scan. Keep this host page private. The QR closes to new players when the game starts.</p><a id=wifiProjector target="_blank" rel="noreferrer">Wi-Fi projector ↗</a></div><div id=picks></div><div class=row><p>Only custom faces and café placeholders appear in this rehearsal.<br>Use trusted Wi-Fi. Forge opens a token-protected HTTP port on the local network.</p><button id=start class=cta>Start six-player match →</button></div><p id=launchState role=status></p></section>
+<dialog id=big><img alt="Card preview" id=large><button id=done>Close</button></dialog><script type=module>
+import {defaults,face,palettes,borders,colors,tips,widescreen} from './create/design.mjs'
+const $=id=>document.getElementById(id),base=location.pathname,root=base.slice(0,-7)
+const {cards,decks:commander,intro,variants,assets,saved,animals,animalCards}=await (await fetch(base+'/library')).json()
+const decks=[...commander.map((deck,k)=>({...deck,title:deck.title+' · '+animals[k]})),...intro]
+const edition=()=>animalCards[+$('deck').value]?+$('deck').value:null
+const entry=i=>animalCards[edition()]?.[i]
+const edited=i=>entry(i)?.saved??!!saved[i]
+const displayName=i=>entry(i)?.title||saved[i]||defaults(i,cards[i].name).alias||cards[i].name
+let loadedDeck=-1
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const names=['Blue','Amber','Jade','Violet','Rose','Slate'],find=n=>cards.findIndex(c=>c.name===n)
+const descriptions=['Big creatures','Flying creatures','Zombies','Forced combat','Dragons','Token army']
+let mode='intro',id=0,d,dirty=false,bitmap,visible=[],seq=0,picks=[0,1]
+$('logo').src=assets.logo
+async function post(op,params){
+ const res=await fetch(root,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...params})})
+ const reply=await res.json();if(!res.ok)throw Error(reply.error);return reply
+}
+$('deck').innerHTML=decks.map((t,i)=>'<option value="'+i+'"> '+(i>=6?'Intro · ':'')+t.title+'</option>').join('')+'<option value="-1">All cards · Original cat edition</option>'
+function rows(){
+ const deck=decks[+$('deck').value],q=$('search').value.toLowerCase(),f=$('filter').value
+ visible=(deck?deck.rows:cards.map(c=>[c.name,1])).map(([n,k])=>[find(n),k]).filter(([i])=>(!f||!!(saved[i]||cards[i].painted)===(f==='saved'))&&(cards[i].name+' '+displayName(i)).toLowerCase().includes(q))
+ $('count').textContent=visible.length+' names · '+visible.reduce((s,r)=>s+r[1],0)+(deck?' cards':' entries')
+ $('progress').textContent=cards.filter((c,i)=>saved[i]||c.painted).length+' / '+cards.length+' ready'
+ $('items').innerHTML=visible.map(([i,k])=>'<button class="'+(i===id?'sel':'')+'" data-i="'+i+'"><img loading=lazy src="'+base+'/face/'+i+(deck?'-'+$('deck').value:'')+'" alt=""><span>'+esc(displayName(i))+'<br><small>'+(edited(i)?'Saved · ':cards[i].painted?'Painted · ':'')+cards[i].type+(k>1?' × '+k:'')+'</small></span></button>').join('')||'<p>No matching cards.</p>'
+}
+const src=s=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)
+function paint(change=true){
+ if(change)dirty=true
+ d.alias=$('alias').value;d.caption=$('caption').value;d.cat=$('cat').selectedIndex
+ const deckCard={...cards[id],book:edition()!==null||cards[id].book}
+ $('preview').src=src(face({...cards[id],book:deckCard.book,commanderView:edition()!==null,border:borders[+$('deck').value]||cards[id].border},id,d,assets));$('art').src=src(face(deckCard,id,d,assets,true))
+ $('borderName').textContent='Deck border · '+[...(borders[+$('deck').value]||cards[id].border)].map(k=>colors[k]).join(' / ')
+ $('cat').disabled=!!d.image;$('adjust').hidden=!bitmap
+ $('status').textContent=dirty?'Unsaved':edited(id)?'Saved':cards[id].painted?'Painted':'Starter'
+ $('swatches').innerHTML=palettes.map((p,i)=>'<button aria-label="Color '+(i+1)+'" class="'+(i===d.color?'active':'')+'" data-index="'+i+'" style="background:'+p+'"></button>').join('')
+}
+async function select(i,force=false){
+ if(!force&&dirty&&!confirm('Discard unsaved changes?'))return
+ const version=++seq
+ const deck=edition()
+ const data=await (await fetch(base+'/design/'+i+(deck===null?'':'-'+deck))).json()
+ if(seq!==version)return
+ loadedDeck=+$('deck').value;id=i;d=data;bitmap=null;dirty=false
+ const pond=id===0&&d.image.length===360327&&d.image.slice(-40)==="DDbocf75rYeFf/NnhecAkMzYAwNkPaoUTqz/2Q=="
+ const reviewKey='kennko-art-review-'+(deck===null?'':'animal-'+deck+'-')+id+(pond?'-pond-v2':'')
+ const review=JSON.parse(localStorage.getItem(reviewKey)||'null')||(pond?{verdict:1,notes:'Approved watercolor sample. Keep the paper grain, quiet colors, simple cat silhouettes and a little visual joke.'}:{})
+ $('review').closest('details').querySelector('summary').textContent=pond?'Art direction · Approved sample':'Art direction feedback'
+ $('verdict').selectedIndex=review.verdict||0;$('notes').value=review.notes||''
+ $('review').textContent=review.date?'Saved in this browser.':pond?'Kape at the pond · Style reference 02':'Stored in this browser for this card.'
+ $('feedback').onclick=()=>{
+  localStorage.setItem(reviewKey,JSON.stringify({verdict:$('verdict').selectedIndex,notes:$('notes').value,date:Date.now()}))
+  $('review').textContent='Saved in this browser.'
+ }
+ const c=cards[i];$('upload').value='';$('notice').textContent=''
+ $('title').textContent=c.name;$('alias').placeholder=c.name;$('alias').value=d.alias;$('caption').value=d.caption;$('cat').selectedIndex=d.cat
+ $('membership').textContent=decks.filter(t=>t.rows.some(([n])=>n===c.name)).map(t=>t.title).join('  •  ')||'Archived design'
+ const guide=tips[c.name] || (c.guide ? [c.guide] : null)
+ $('learn').hidden=!guide
+ $('learn').innerHTML=guide?'<b>How to play</b>'+guide.map(line=>'<p>'+esc(line)+'</p>').join('')+(id===0?'<p><b>Example</b> · A 6/6 that costs four generic and two green mana now costs two generic and two green. If Kape attacks, that 6/6 becomes a 7/7 with trample for the turn, even if it stays home.</p>':''):''
+ $('ref').src=c.ref.startsWith('https:')?c.ref:base+'/ref/'+id
+ $('detail').className=c.art?'full':'';$('detail').src=c.art||$('ref').src
+ paint(false);rows()
+}
+$('items').onclick=e=>{const b=e.target.closest('button');if(b)select(+b.dataset.i)}
+$('deck').onchange=()=>{ if(dirty&&!confirm('Discard unsaved changes?')){$('deck').value=loadedDeck;return} dirty=false;$('filter').value='';$('search').value='';rows();select(visible[0][0]);$('items').scrollTop=0}
+$('filter').onchange=rows;$('search').oninput=rows
+function step(n){if(visible.length)select(visible[(visible.findIndex(r=>r[0]===id)+n+visible.length)%visible.length][0]).then(()=>$('items').querySelector('.sel')?.scrollIntoView({block:'nearest'}))}
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1)
+$('alias').oninput=$('caption').oninput=$('cat').onchange=()=>paint()
+$('swatches').onclick=e=>{if(e.target.dataset.index){d.color=+e.target.dataset.index;paint()}}
+function crop(){
+ const t=document.createElement('canvas');t.width=1120;t.height=(edition()!==null||cards[id].book||widescreen.has(cards[id].name))?608:940
+ const k=Math.max(t.width/bitmap.width,t.height/bitmap.height)*+$('scale').value
+ const w=bitmap.width*k,h=bitmap.height*k
+ t.getContext('2d').drawImage(bitmap,(1120-w)*$('x').value/100,(t.height-h)*$('y').value/100,w,h)
+ d.image=t.toDataURL('image/jpeg',.87);paint()
+}
+for(const key of ['x','y','scale'])$(key).oninput=crop
+$('upload').onchange=async()=>{
+ const f=$('upload').files[0],v=seq;if(!f)return
+ try{
+ if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>25000000)throw Error()
+ const next=await createImageBitmap(f);if(v!==seq)return
+ bitmap=next;$('scale').value=1;$('x').value=$('y').value=50;crop()
+ }catch{$('notice').textContent='Choose a PNG, JPEG or WebP up to 25 MB.'}
+}
+$('remove').onclick=()=>{bitmap=null;d.image='';$('upload').value='';paint()}
+$('revert').onclick=()=>select(id,true)
+$('save').onclick=async()=>{
+ if(loadedDeck!==+$("deck").value)return
+ const deck=edition(),i=id,payload=JSON.stringify(d);$('save').disabled=true
+ try{await post('saveDesign',{id,design:d,deck});const title=JSON.parse(payload).alias||cards[i].name
+ if(deck===null)saved[i]=title;else animalCards[deck][i]={saved:true,title}
+ if(deck===edition()&&i===id&&payload===JSON.stringify(d)){dirty=false;paint(false);$('notice').textContent='Saved locally. The next match will use this design.'}rows()}
+ catch(e){$('notice').textContent=e.message}finally{$('save').disabled=false}
+}
+$('download').onclick=async()=>{
+ const t=document.createElement('canvas');t.width=1200;t.height=1680
+ await $('preview').decode();t.getContext('2d').drawImage($('preview'),0,0,1200,1680)
+ const a=document.createElement('a');a.href=t.toDataURL();a.download='Kennko-'+(edition()===null?'':animals[edition()]+'-')+id+'.png';a.click()
+}
+$('preview').onclick=()=>{$('large').src=$('preview').src;$('big').showModal()}
+$('done').onclick=()=>$('big').close()
+const labels=JSON.parse(localStorage.getItem('kennko-player-names')||'[]')
+let guides=[],room=null,roomKey='',checkTimer
+function updateRoom(next){
+ const key=JSON.stringify(next?.slots.map(s=>[s.url,s.taken,s.selection,s.connection])||[])
+ if(key===roomKey)return
+ roomKey=key
+ room=next
+ if(room){
+  mode=room.mode
+  if(mode==='intro')$('size').value=room.slots.length
+  picks=room.slots.map((s,i)=>s.selection?.deck??room.picks[i])
+ }
+ for(const id of ['size','easy','advanced','reset','inviteMac','inviteWiFi','hostNetwork'])$(id).disabled=!!room
+ $('cancelInvites').hidden=!room
+ $('networkInfo').hidden=!room?.shared
+ if(room?.shared)$('wifiProjector').href=room.shared.projector
+ $('inviteDialog').close()
+ lobby()
+}
+async function refreshRoom(action,local,shared=false){
+ clearTimeout(checkTimer)
+ try{
+  const result=await post('phoneLobby',{action,local,picks,mode,shared})
+  if(!guides.length&&result.guides){guides=result.guides;lobby()}
+  $('projector').hidden=false
+  $('projector').href=result.watch
+  $('cafe').hidden=location.port!=='8792'
+  $('cafe').href='http://localhost:4455/#tabletop='+result.watch.split('/').pop()
+  updateRoom(result.lobby)
+  if(action)$('launchState').textContent=''
+ }catch(e){$('launchState').textContent=e.message}
+ finally{if(room)checkTimer=setTimeout(()=>refreshRoom(),1400)}
+}
+function drawInvites(){
+ if(!room){$('readyCount').textContent='Optional · Players can choose their own deck.';return}
+ const count=room.slots.filter(s=>s.selection).length
+ $('readyCount').textContent=(room.local?'Mac only':'Wi-Fi')+' · '+count+' ready · Unclaimed seats use the Mac selections.'
+ const pool=mode==='intro'?intro:decks.slice(0,6)
+ Array.from($('picks').children).forEach((section,i)=>{
+  const s=room.slots[i],container=section.querySelector('div')
+  const input=container.querySelector('input'),select=container.querySelector('select')
+  input.disabled=select.disabled=true
+  if(s.selection)input.value=s.selection.label
+  const invite=document.createElement('button')
+  invite.textContent=s.connection==='Away'?'Away · Replace':s.selection?'Ready · Replace':s.taken?'Choosing · Replace':'Invite '+s.name
+  invite.onclick=()=>{
+   $('inviteTitle').textContent=s.name+(s.selection?' · '+s.selection.label+' · '+pool[s.selection.deck].title:'')
+   $('code').hidden=$('inviteLink').hidden=s.taken
+   $('code').src=s.qr
+   $('inviteLink').href=s.url
+   $('replace').onclick=async()=>{
+    try{await post('phones',{action:'release',seat:i});await refreshRoom()}
+    catch(e){$('launchState').textContent=e.message}
+   }
+   $('inviteDialog').showModal()
+  }
+  container.append(invite)
+ })
+}
+$('hostNetwork').onclick=()=>refreshRoom('open',false,true)
+$('inviteMac').onclick=()=>refreshRoom('open',true)
+$('inviteWiFi').onclick=()=>refreshRoom('open',false)
+$('cancelInvites').onclick=async()=>{
+ try{await post('phones',{action:'close'});await refreshRoom()}
+ catch(e){$('launchState').textContent=e.message}
+}
+function lobby(){
+ const easy=mode==='intro',pool=easy?intro:decks.slice(0,6)
+ $('easy').className=easy?'cta':''
+ $('advanced').className=easy?'':'cta'
+ $('sizeLabel').hidden=!easy
+ $('picks').classList.toggle('duel',picks.length===2)
+ $('lesson').innerHTML=easy?'<b>Bloomburrow Starter Kit · 60 cards · 20 life · No commander</b><p>Start with two players. Play one land each turn. Use lands to pay for creatures, then attack to bring your opponent to zero life. Most creatures wait a turn before attacking.</p>':'<b>Commander · 100 cards · 40 life · Six seats</b><p>Each deck has a leader in the command zone. Casting it from there costs two extra generic mana for every previous cast from that zone.</p>'
+ $('picks').innerHTML=picks.map((k,i)=>'<section><img src="'+base+'/face/'+find(pool[k].rows[0][0])+'-'+(easy?k+6:k)+'" alt=""><div><h3>'+names[i]+'</h3><input maxlength="32" aria-label="Player name" placeholder="Player name" style="max-width:100%;width:9em;margin-bottom:6px"><select aria-label="'+names[i]+' deck">'+pool.map((t,j)=>'<option '+(j===k?'selected':'')+'>'+t.title+'</option>').join('')+'</select><p>'+(easy?['Make Rabbit tokens and grow your army with +1/+1 counters.','Cast noncreature spells to power up your Otters and slip past blockers.'][k]:descriptions[k])+'</p></div></section>').join('')
+ Array.from($('picks').querySelectorAll('input')).forEach((el,i)=>{el.value=labels[i]||names[i];el.oninput=()=>{labels[i]=el.value.trim();localStorage.setItem('kennko-player-names',JSON.stringify(labels))}})
+ Array.from($('picks').querySelectorAll('select')).forEach((s,i)=>s.onchange=()=>{picks[i]=s.selectedIndex;lobby()})
+ Array.from($('picks').children).forEach((el,i)=>{
+  const g=guides[picks[i]+(easy?6:0)]
+  if(g)el.querySelector('p').textContent=g.level+' · '+g.plan
+ })
+ drawInvites()
+ $('start').textContent='Start '+picks.length+'-player match →'
+}
+function reset(){picks=mode==='intro'?Array.from({length:Number($('size').value)},(_,i)=>i%2):[0,1,2,3,4,5];lobby()}
+$('easy').onclick=()=>{mode='intro';reset()}
+$('advanced').onclick=()=>{mode='commander';reset()}
+$('reset').onclick=reset
+$('size').onchange=()=>{picks=Array.from({length:Number($('size').value)},(_,i)=>picks[i]??i%2);lobby()}
+function view(){
+ const match=location.hash==='#seats';$('lobby').hidden=$('back').hidden=!match;$('editor').hidden=$('switch').hidden=match
+ if(match){lobby();refreshRoom()}
+}
+$('switch').onclick=()=>{if(dirty){$('notice').textContent='Save or undo your edits before choosing decks.';return}location.hash='seats'}
+$('back').onclick=()=>location.hash=''
+window.onhashchange=view
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+$('start').onclick=async()=>{
+ if(dirty){$('launchState').textContent='Save your edits first.';return}
+ const away=room?.slots.filter(s=>s.connection==='Away'&&s.selection).map(s=>s.name)||[]
+ if(away.length&&!confirm(away.join(', ')+' currently offline. Start with their saved choices?'))return
+ $('start').disabled=true;$('lobby').inert=true;$('reset').disabled=true;$('launchState').textContent='Opening Forge and preparing the decks…'
+ try{await post('startStudio',{picks,mode,labels:picks.map((_,i)=>labels[i]||names[i])});location.href=root+'/studio'}
+ catch(e){$('launchState').textContent=e.message;$('start').disabled=false;$('lobby').inert=false;$('reset').disabled=!!room}
+}
+if(new URLSearchParams(location.search).get('room')==='commander'){
+ mode='commander';picks=[0,1,2,3,4,5]
+}
+const opening=new URLSearchParams(location.search).get('deck')
+$('deck').value=['red','otter'].includes(opening)?'7':opening==='commander'?'0':/^[0-5]$/.test(opening)?opening:'6'
+await select(find(decks[+$('deck').value].rows[0][0]));view()
+</script></html>

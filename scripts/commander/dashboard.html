@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>Kennko · Mac table</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:12px;background:#f5f1e8;color:#14355c;font:14px system-ui}header,section{display:flex;align-items:center;gap:10px}
+header{margin-bottom:12px}header b{color:#0055ff;font-size:20px}header span{margin-right:auto}
+button,a{background:white;color:#183861;text-decoration:none;border:1px solid #ced8e9;cursor:pointer;padding:8px 12px;border-radius:10px;font:600 14px system-ui}
+main{display:grid;height:calc(100dvh - 76px);grid-template-columns:53fr 47fr;gap:10px}
+section{position:relative;min-height:0;min-width:0;flex-direction:column;justify-content:center}
+article{min-width:0;min-height:0;position:relative;overflow:hidden;background:#fffaf3;border-radius:15px;border:1px solid #d9d7d1;box-shadow:0 4px 18px #2943600b}
+iframe{position:absolute;border:0;transform-origin:0 0;background:white}
+#public{width:100%;aspect-ratio:1.48}
+#phones{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:8px;min-height:0}
+article button{position:absolute;right:2px;bottom:2px;padding:6px 10px;background:#0055ff;color:white;font-size:16px}
+article.large{position:fixed;inset:1vh 1vw;z-index:5;background:#ece6d9;box-shadow:0 0 0 100vmax #19335788}
+#public.large{width:auto;aspect-ratio:auto}
+p{max-width:540px;line-height:1.5;text-align:center}#note{color:#745127}
+</style>
+<header><b>kennko / Mac rehearsal</b><span>Private · All six hands visible</span><a id="host">Host controls</a><a target="_blank" id="watch">Projector only ↗</a></header>
+<main><section><strong>Projector preview</strong><article id="public"></article><p id="note">Use ↗ to enlarge a screen. Press Escape to return to the table.</p></section><div id="phones"></div></main>
+<script>
+const $=id=>document.getElementById(id),desk=location.pathname.slice(0,-6),root=desk.slice(0,-7)
+$('host').href=desk
+function mount(box,url,w,h){
+ const f=document.createElement('iframe')
+ f.width=w;f.height=h;f.src=url
+ const zoom=document.createElement('button')
+ zoom.textContent='↗';zoom.title='Enlarge or restore'
+ zoom.onclick=()=>zoom.textContent=box.classList.toggle('large')?'Close ×':'↗'
+ box.append(f,zoom)
+ new ResizeObserver(()=>{
+  const k=Math.min(box.clientWidth/w,box.clientHeight/h)
+  f.style.transform='scale('+k+')'
+  f.style.left=(box.clientWidth-w*k)/2+'px'
+  f.style.top=(box.clientHeight-h*k)/2+'px'
+ }).observe(box)
+}
+document.onkeydown=e=>{if(e.key==='Escape')document.querySelector('.large button')?.click()}
+async function start(){
+ const state=await (await fetch(desk+'/state')).json()
+ $('watch').href=state.watch
+ mount($('public'),state.watch,1470,1000)
+ const get=async params=>await (await fetch(root,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'phones',...params})})).json()
+ let seats=await get({})
+ if(!seats.length&&state.board)seats=await get({action:'open',local:true})
+ if(!Array.isArray(seats)||!seats.length||seats.some(s=>new URL(s.url).hostname!=='127.0.0.1')){
+  $('note').textContent='Start a match with Mac invitations. Wi-Fi seats stay on their own devices.'
+  return
+ }
+ for(const seat of seats){
+  const box=document.createElement('article')
+  $('phones').append(box)
+  mount(box,seat.url+'#mac',390,844)
+ }
+}
+start()
+</script>

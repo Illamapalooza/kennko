@@ -59,6 +59,8 @@ export const TABLE_GAMES = [
   { id: 'chess', title: 'Chess', icon: '♞', kind: 'board', players: [2, 2], time: '10 min or more', how: 'The full rules, with castling and en passant. Pawns become queens.' },
   { id: 'sea', title: 'Sea Battle', icon: '⛵', kind: 'board', players: [2, 2], time: '5 to 8 min', how: 'Hide your boats on your phone, then guess where the other fleet is. A hit shoots again.' },
   { id: 'memory', title: 'Memory Match', icon: '🃏', kind: 'board', players: [2, 4], time: '3 to 4 min', how: 'Flip two cards. Find a pair to keep it and go again.' },
+  { id: 'shift', title: 'Coffee Shift', icon: '☕', kind: 'board', players: [2, 2], time: '3 to 5 min', how: 'Pick a secret card each round. Brew beats Serve, Serve beats Pour, Pour beats Brew. First to five stars or most after nine rounds wins.' },
+  { id: 'catbattle', title: 'Coffee Shift · Cat Battle', icon: '🐾', kind: 'board', players: [2, 2], time: '2 to 4 min', how: 'Choose three of eight cats. Tap one each round. Win by knockout or lead on health after nine rounds.' },
   { id: 'werewolf', title: 'Werewolf', icon: '🐺', kind: 'party', players: [5, 8], time: '10 to 15 min', how: 'Secret roles on every phone. The werewolf strikes at night, then the café talks and votes.' },
   { id: 'impostor', title: 'Impostor', icon: '🕵️', kind: 'party', players: [4, 8], time: '4 to 6 min', how: 'Everyone gets the same word except one cat. Say one clue each, then vote for the faker.' },
   { id: 'charades', title: 'Charades', icon: '🎭', kind: 'party', players: [4, 8], time: '5 to 8 min', how: 'Act out the word on your phone, no talking. Your team guesses as many as it can before time runs out.' },
