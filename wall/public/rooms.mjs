@@ -31,7 +31,7 @@ function makeEngine(game, opts) {
  * send(event, payload): the shop's shared channel. openLine(id, { onBroadcast, onOpen }): one room's own channel.
  * otherOnWall(): the title of a table that has the screen, or null. onEvent(room, event): something happened in a room.
  */
-export function createRooms({ send, openLine, otherOnWall = () => null, commanderHost = () => null, onEvent, onResult, now = () => Date.now(), newId = () => crypto.randomUUID() }) {
+export function createRooms({ send, openLine, otherOnWall = () => null, commanderHost = () => null, commanderTable = () => null, onEvent, onResult, now = () => Date.now(), newId = () => crypto.randomUUID() }) {
   const rooms = new Map(), checker = createChecker();
   let shown = null; // the room on the wall
   let demo = null; // computer cats playing by themselves; it gives way to any real game
@@ -84,6 +84,7 @@ export function createRooms({ send, openLine, otherOnWall = () => null, commande
   /** What every phone needs to pick a game: the rooms, who is in them, and what has the wall. */
   function list() {
     return {
+      ...(commanderTable() ? { commanderTable: commanderTable() } : {}),
       ...(commanderHost() ? { commanderHost: commanderHost() } : {}),
       max: ROOMS_MAX, wall: shown ? WALL_GAMES[shown.game] : otherOnWall(),
       rooms: [...rooms.values()].map((r) => {

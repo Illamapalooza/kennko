@@ -4,7 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import {syncBuiltinESMExports} from 'node:module'
 import {Readable} from 'node:stream'
-import {phones} from './phones.mjs'
+import {phones,seatSummary} from './phones.mjs'
 import {macOrigin} from '../../wall/public/app/commander.mjs'
 
 test('projector accepts only private IPv4 addresses with an optional port',()=>{
@@ -25,8 +25,8 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
  })
  const room=phones({watch,rotateWatch(){},get(path,res){res.end(path);return true}},8793)
  t.after(()=>{room.close();t.mock.restoreAll();syncBuiltinESMExports()})
- async function request(url,body,origin='http://localhost'){
-  const req=Object.assign(Readable.from(body?[body]:[]),{url,method:body?'POST':'GET',headers:{host,origin,'content-type':'application/json'}})
+ async function request(url,body,origin='http://localhost',cookie=''){
+  const req=Object.assign(Readable.from(body?[body]:[]),{url,method:body?'POST':'GET',headers:{host,origin,cookie,'content-type':'application/json'}})
   const res=new http.ServerResponse(req)
   res.end=value=>{res.value=value}
   await handle(req,res)
@@ -47,11 +47,23 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
  const join=entry.getHeader('Location')
  assert.match(join,/^\/join\/[0-9a-f-]+#table$/)
  const ready=async()=>JSON.parse((await request(watch+'/ready')).value)
- assert.deepEqual(await ready(),{open:true,request:0})
+ const {table}=await ready()
+ assert.deepEqual(await ready(),{open:true,request:0,table:{id:table.id,online:0,free:2,markers:[]}})
  const seats=await request(join.split('#')[0],JSON.stringify({startTable:true}),'http://'+host)
  assert.equal(seats.statusCode,200)
  assert.ok((await ready()).request>0)
  assert.equal(room.info().some(s=>s.taken),false)
+ const marker='11223344-1234-1234-1234-112233445566'
+ const url=join.split('#')[0]
+ assert.equal((await request('/commander?marker='+marker)).getHeader('Location'),join+'-'+marker)
+ const claim=await request(url,JSON.stringify({seat:0,marker}),'http://'+host)
+ const cookie=claim.getHeader('Set-Cookie')[1].split(';')[0]
+ assert.deepEqual((await ready()).table,{id:table.id,online:1,free:1,markers:[marker]})
+ const visit=JSON.stringify({marker,startTable:true})
+ assert.equal(JSON.parse((await request(url,visit,'http://'+host)).value).path,undefined)
+ assert.equal(JSON.parse((await request(url,visit,'http://'+host,cookie)).value).path,JSON.parse(claim.value).path)
+ await room.release(0)
+ assert.deepEqual((await ready()).table,{id:table.id,online:0,free:2,markers:[]})
  assert.equal((await request(watch+'/ready',null,'https://other.example')).statusCode,404)
  assert.equal((await request(watch+'?cafe-wall')).getHeader('Content-Security-Policy'),'frame-ancestors http://localhost')
  assert.equal((await request(watch+'/state?cafe-wall')).getHeader('X-Frame-Options'),'SAMEORIGIN')
@@ -61,4 +73,10 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
  await room.open(false,{...setup,shared:false})
  assert.equal(room.wallPair(),null)
  assert.notEqual((await request('/pair-wall',pin)).statusCode,200)
+})
+
+test('an away seat affects capacity and resume, never the online count',()=>{
+ const slots=[{claim:'private',marker:'public',seen:100},{}]
+ assert.deepEqual(seatSummary(slots,12099),{online:1,free:1,markers:['public']})
+ assert.deepEqual(seatSummary(slots,12100),{online:0,free:1,markers:['public']})
 })

@@ -640,8 +640,10 @@ if (location.origin === "http://localhost") {
         if (!response.ok) throw Error("Room unavailable");
         const state = await response.json();
         if (current !== pairing) return;
-        derby?.setCommanderHost(state.open && mac.port === "8793" ? mac.hostname : null);
-        if (state.open && state.request > last) {
+        const table = state.table;
+        derby?.setCommanderHost(["8793", "8803"].includes(mac.port) && (state.open || table) ? mac.hostname : null,
+          table ? { port: Number(mac.port), id: table.id, online: table.online, free: table.free, markers: table.markers, open: state.open } : null);
+        if ((state.open || table) && state.request > last) {
           last = state.request;
           if (!$("commander-screen") && !derby?.wallBusy?.() && !isDerbyVisible()) showTable(origin, watch, true);
         }

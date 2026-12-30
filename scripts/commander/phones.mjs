@@ -21,6 +21,16 @@ export function presence(slot,now=Date.now()){
 export function lobbyView(qr,slots){
  return {qr,seats:slots.map(s=>({name:s.name,state:s.selection?'Ready':s.claim?'Choosing':'Open'}))}
 }
+// Display markers are public and never authorize a controller. Only the HTTP-only
+// returnSeat cookie can reconnect a browser to a reserved seat.
+const markerPattern=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
+export function seatSummary(slots,now=Date.now()){
+ return {
+  online:slots.filter(s=>presence(s,now)==='Online').length,
+  free:slots.filter(s=>!s.claim).length,
+  markers:slots.filter(s=>s.claim&&s.marker).map(s=>s.marker)
+ }
+}
 export function phones(desk,port,host,library){
  let shared=null,server,slots=[],origin,lobby,locked=false
  const info=()=>slots.map(s=>({url:s.url,qr:s.qr,taken:!!s.claim,name:s.name,connection:presence(s),selection:lobby?s.selection:undefined}))
@@ -53,11 +63,13 @@ export function phones(desk,port,host,library){
    // Only the paired wall can report availability. No controller or host URLs leave the LAN.
    if(shared?.paired&&req.method==='GET'&&req.url===desk.watch+'/ready'&&req.headers.origin==='http://localhost'){
     res.setHeader('Access-Control-Allow-Origin','http://localhost')
-    return out({open:lobby?.mode==='commander'&&!locked,request:shared.request||0})
+    return out({open:lobby?.mode==='commander'&&!locked,request:shared.request||0,
+     ...(shared.commander?{table:{id:shared.id,...seatSummary(slots)}}:{})})
    }
-   if(shared?.paired&&req.method==='GET'&&req.url==='/commander'){
-    if(lobby?.mode!=='commander'||locked)return out('This table is closed. Return to your controller tab.',409,'text/plain')
-    res.writeHead(302,{Location:shared.path+'#table'})
+   if(shared?.paired&&req.method==='GET'&&path==='/commander'){
+    if(!shared.commander)return out({},404)
+    const marker=new URL(req.url,origin).searchParams.get('marker')
+    res.writeHead(302,{Location:shared.path+'#table'+(markerPattern.test(marker)?'-'+marker:'')})
     return res.end()
    }
    if(shared&&req.method==='GET'&&req.url===desk.watch+'?cafe-wall'){
@@ -72,13 +84,18 @@ export function phones(desk,port,host,library){
     for await(const part of req){body+=part;if(body.length>128)return out({},413)}
     if(!shared||path!==shared.path)return out({},404)
     const returning=slots.find(slot=>slot.claim&&req.headers.cookie?.split('; ').includes('returnSeat='+slot.claim))
-    if(returning)return out({path:returning.path})
+    const {seat,startTable,marker}=JSON.parse(body)
+    const badge=typeof marker==='string'&&markerPattern.test(marker)?marker:null
+    if(startTable===true&&shared.paired&&shared.commander&&(returning||lobby&&!locked))shared.request=Date.now()
+    if(returning){
+     if(badge)returning.marker=badge
+     return out({path:returning.path})
+    }
     if(!lobby||locked)return out({error:'The game has started. Ask the host for an invitation.'},409)
-    const {seat,startTable}=JSON.parse(body)
-    if(startTable===true&&shared.paired&&lobby.mode==='commander')shared.request=Date.now()
     if(seat===undefined)return out({seats:slots.map(s=>({name:s.name,taken:!!s.claim}))})
     const slot=slots[seat]
     if(!Number.isInteger(seat)||!slot||slot.claim)return out({error:'Seat unavailable. Choose another color.'},409)
+    slot.marker=badge
     slot.claim=randomUUID()
     slot.seen=Date.now()
     const attrs='; HttpOnly; SameSite=Strict'
@@ -203,7 +220,7 @@ export function phones(desk,port,host,library){
     const qr=await QR.toDataURL(origin+path,{margin:3,width:380})
     if(server!==active)throw Error('Room closed')
     desk.rotateWatch()
-    shared={path,qr,pin:String(randomInt(100000,1000000)),retryAt:0}
+    shared={path,qr,commander:setup.mode==='commander',id:randomUUID(),pin:String(randomInt(100000,1000000)),retryAt:0}
    }
    if(server!==active)throw Error('Room closed')
    slots=next

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
+import { browserMarker, commanderAction, type CommanderTable } from './commander'
 import { TABLE_GAMES, type TableGameId } from '@kennko/core'
 import { cleanMarkup } from '@/lib/cafe/tables/clean'
 import { setFaces } from '@/lib/cafe/tables/faces.mjs'
@@ -15,19 +16,29 @@ const buzz = (ms: number) => {
 }
 const howMany = ([min, max]: readonly [number, number]) => (min === max ? `${min} players` : `${min} to ${max} players`)
 
-// The wall supplies an IP only. Never accept a broadcast URL or arbitrary port.
-function commanderLink(ip: unknown) {
+// Only the two local Commander hosts are supported. Never trust a broadcast URL.
+function commanderLink(ip: unknown, port = 8793) {
   if (typeof ip !== 'string') return null
   const parts = ip.split('.')
   if (parts.length !== 4 || parts.some(p => !/^(0|[1-9]\d{0,2})$/.test(p) || +p > 255)) return null
   const [a, b] = parts.map(Number)
   if (!(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168))) return null
-  return 'http://' + ip + ':8793/commander'
+  if (port !== 8793 && port !== 8803) return null
+  return 'http://' + ip + ':' + port + '/commander'
 }
 
 /** Pick a board or party game, or sit down at a table somebody already opened. */
-export function TablePicker({ kind, list, arcadeBusy, wallTitle, commanderHost, say }: { commanderHost?: string; kind: Kind; list: TableList | null; arcadeBusy: boolean; wallTitle: string | null; say: Say }) {
-  const commanderUrl = commanderLink(commanderHost)
+export function TablePicker({ kind, list, arcadeBusy, wallTitle, customer, commanderTable, commanderHost, say }: { customer: string; commanderTable?: CommanderTable; commanderHost?: string; kind: Kind; list: TableList | null; arcadeBusy: boolean; wallTitle: string | null; say: Say }) {
+  const commanderUrl = commanderLink(commanderHost, commanderTable?.port)
+  const [identity, setIdentity] = useState<{ id: string; customer: string; marker: string } | null>(null)
+  const roomId = commanderTable?.id
+  useEffect(() => {
+    if (roomId) setIdentity({ id: roomId, customer, marker: browserMarker(customer, roomId) })
+  }, [customer, roomId])
+  const marker = identity && identity.id === roomId && identity.customer === customer ? identity.marker : null
+  const action = commanderAction(commanderTable, marker)
+  const unavailable = action !== 'Resume table' && commanderTable &&
+    (!commanderTable.open ? 'Match in progress' : commanderTable.free === 0 ? 'All seats reserved' : null)
   const commanderBusy = Boolean(wallTitle && wallTitle !== 'Commander') || arcadeBusy
   const games = TABLE_GAMES.filter((g) => g.kind === kind)
   const [picked, setPicked] = useState<TableGameId>(games[0]!.id)
@@ -79,12 +90,12 @@ export function TablePicker({ kind, list, arcadeBusy, wallTitle, commanderHost, 
         <>
           <p className="arcade-how">Pick a seat and a deck. Your hand stays on your phone and the battlefield appears on the wall. <span className="table-size">6 players</span></p>
           <div className="play-dock">
-            <button type="button" className="play-pad is-docked" disabled={commanderBusy || !commanderUrl}
-              onClick={() => { if (commanderUrl) { buzz(15); window.location.assign(commanderUrl) } }}>
+            <button type="button" className="play-pad is-docked" disabled={commanderBusy || !commanderUrl || !!unavailable || (!!roomId && !marker)}
+              onClick={() => { if (commanderUrl) { buzz(15); window.location.assign(commanderUrl + (marker ? '?marker=' + encodeURIComponent(marker) : '')) } }}>
               <span>
-                <span className="play-pad-title">{wallTitle === 'Commander' ? 'Join table' : 'Start table'}</span>
+                <span className="play-pad-title">{unavailable || action}</span>
                 <span className="play-pad-sub" role="status">
-                  {commanderBusy ? 'Another game is using the wall' : commanderUrl ? 'Use café Wi-Fi to open your controller' : wallTitle === 'Commander' ? 'Scan the lobby QR or return to your controller' : 'Waiting for the café Mac to pair with the wall'}
+                  {commanderBusy ? 'Another game is using the wall' : unavailable ? 'Return to your controller or ask the host for help' : commanderUrl ? (action === 'Resume table' ? 'Return to your seat on café Wi-Fi' : 'Use café Wi-Fi to open your controller') : wallTitle === 'Commander' ? 'Scan the lobby QR or return to your controller' : 'Waiting for the café Mac to pair with the wall'}
                 </span>
               </span>
             </button>

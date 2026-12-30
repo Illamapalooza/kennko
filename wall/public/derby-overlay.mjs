@@ -63,9 +63,10 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
     else rooms.receive(event, payload);
   }, () => { stage?.announce(); rooms.announce(); });
 
-  let commanderHost = null;
+  let commanderHost = null, commanderTable = null;
   const rooms = createRooms({
     commanderHost: () => commanderHost,
+    commanderTable: () => commanderTable,
     send: (event, payload) => channel.send(event, payload),
     openLine: (id, { onBroadcast, onOpen }) => channelFor(`${TOPIC}:${id}`, onBroadcast, onOpen),
     otherOnWall: () => document.getElementById("commander-screen") ? "Commander" : stage?.onWall() ?? null,
@@ -493,7 +494,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   }, 60_000);
 
   return {
-    setCommanderHost(host) { commanderHost = host; },
+    setCommanderHost(host, table = null) { commanderHost = host; commanderTable = table; },
     wallBusy: () => !rooms.free() || Boolean(stage?.onWall()),
     setTheme(next) {
       themeId = typeof next === "string" && next ? next : "classic";

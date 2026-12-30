@@ -9,6 +9,7 @@ import { getBrowserClient } from '@/lib/supabase/client'
 import { SoloArcade } from './SoloArcade'
 import { canSeal, createSeat, type Seat, type TableList, type TableView } from '@/lib/cafe/tables/link.mjs'
 import { createSigner } from '@/lib/cafe/tables/sign.mjs'
+import type { CommanderTable } from './commander'
 import { TablePicker, TableRoom } from './TableRoom'
 import { PhoneGameStage, type ArcadeGame, type WallGameState, type RealtimeSender } from './PhoneGameStage'
 
@@ -33,7 +34,7 @@ type RoomRow = {
   max: number
   wall: boolean
 }
-type RoomList = { commanderHost?: string; rooms: RoomRow[]; wall: string | null; max: number }
+type RoomList = { commanderTable?: CommanderTable; commanderHost?: string; rooms: RoomRow[]; wall: string | null; max: number }
 
 const NO_GAME: WallDerbyState = { game: 'derby', phase: 'idle', raceId: null, remainingMs: 0, winner: null, racers: [] }
 
@@ -283,17 +284,22 @@ export function DerbyController({
     ch.on('broadcast', { event: 'table_list' }, () => { heard = true })
     const pinger = setInterval(() => { if (!heard) ping() }, PING_EVERY_MS)
 
+    const refreshRooms = () => {
+      if (!document.hidden) void ch.send({ type: 'broadcast', event: 'derby_ping', payload: { customerId: cat.customerId } })
+    }
+    document.addEventListener('visibilitychange', refreshRooms)
     ch.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         setConnected(true)
         ping()
-        void ch.send({ type: 'broadcast', event: 'derby_ping', payload: { customerId: cat.customerId } })
+        refreshRooms()
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
         setConnected(false)
       }
     })
 
     return () => {
+      document.removeEventListener('visibilitychange', refreshRooms)
       clearInterval(pinger)
       seat?.close()
       seatRef.current = null
@@ -570,7 +576,7 @@ export function DerbyController({
       {tableNote ? <p className="order-error" role="alert">{tableNote}</p> : null}
 
       {!inRace && section !== 'quick' ? (
-        <TablePicker commanderHost={roomList?.commanderHost} key={section} kind={section} list={tableList} arcadeBusy={!hasRooms && wallState.phase !== 'idle'} wallTitle={wallTitle} say={say} />
+        <TablePicker customer={cat.customerId} commanderTable={roomList?.commanderTable} commanderHost={roomList?.commanderHost} key={section} kind={section} list={tableList} arcadeBusy={!hasRooms && wallState.phase !== 'idle'} wallTitle={wallTitle} say={say} />
       ) : null}
 
       {quick && wallState.phase === 'idle' ? (

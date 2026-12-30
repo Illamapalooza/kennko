@@ -13,12 +13,13 @@ i{display:block;margin:0 auto 10px;width:24px;height:24px;border-radius:50%}
 <main></main><p id="notice" role="status"></p>
 <script>
 const notice=document.getElementById('notice'),main=document.querySelector('main')
-let busy=false,last='',startTable=location.hash==='#table'
+const marker=location.hash.startsWith('#table-')?location.hash.slice(7):undefined
+let busy=false,last='',startTable=location.hash==='#table'||!!marker
 async function load(seat){
  if(busy)return
  busy=true
  try{
-  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat,startTable})})
+  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat,startTable,marker})})
   const d=await response.json()
   if(response.ok&&startTable){
    startTable=false
