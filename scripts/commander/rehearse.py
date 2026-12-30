@@ -24,7 +24,26 @@ def choose(page, name):
     click(page, 'Kennko ' + name)
     click(page, 'Use this deck')
 
-def setup(browser, url, names):
+def configure_ai(host, names):
+    # Keep every computer in Forge. Only the human has a browser/controller.
+    plates = host.locator('.plate')
+    for i, name in enumerate(names):
+        plate = plates.nth(i)
+        if i:
+            plate.locator('button.kind').first.click()
+            host.locator('.kind-menu button').filter(has_text='Forge plays this seat').click()
+            who = plate.locator('.who-name[contenteditable]')
+            who.fill(name)
+            who.press('Enter')
+        plate.locator('button.sleeve').click()
+        if i:
+            click(host, 'Clear Filter')
+        click(host, 'Kennko ' + name)
+        click(host, 'Use this deck')
+        plate.locator('.deck-name').filter(has_text='Kennko ' + name).wait_for()
+        plate.get_by_text(name, exact=True).first.wait_for()
+
+def setup(browser, url, names, computers=False):
     host = sit(browser, url, names[0])
     click(host, 'Play with Friends')
     click(host, 'Constructed')
@@ -37,10 +56,13 @@ def setup(browser, url, names):
         host.mouse.move(4, 4)
         host.mouse.click(4, 4)
         host.wait_for_timeout(800)
-    guests = [sit(browser, url, name) for name in names[1:]]
+    guests = [] if computers else [sit(browser, url, name) for name in names[1:]]
     host.bring_to_front()
     host.wait_for_timeout(900)
-    choose(host, names[0])
+    if computers:
+        configure_ai(host, names)
+    else:
+        choose(host, names[0])
     for guest, name in zip(guests, names[1:]):
         guest.get_by_text('Press when ready', exact=True).first.wait_for()
         choose(guest, name)

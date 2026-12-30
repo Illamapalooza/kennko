@@ -39,6 +39,9 @@ export function TablePicker({ kind, list, arcadeBusy, wallTitle, customer, comma
   const action = commanderAction(commanderTable, marker)
   const unavailable = action !== 'Resume table' && commanderTable &&
     (!commanderTable.open ? 'Match in progress' : commanderTable.free === 0 ? 'All seats reserved' : null)
+  const [computer, setComputer] = useState(false)
+  const canSolo = commanderTable?.open && (commanderTable.free === 6 || (action === 'Resume table' && commanderTable.free === 5))
+  const solo = canSolo && computer
   const commanderBusy = Boolean(wallTitle && wallTitle !== 'Commander') || arcadeBusy
   const games = TABLE_GAMES.filter((g) => g.kind === kind)
   const [picked, setPicked] = useState<TableGameId>(games[0]!.id)
@@ -88,10 +91,16 @@ export function TablePicker({ kind, list, arcadeBusy, wallTitle, customer, comma
       </div>
       {commander ? (
         <>
-          <p className="arcade-how">Pick a seat and a deck. Your hand stays on your phone and the battlefield appears on the wall. <span className="table-size">6 players</span></p>
+          {canSolo && (
+            <div className="arcade-modes is-two" role="group" aria-label="Commander opponents">
+              <button type="button" className="arcade-mode" aria-pressed={!solo} onClick={() => setComputer(false)}>Play with friends</button>
+              <button type="button" className="arcade-mode" aria-pressed={!!solo} onClick={() => setComputer(true)}>Play with computer</button>
+            </div>
+          )}
+          <p className="arcade-how">{solo ? 'Choose your deck on your phone. Forge plays the other five decks on the wall.' : 'Pick a seat and a deck. Your hand stays on your phone and the battlefield appears on the wall.'} <span className="table-size">{solo ? '1 player · 5 computers' : '6 players'}</span></p>
           <div className="play-dock">
             <button type="button" className="play-pad is-docked" disabled={commanderBusy || !commanderUrl || !!unavailable || (!!roomId && !marker)}
-              onClick={() => { if (commanderUrl) { buzz(15); window.location.assign(commanderUrl + (marker ? '?marker=' + encodeURIComponent(marker) : '')) } }}>
+              onClick={() => { if (commanderUrl) { buzz(15); window.location.assign(commanderUrl + (marker ? '?marker=' + encodeURIComponent(marker) + (solo ? '&computer=1' : '') : '')) } }}>
               <span>
                 <span className="play-pad-title">{unavailable || action}</span>
                 <span className="play-pad-sub" role="status">

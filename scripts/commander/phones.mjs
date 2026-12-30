@@ -31,10 +31,19 @@ export function seatSummary(slots,now=Date.now()){
   markers:slots.filter(s=>s.claim&&s.marker).map(s=>s.marker)
  }
 }
+export function computerLineup(human,deck){
+ if(!Number.isInteger(human)||human<0||human>=6||!Number.isInteger(deck)||deck<0||deck>=6)throw Error('Choose a Commander seat and deck.')
+ const picks=[0,1,2,3,4,5]
+ picks[human]=deck
+ picks[deck]=human
+ return picks
+}
 export function phones(desk,port,host,library){
  let shared=null,server,slots=[],origin,lobby,locked=false
+ let computerSeat=-1,computerError=''
+ const canSolo=i=>!!library?.computer&&shared?.commander&&!!lobby&&!locked&&slots.length===6&&!!slots[i]?.claim&&slots.every((s,j)=>j===i||!s.claim)
  const info=()=>slots.map(s=>({url:s.url,qr:s.qr,taken:!!s.claim,name:s.name,connection:presence(s),selection:lobby?s.selection:undefined}))
- const close=()=>{server?.close();server?.closeAllConnections();server=null;shared=null;slots=[];lobby=null;locked=false}
+ const close=()=>{server?.close();server?.closeAllConnections();server=null;computerSeat=-1;computerError='';shared=null;slots=[];lobby=null;locked=false}
  async function invitation(name){
   const path='/seat/'+randomUUID(),url=origin+path
   return {path,url,name,qr:await QR.toDataURL(url,{margin:2,width:300})}
@@ -68,8 +77,10 @@ export function phones(desk,port,host,library){
    }
    if(shared?.paired&&req.method==='GET'&&path==='/commander'){
     if(!shared.commander)return out({},404)
-    const marker=new URL(req.url,origin).searchParams.get('marker')
-    res.writeHead(302,{Location:shared.path+'#table'+(markerPattern.test(marker)?'-'+marker:'')})
+    const query=new URL(req.url,origin).searchParams
+    const marker=query.get('marker')
+    const mode=query.get('computer')==='1'?'#computer':'#table'
+    res.writeHead(302,{Location:shared.path+mode+(markerPattern.test(marker)?'-'+marker:'')})
     return res.end()
    }
    if(shared&&req.method==='GET'&&req.url===desk.watch+'?cafe-wall'){
@@ -104,6 +115,7 @@ export function phones(desk,port,host,library){
    }
    if(!s)return out({},404)
    if(req.method==='GET'&&req.url===path)return out(page,200,'text/html; charset=utf-8')
+   if(computerSeat>=0&&i!==computerSeat)return out({error:'Computer seat'},403)
    const valid=()=>slots[i]===s&&!!s.claim&&req.headers.cookie?.split('; ').includes('seat='+s.claim)
    if(req.method==='GET'&&req.url.startsWith(path+'?collection=')){
     if(!valid()||lobby||!library)return out({},403)
@@ -140,7 +152,7 @@ export function phones(desk,port,host,library){
    const m=JSON.parse(raw)
    if(slots[i]!==s)return out({},403)
    if(m.op==='claim'&&!s.claim){
-    if(locked)return out({error:'Match is starting. Try again shortly.'},409)
+    if(locked||computerSeat>=0&&i!==computerSeat)return out({error:'Match is starting. Try again shortly.'},409)
     s.claim=randomUUID()
     s.seen=Date.now()
     res.setHeader('Set-Cookie','seat='+s.claim+'; Path='+path+'; HttpOnly; SameSite=Strict')
@@ -150,12 +162,35 @@ export function phones(desk,port,host,library){
    s.seen=Date.now()
    if(m.op==='claim')return out({ok:true})
    if(lobby){
-    if(m.op==='poll')return out({name:s.name,waiting:true,locked,mode:lobby.mode,options:lobby.options,guides:lobby.guides,pick:lobby.picks[i],selection:s.selection})
-    if(m.op!=='ready'||locked)return out({error:'The host is preparing the match.'},409)
-    if(m.cancel){delete s.selection;return out({ok:true})}
+    if(m.op==='poll')return out({name:s.name,waiting:true,solo:!!canSolo(i),computerError,preparingComputer:computerSeat===i,locked,mode:lobby.mode,options:lobby.options,guides:lobby.guides,pick:lobby.picks[i],selection:s.selection})
+    if(!['ready','computer'].includes(m.op)||locked)return out({error:'The host is preparing the match.'},409)
+    if(m.op==='ready'&&m.cancel){delete s.selection;return out({ok:true})}
     const label=typeof m.label==='string'?m.label.trim():''
     if(!label||label.length>32||!Number.isInteger(m.deck)||!lobby.options[m.deck])return out({error:'Choose a deck and enter your name.'},400)
     if(slots.some(other=>other!==s&&other.selection&&profileKey(other.selection.label)===profileKey(label)))return out({error:'That player name is already in use.'},409)
+    if(m.op==='computer'){
+     if(!canSolo(i))return out({error:'Computer play requires five unreserved seats.'},409)
+     const picks=computerLineup(i,m.deck)
+     const labels=slots.map((slot,j)=>j===i?label:'CPU · '+slot.name)
+     const previous=s.selection
+     s.selection={label,deck:m.deck}
+     computerSeat=i
+     computerError=''
+     // Take the launch lock synchronously before any Java or artwork work.
+     locked=true
+     if(shared.paired)shared.request=Date.now()
+     Promise.resolve().then(()=>library.computer({picks,labels,human:i})).then(()=>{
+      if(slots[i]===s){lobby=null;locked=false}
+     },err=>{
+      if(slots[i]!==s)return
+      s.selection=previous
+      locked=false
+      computerSeat=-1
+      computerError=err.message||'Could not start Forge. Try again.'
+     })
+     return out({ok:true})
+    }
+    computerError=''
     s.selection={label,deck:m.deck}
     return out({ok:true})
    }
@@ -182,8 +217,9 @@ export function phones(desk,port,host,library){
    return out({},400)
   }catch{return out({error:'Controller unavailable'},400)}
  }
- const publicLobby=()=>lobby&&shared?lobbyView(shared.qr,slots):null
- return {close,info,wallPair:()=>shared?{host:origin.slice(7),pin:shared.pin}:null,connections:()=>slots.map(s=>presence(s)),publicLobby,preparing:()=>!!lobby,
+ const publicLobby=()=>lobby&&shared&&computerSeat<0?lobbyView(shared.qr,slots):null
+ return {close,info,wallPair:()=>shared?{host:origin.slice(7),pin:shared.pin}:null,connections:()=>slots.map((s,i)=>computerSeat>=0&&computerSeat!==i?'Computer':presence(s)),publicLobby,preparing:()=>!!lobby,
+  soloActive:()=>computerSeat>=0&&!lobby,
   status:()=>lobby?{shared:shared?{qr:shared.qr,pin:shared.pin,projector:origin+desk.watch}:null,mode:lobby.mode,picks:lobby.picks,slots:info(),local:origin.startsWith('http://127.0.0.1:')}:null,
   lock(mode,picks,labels){
    if(!lobby)return
@@ -199,6 +235,7 @@ export function phones(desk,port,host,library){
   unlock(started){locked=false;if(started)lobby=null},
   async release(i){
   if(locked)throw Error('Wait for the match to start.')
+  if(computerSeat>=0&&i!==computerSeat)throw Error('This seat belongs to Forge.')
   const slot=slots[i]
   if(!Number.isInteger(i)||!slot)throw Error('Unknown seat')
   const next=await invitation(slot.name)

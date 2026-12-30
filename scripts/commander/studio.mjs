@@ -48,7 +48,7 @@ export function studio(root,hooks={}){
   controller:i=>board?.seats[i]?{knownTurn:board.seats.some(s=>s.name===board.active),stackBusy:!!(board.stack?.length||board.spells?.length),result:outcome,stats:hooks.stats?.(i),hand:hands[i]||[],...panels[i],life:board.seats[i].life,active:board.active,turn:board.turn,phase:board.phase,
    avatars:board.seats.map(s=>({name:s.name,face:art.get(s.leader)})),frame:frames[i],label:labels[i],serial:serial[i],prompt:prompts[i]}:null,
   active:()=>!!proc||!!hooks.launching?.(),finished:()=>!!outcome,
-  start(url,count,snapshot,players,profiles=[]){
+  start(url,count,snapshot,players,profiles=[],human=-1){
    if(proc)stop()
    else {failed=false;status='Ready'}
    round++
@@ -64,7 +64,7 @@ export function studio(root,hooks={}){
     return uri
    }
    status='Opening isolated player windows'
-   const child=proc=spawn('python3',['-B',fileURLToPath(new URL('./studio.py',import.meta.url)),...names.slice(0,count)],{stdio:['pipe','pipe','inherit'],env:{...process.env,KENNKO_FACES:snapshot,KENNKO_MODE:intro?"intro":"commander"}})
+   const child=proc=spawn('python3',['-B',fileURLToPath(new URL('./studio.py',import.meta.url)),...names.slice(0,count)],{stdio:['pipe','pipe','inherit'],env:{...process.env,KENNKO_FACES:snapshot,KENNKO_HUMAN:String(human),KENNKO_MODE:intro?"intro":"commander"}})
    child.stdin.on('error',()=>{})
    child.stdin.write(url+'\n')
    createInterface({input:child.stdout}).on('line',line=>{
@@ -93,6 +93,7 @@ export function studio(root,hooks={}){
      }
      for(const s of board?.spells||[])describe(s,names.indexOf(s.owner))
      for(const [i,seat] of (board?.seats||[]).entries()){
+      if(human>=0)seat.computer=i!==human
       board.format=intro?'Intro':'Commander'
       seat.leader=intro?null:expose(players[i].list[0],players[i].deck)
       if(seat.leader){

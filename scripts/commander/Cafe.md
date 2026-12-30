@@ -9,3 +9,9 @@ Use the Commander-enabled Kennko Wall build. The published Dream Cards build 0.0
 5. **Back to café** releases the display. Stop the match on the Mac separately. Close invitations for unused rooms. Stop the host with Control-C when finished.
 
 If the wall disconnects, it returns to the café after about 15 seconds. Reopen settings and pair again using the code from the Mac lobby or Private controllers. Check the Mac address, Wi-Fi isolation, firewall, and any game already using the screen. If the new app is unavailable, the Mac's **Wi-Fi projector** link opens the same public feed in a compatible browser. Share only the spectator page, never the host screen.
+
+## Play with computer
+
+Choose **Commander → Play with computer → Start table** on your phone. Pick your seat, enter your name, select your deck and tap **Start against 5 computers**. If you already reserved the only seat, use **Resume table** or the computer button in the deck picker. Keep the controller open during Forge setup. The Mac starts the match automatically. The other five seats use Forge AI and the remaining five decks, with CPU labels on the projector. Forge can skip cards it does not know how to play.
+
+Solo play requires all five other seats to be unreserved. An Away seat remains reserved. Use the Mac host controls to end the game or run a rematch with the same opponents.

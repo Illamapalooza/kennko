@@ -4,7 +4,7 @@ import http from 'node:http'
 import os from 'node:os'
 import {syncBuiltinESMExports} from 'node:module'
 import {Readable} from 'node:stream'
-import {phones,seatSummary} from './phones.mjs'
+import {phones,seatSummary,computerLineup} from './phones.mjs'
 import {macOrigin} from '../../wall/public/app/commander.mjs'
 
 test('projector accepts only private IPv4 addresses with an optional port',()=>{
@@ -23,7 +23,10 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
   handle=fn
   return {once(){},listen(port,address,ready){ready()},close(){},closeAllConnections(){}}
  })
- const room=phones({watch,rotateWatch(){},get(path,res){res.end(path);return true}},8793)
+ let started,finishLaunch
+ const room=phones({watch,rotateWatch(){},get(path,res){res.end(path);return true}},8793,null,{
+  computer(plan){started=plan;return new Promise(resolve=>{finishLaunch=resolve})}
+ })
  t.after(()=>{room.close();t.mock.restoreAll();syncBuiltinESMExports()})
  async function request(url,body,origin='http://localhost',cookie=''){
   const req=Object.assign(Readable.from(body?[body]:[]),{url,method:body?'POST':'GET',headers:{host,origin,cookie,'content-type':'application/json'}})
@@ -70,6 +73,36 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
  assert.equal((await request('/pair-wall','000000')).statusCode,403)
  assert.equal((await request('/pair-wall',pin)).statusCode,429)
  room.close()
+ await room.open(false,{...setup,seats:['Blue','Amber','Jade','Violet','Rose','Slate'],picks:[0,1,2,3,4,5],options:[0,1,2,3,4,5]})
+ await request('/pair-wall',room.wallPair().pin)
+ const solo=(await request('/commander?computer=1')).getHeader('Location')
+ assert.ok(solo.endsWith('#computer'))
+ const route=solo.split('#')[0]
+ const post=(path,data,cookie)=>request(path,JSON.stringify(data),'http://'+host,cookie)
+ const player=await post(route,{seat:3})
+ const auth=player.getHeader('Set-Cookie')[0].split(';')[0]
+ const path=JSON.parse(player.value).path
+ const attempt=()=>post(path,{op:'computer',label:'Alex',deck:1},auth)
+ const poll=async()=>JSON.parse((await post(path,{op:'poll'},auth)).value)
+ assert.equal((await poll()).solo,true)
+ await post(route,{seat:2})
+ assert.equal((await poll()).solo,false)
+ assert.equal((await attempt()).statusCode,409)
+ assert.equal(started,undefined)
+ await room.release(2)
+ assert.equal((await attempt()).statusCode,200)
+ assert.equal((await attempt()).statusCode,409)
+ assert.equal((await post(route,{seat:0})).statusCode,409)
+ assert.equal(started.human,3)
+ assert.equal(started.labels[3],'Alex')
+ assert.deepEqual(started.picks,[0,3,2,1,4,5])
+ assert.equal((await poll()).preparingComputer,true)
+ finishLaunch()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(room.soloActive(),true)
+ assert.equal(room.connections().filter(x=>x==='Computer').length,5)
+ assert.equal((await post(new URL(room.info()[0].url).pathname,{op:'claim'})).statusCode,403)
+ room.close()
  await room.open(false,{...setup,shared:false})
  assert.equal(room.wallPair(),null)
  assert.notEqual((await request('/pair-wall',pin)).statusCode,200)
@@ -79,4 +112,14 @@ test('an away seat affects capacity and resume, never the online count',()=>{
  const slots=[{claim:'private',marker:'public',seen:100},{}]
  assert.deepEqual(seatSummary(slots,12099),{online:1,free:1,markers:['public']})
  assert.deepEqual(seatSummary(slots,12100),{online:0,free:1,markers:['public']})
+})
+
+test('computer games keep the chosen seat and use all six decks once',()=>{
+ for(let seat=0;seat<6;seat++)for(let deck=0;deck<6;deck++){
+  const picks=computerLineup(seat,deck)
+  assert.equal(picks[seat],deck)
+  assert.equal(new Set(picks).size,6)
+ }
+ assert.throws(()=>computerLineup(6,0))
+ assert.throws(()=>computerLineup(0,-1))
 })

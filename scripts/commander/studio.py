@@ -69,9 +69,13 @@ def control(page, m):
 def run(browser,url,names):
     threading.Thread(target=read_input,daemon=True).start()
     send(status='Preparing your decks in Forge')
-    host=setup(browser,url,names)
-    pages=[ctx.pages[0] for ctx in browser.contexts]
-    if len(pages)!=len(names):
+    human=int(os.environ.get('KENNKO_HUMAN','-1'))
+    order=list(range(len(names))) if human<0 else [human]+[i for i in range(len(names)) if i!=human]
+    forge_names=[names[i] for i in order]
+    host=setup(browser,url,forge_names,computers=human>=0)
+    controlled=order if human<0 else [human]
+    pages=dict(zip(controlled,[ctx.pages[0] for ctx in browser.contexts]))
+    if len(pages)!=len(controlled):
         raise RuntimeError('Check the Forge player count')
     send(status='Dealing the opening hands')
     click(host,'Play')
@@ -82,7 +86,7 @@ def run(browser,url,names):
             const count=document.querySelector('#me .zone-tile[data-zone="Library"] .zone-count')
             return life?.textContent.trim()==='20' && count?.textContent.trim()==='60'
         }''',timeout=10000)
-    for page in pages:
+    for page in pages.values():
         page.mouse.move(970,135)
     public=None
     times=[0]*len(names)
@@ -100,6 +104,8 @@ def run(browser,url,names):
             if m is None:
                 return
             i=m['seat']
+            if i not in pages and m['kind']!='focus':
+                continue
             if m['kind']=='native':
                 if m['rev']==revisions[i] and states[i]:
                     page=pages[i]
@@ -117,7 +123,7 @@ def run(browser,url,names):
         now=time.monotonic()
         if now-last>.22:
             if not result:
-                result=host.evaluate(finish_result,names)
+                result=host.evaluate(finish_result,forge_names)
                 if result:
                     send(result=result)
             public=host.evaluate(extract)
@@ -127,11 +133,11 @@ def run(browser,url,names):
             else:
                 send(board=None,status='Waiting for Forge')
             last=now
-        due=[now-t-(.16 if i==focus else 1.5) for i,t in enumerate(times)]
-        if max(due)<0:
+        due={i:now-times[i]-(.16 if i==focus or human>=0 else 1.5) for i in controlled}
+        if max(due.values())<0:
             host.wait_for_timeout(40)
             continue
-        i=due.index(max(due))
+        i=max(due,key=due.get)
         page=pages[i]
         if not page.url.startswith(url.split('?')[0]):
             raise RuntimeError('Left Forge')

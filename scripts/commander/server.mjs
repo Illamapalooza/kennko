@@ -30,7 +30,23 @@ export async function serve({port=8792,lanPort=8793,ip,store,history=fileURLToPa
  const desk=studio(root,{wallPair:()=>remote.wallPair(),roomOpen:()=>launching||remote.preparing()||desk.active(),launching:()=>launching,connections:()=>remote.connections(),publicLobby:()=>remote.publicLobby(),stats:i=>book.stats(i),complete:result=>book.complete(result,names),observe:b=>book.observe(b),end:keep=>{if(!keep)remote.close();book.finish()}}),designer=atelier(root)
  const ids=new Map(catalog.cards.map((c,i)=>[c.name,i]))
  const titles=[...catalog.decks,...catalog.intro].map(d=>d.title)
+ async function launchTable(picks,mode,roster,human=-1){
+  const players=choose(picks,mode)
+  const labels=book.names(roster)
+  if(labels.length!==players.length)throw Error('Check player names')
+  const snapshot=designer.snapshot(players)
+  desk.start(await forge.start(players),players.length,snapshot,players,labels,human)
+  book.begin(players,labels)
+  lastTable={players,labels,snapshot,human}
+ }
  const remote=phones(desk,lanPort,base,{
+  async computer({picks,labels,human}){
+   if(![8792,8802].includes(port)||launching||lan||desk.active()||forge.link())throw Error('The host is busy.')
+   launching=true
+   try{await launchTable(picks,'commander',labels,human)}
+   catch(e){await forge.stop();throw e}
+   finally{launching=false}
+  },
   list(i){
    const p=book.profile(i)
    if(!p)return
@@ -100,7 +116,7 @@ export async function serve({port=8792,lanPort=8793,ip,store,history=fileURLToPa
      }
      await remote.open(m.local!==false,{mode:m.mode||'commander',seats:names.slice(0,players.length),picks:m.picks,guides:intro?guides.slice(6):guides.slice(0,6),shared:m.shared===true,options,face})
     }
-    return send({lobby:remote.status(),watch:desk.watch,guides})
+    return send({lobby:remote.status(),computer:remote.soloActive(),watch:desk.watch,guides})
    }
    if(admin&&m.op==='phones'){
     if(m.action==='open'&&lan)throw Error('Close the other Wi-Fi room first.')
@@ -116,11 +132,11 @@ export async function serve({port=8792,lanPort=8793,ip,store,history=fileURLToPa
     if(launching||!lastTable||!desk.finished())throw Error('Finish the current match first.')
     launching=true
     try{
-     const {players,labels,snapshot}=lastTable
+     const {players,labels,snapshot,human}=lastTable
      desk.stop(true)
      await forge.stop()
      const url=await forge.start(players)
-     desk.start(url,players.length,snapshot,players,labels)
+     desk.start(url,players.length,snapshot,players,labels,human)
      book.begin(players,labels)
      return send({ok:true})
     }catch(e){
@@ -136,13 +152,7 @@ export async function serve({port=8792,lanPort=8793,ip,store,history=fileURLToPa
      const picks=m.picks??[0,1,2,3,4,5]
      const roster=m.labels??names.slice(0,picks.length)
      remote.lock(m.mode||'commander',picks,roster)
-     const players=choose(picks,m.mode)
-     const labels=book.names(roster)
-     if(labels.length!==players.length)throw Error('Check player names')
-     const snapshot=designer.snapshot(players)
-     desk.start(await forge.start(players),players.length,snapshot,players,labels)
-     book.begin(players,labels)
-     lastTable={players,labels,snapshot}
+     await launchTable(picks,m.mode,roster)
      remote.unlock(true)
      return send({ok:true})
     }

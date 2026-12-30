@@ -13,7 +13,8 @@ header strong{font:bold 19px system-ui;letter-spacing:-1px;color:#0055ff}
 #claim{margin:20vh auto 0}
 #cover{border-radius:11px;box-shadow:0 6px 18px #50473328}
 #setup{margin:auto}
-#setup #ready{width:100%;min-height:44px;font-size:16px}
+#setup #computer{margin-top:8px;background:#fff;color:#0055ff;border:2px solid #0055ff}
+#setup #computer,#setup #ready{width:100%;min-height:44px;font-size:16px}
 #panel{padding:0 10px 12px}
 #panel nav{padding-top:8px;display:grid;grid-template-columns:auto auto auto auto}
 #panel nav button,#backCard{background:#e5edff;color:#174999;font-size:14px;min-height:40px;padding:6px}
@@ -129,7 +130,7 @@ body.live{display:block;max-width:820px;background:#faf6ed;min-height:100dvh;pad
 <section id="setup" hidden><img id="cover" alt="Selected deck"><div>
 <label>Your player name<input id="nickname" maxlength="32" autocomplete="off"></label>
 <label>Choose a deck<select id="deck"></select></label>
-<p id="strategy"></p><button id="ready">Ready to play</button><p id="note"></p><p id="warning" role="alert"></p></div></section>
+<p id="strategy"></p><button id="ready">Ready to play</button><button id="computer" hidden>Play with computer</button><p id="note"></p><p id="warning" role="alert"></p></div></section>
 <main id="native" hidden>
 <section><div id="identity"><span id="avatar"></span><div><h2 id="player"></h2><small id="turn"></small></div>
 <div id="resources"><span class="heart" id="life"></span><small> life</small><div id="pool"></div></div></div>
@@ -172,7 +173,8 @@ async function post(op,extra={}){
  }finally{clearTimeout(timer)}
 }
 function error(e){$('msg').textContent=e.message}
-let initialized=false,ready=false
+let initialized=false,ready=false,computerLaunch=false
+const prefersComputer=location.hash==='#computer'
 function showLobby(d){
  $('setup').hidden=false
  $('panel').hidden=true
@@ -190,10 +192,24 @@ function showLobby(d){
   $('deck').onchange()
  }
  ready=!!d.selection
- $('ready').disabled=!!d.locked
+ if(d.computerError){computerLaunch=false;$('warning').textContent=d.computerError}
+ $('ready').hidden=prefersComputer&&(d.solo||d.preparingComputer)
+ $('computer').hidden=!d.solo&&!d.preparingComputer
+ $('computer').disabled=computerLaunch||!!d.locked
+ $('computer').textContent=d.preparingComputer?'Preparing Forge…':prefersComputer?'Start against 5 computers':'Play with computer'
+ $('ready').disabled=computerLaunch||!!d.locked
  $('deck').disabled=$('nickname').disabled=ready||d.locked
  $('ready').textContent=ready?'Change selection':'Ready to play'
- $('note').textContent=d.locked?'Preparing your game…':ready?'Ready · Waiting for the host to start.':'Use the same name each visit to grow your collection.'
+ $('note').textContent=d.preparingComputer?'Forge is setting up five computer opponents. Keep this page open.':d.solo?'Play against five Forge opponents, each with a different deck.':prefersComputer?'Another seat is reserved. You can still play with friends.':d.locked?'Preparing your game…':ready?'Ready · Waiting for the host to start.':'Use the same name each visit to grow your collection.'
+}
+$('computer').onclick=async()=>{
+ if(computerLaunch)return
+ computerLaunch=true
+ $('computer').disabled=$('ready').disabled=true
+ $('warning').textContent=''
+ try{
+  await post('computer',{label:$('nickname').value,deck:Number($('deck').value)})
+ }catch(e){computerLaunch=false;$('warning').textContent=e.message}
 }
 $('ready').onclick=async()=>{
  $('ready').disabled=true
@@ -541,5 +557,5 @@ $('pass').onclick=()=>send('key',{key:'Space'})
 $('cancel').onclick=()=>send('key',{key:'Escape'})
 $('type').onclick=()=>{const text=prompt('Text for Forge');if(text)send('text',{text})}
 for(const id of ['up','down'])$(id).onclick=()=>send('wheel',{x:640,y:400,dy:id==='up'?-280:280})
-if(location.hash==='#joined'||location.hash==='#mac'&&parent!==window&&location.hostname==='127.0.0.1')$('claim').click()
+if(prefersComputer||location.hash==='#joined'||location.hash==='#mac'&&parent!==window&&location.hostname==='127.0.0.1')$('claim').click()
 </script>

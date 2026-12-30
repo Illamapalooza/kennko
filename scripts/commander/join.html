@@ -13,8 +13,11 @@ i{display:block;margin:0 auto 10px;width:24px;height:24px;border-radius:50%}
 <main></main><p id="notice" role="status"></p>
 <script>
 const notice=document.getElementById('notice'),main=document.querySelector('main')
-const marker=location.hash.startsWith('#table-')?location.hash.slice(7):undefined
-let busy=false,last='',startTable=location.hash==='#table'||!!marker
+const computer=location.hash.startsWith('#computer')
+const prefix=computer?'#computer':'#table'
+const marker=location.hash.startsWith(prefix+'-')?location.hash.slice(prefix.length+1):undefined
+let busy=false,last='',startTable=location.hash===prefix||!!marker
+if(computer)document.querySelector('p').textContent='Choose your color, then your deck. Forge will play the other five seats.'
 async function load(seat){
  if(busy)return
  busy=true
@@ -25,7 +28,7 @@ async function load(seat){
    startTable=false
    history.replaceState(null,'',location.pathname)
   }
-  if(d.path){location.replace(d.path+'#joined');return}
+  if(d.path){location.replace(d.path+(computer?'#computer':'#joined'));return}
   if(!response.ok)throw Error(d.error||'Room closed')
   const key=JSON.stringify(d.seats)
   if(key===last){notice.textContent='';return}

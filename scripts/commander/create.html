@@ -150,6 +150,7 @@ async function refreshRoom(action,local,shared=false){
  clearTimeout(checkTimer)
  try{
   const result=await post('phoneLobby',{action,local,picks,mode,shared})
+  if(result.computer){location.href=root+'/studio';return}
   if(!guides.length&&result.guides){guides=result.guides;lobby()}
   $('projector').hidden=false
   $('projector').href=result.watch
