@@ -6,9 +6,9 @@
     "notes": "chore(release): pos 0.1.29, voided sales give vouchers back and cats can get messy"
   },
   "wall": {
-    "versionCode": 19,
-    "versionName": "0.0.19",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261230-144545/kennko-wall.apk",
-    "notes": "feat: pair Commander network rooms with Kennko Wall 0.0.19 and add phone join instructions"
+    "versionCode": 21,
+    "versionName": "0.0.21",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261230-145207/kennko-wall.apk",
+    "notes": "feat: start and join Commander tables from Kennko Games on café Wi-Fi with Wall 0.0.21"
   }
 }
