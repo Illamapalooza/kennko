@@ -505,6 +505,8 @@ function pushDemoInput() {
 }
 
 addEventListener("keydown", (e) => {
+  // Numeric room codes and IP addresses must never trigger game shortcuts.
+  if ($("kennko-wall-settings") || e.target?.isContentEditable || e.target?.matches?.("input, textarea, select")) return;
   if (e.metaKey || e.ctrlKey || e.altKey || $("commander-screen")) return;
   if (!opened && e.key === "6") {
     opened = true;
@@ -618,12 +620,47 @@ if (location.origin === "http://localhost:4455") {
   if (match) showTable("http://127.0.0.1:8792", "/watch/" + match[1], false);
 }
 if (location.origin === "http://localhost") {
+  let pairing = 0;
+  function followRoom(origin, watch) {
+    const current = ++pairing;
+    const mac = new URL(origin);
+    let last = 0;
+    async function check() {
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 4000);
+      try {
+        const response = await fetch(origin + watch + "/ready", {
+          signal: abort.signal, credentials: "omit", redirect: "error", cache: "no-store"
+        });
+        if (current !== pairing) return;
+        if (response.status === 404) {
+          derby?.setCommanderHost(null);
+          return;
+        }
+        if (!response.ok) throw Error("Room unavailable");
+        const state = await response.json();
+        if (current !== pairing) return;
+        derby?.setCommanderHost(state.open && mac.port === "8793" ? mac.hostname : null);
+        if (state.open && state.request > last) {
+          last = state.request;
+          if (!$("commander-screen") && !derby?.wallBusy?.() && !isDerbyVisible()) showTable(origin, watch, true);
+        }
+      } catch {
+        if (current === pairing) derby?.setCommanderHost(null);
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (current === pairing) setTimeout(check, 1250);
+    }
+    check();
+  }
   addEventListener("kennko-show-table", event => {
     const { address, watch } = event.detail;
     const origin = macOrigin(address);
     if (!origin || !/^\/watch\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(watch)) return;
     if ($("commander-screen") || isDerbyVisible() || derby?.wallBusy?.()) return;
-    showTable(origin, watch, true);
+    followRoom(origin, watch);
+    if (!event.detail.wait) showTable(origin, watch, true);
     event.preventDefault();
   });
 }

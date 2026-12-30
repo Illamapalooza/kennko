@@ -67,7 +67,7 @@ export async function bootApp({ apply, setBoot, setTheme, setSfxMuted, setLink }
   });
 
   wireSettingsShortcut({
-    version: "0.0.1",
+    version: derby?.version ?? "unknown",
     onRetry: () => finder.retry(),
     onSfxChange: (on) => setSfxMuted(!on),
     onCheckUpdate: (btn) => handleWallUpdate(btn),

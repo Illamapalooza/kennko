@@ -26,21 +26,33 @@ test('only the shared LAN room pairs the wall and only the watch page can be emb
  const room=phones({watch,rotateWatch(){},get(path,res){res.end(path);return true}},8793)
  t.after(()=>{room.close();t.mock.restoreAll();syncBuiltinESMExports()})
  async function request(url,body,origin='http://localhost'){
-  const req=Object.assign(Readable.from(body?[body]:[]),{url,method:body?'POST':'GET',headers:{host,origin}})
+  const req=Object.assign(Readable.from(body?[body]:[]),{url,method:body?'POST':'GET',headers:{host,origin,'content-type':'application/json'}})
   const res=new http.ServerResponse(req)
   res.end=value=>{res.value=value}
   await handle(req,res)
   return res
  }
- const setup={seats:['One','Two'],shared:true}
+ const setup={mode:'commander',seats:['One','Two'],shared:true}
  await room.open(false,setup)
  const {pin}=room.wallPair()
  assert.match(pin,/^\d{6}$/)
  assert.equal('pin' in room.publicLobby(),false)
  assert.equal((await request('/pair-wall',pin,'https://other.example')).statusCode,403)
+ assert.equal((await request('/commander')).statusCode,404)
  const result=await request('/pair-wall',pin)
  assert.equal(result.getHeader('Access-Control-Allow-Origin'),'http://localhost')
  assert.deepEqual(JSON.parse(result.value),{watch})
+ const entry=await request('/commander')
+ assert.equal(entry.statusCode,302)
+ const join=entry.getHeader('Location')
+ assert.match(join,/^\/join\/[0-9a-f-]+#table$/)
+ const ready=async()=>JSON.parse((await request(watch+'/ready')).value)
+ assert.deepEqual(await ready(),{open:true,request:0})
+ const seats=await request(join.split('#')[0],JSON.stringify({startTable:true}),'http://'+host)
+ assert.equal(seats.statusCode,200)
+ assert.ok((await ready()).request>0)
+ assert.equal(room.info().some(s=>s.taken),false)
+ assert.equal((await request(watch+'/ready',null,'https://other.example')).statusCode,404)
  assert.equal((await request(watch+'?cafe-wall')).getHeader('Content-Security-Policy'),'frame-ancestors http://localhost')
  assert.equal((await request(watch+'/state?cafe-wall')).getHeader('X-Frame-Options'),'SAMEORIGIN')
  assert.equal((await request('/pair-wall','000000')).statusCode,403)

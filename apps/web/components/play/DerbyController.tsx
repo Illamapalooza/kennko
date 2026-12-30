@@ -33,7 +33,7 @@ type RoomRow = {
   max: number
   wall: boolean
 }
-type RoomList = { rooms: RoomRow[]; wall: string | null; max: number }
+type RoomList = { commanderHost?: string; rooms: RoomRow[]; wall: string | null; max: number }
 
 const NO_GAME: WallDerbyState = { game: 'derby', phase: 'idle', raceId: null, remainingMs: 0, winner: null, racers: [] }
 
@@ -570,7 +570,7 @@ export function DerbyController({
       {tableNote ? <p className="order-error" role="alert">{tableNote}</p> : null}
 
       {!inRace && section !== 'quick' ? (
-        <TablePicker key={section} kind={section} list={tableList} arcadeBusy={!hasRooms && wallState.phase !== 'idle'} wallTitle={wallTitle} say={say} />
+        <TablePicker commanderHost={roomList?.commanderHost} key={section} kind={section} list={tableList} arcadeBusy={!hasRooms && wallState.phase !== 'idle'} wallTitle={wallTitle} say={say} />
       ) : null}
 
       {quick && wallState.phase === 'idle' ? (

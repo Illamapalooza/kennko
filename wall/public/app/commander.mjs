@@ -12,10 +12,11 @@ export function macOrigin(input) {
 export function pairingForm(overlay, style) {
   const form = document.createElement("form");
   form.style.cssText = "display:grid;gap:8px";
-  form.innerHTML = '<strong>Commander</strong><label>Mac address <input name="host" placeholder="192.168.1.20:8793" required></label><label>Room code <input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label><button>Show battlefield</button><span role="status"></span>';
+  form.innerHTML = '<strong>Commander</strong><label>Mac address <input name="host" placeholder="192.168.1.20:8793" required></label><label>Room code <input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label><button>Show battlefield</button><button value="standby">Prepare for phone start</button><span role="status"></span>';
   const {host, pin} = form.elements;
   const button = form.querySelector("button"), status = form.querySelector("span");
-  button.style.cssText = style;
+  const standby = form.querySelector('[value="standby"]');
+  standby.style.cssText = button.style.cssText = style;
   try { host.value = localStorage.getItem("commander-host") || ""; } catch {}
   form.onsubmit = async event => {
     event.preventDefault();
@@ -26,7 +27,8 @@ export function pairingForm(overlay, style) {
     }
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 6000);
-    button.disabled = true;
+    const wait = event.submitter === standby;
+    standby.disabled = button.disabled = true;
     status.textContent = "Connecting…";
     try {
       const response = await fetch(origin + "/pair-wall", {
@@ -38,7 +40,7 @@ export function pairingForm(overlay, style) {
       }
       const {watch} = await response.json();
       if (!overlay.isConnected) return;
-      const request = new CustomEvent("kennko-show-table", {cancelable:true, detail:{address, watch}});
+      const request = new CustomEvent("kennko-show-table", {cancelable:true, detail:{address, watch, wait}});
       if (window.dispatchEvent(request)) {
         status.textContent = "Wall unavailable. Finish the current game or check the Mac.";
         return;
@@ -50,7 +52,7 @@ export function pairingForm(overlay, style) {
     } finally {
       clearTimeout(timeout);
       pin.value = "";
-      button.disabled = false;
+      standby.disabled = button.disabled = false;
     }
   };
   return form;

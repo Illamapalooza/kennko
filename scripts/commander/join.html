@@ -13,13 +13,17 @@ i{display:block;margin:0 auto 10px;width:24px;height:24px;border-radius:50%}
 <main></main><p id="notice" role="status"></p>
 <script>
 const notice=document.getElementById('notice'),main=document.querySelector('main')
-let busy=false,last=''
+let busy=false,last='',startTable=location.hash==='#table'
 async function load(seat){
  if(busy)return
  busy=true
  try{
-  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat})})
+  const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seat,startTable})})
   const d=await response.json()
+  if(response.ok&&startTable){
+   startTable=false
+   history.replaceState(null,'',location.pathname)
+  }
   if(d.path){location.replace(d.path+'#joined');return}
   if(!response.ok)throw Error(d.error||'Room closed')
   const key=JSON.stringify(d.seats)

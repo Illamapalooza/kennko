@@ -38,6 +38,7 @@ function readEnvFile(filePath) {
   return out
 }
 
+const { version } = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'))
 const webEnv = readEnvFile(path.resolve(appDir, '../web/.env.local'))
 const supabaseUrl = process.env.KENNKO_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || webEnv.NEXT_PUBLIC_SUPABASE_URL || null
 const supabaseAnonKey =
@@ -48,13 +49,13 @@ const webUrl = (process.env.KENNKO_WEB_URL || process.env.NEXT_PUBLIC_SITE_URL |
 if (supabaseUrl && supabaseAnonKey) {
   fs.writeFileSync(
     path.join(outDir, 'derby-config.json'),
-    JSON.stringify({ supabaseUrl, supabaseAnonKey, apiUrl, webUrl }, null, 2),
+    JSON.stringify({ version, supabaseUrl, supabaseAnonKey, apiUrl, webUrl }, null, 2),
   )
   console.log('Wrote apps/wall-app/www/derby-config.json (Realtime + Wall TV enabled)')
 } else {
   fs.writeFileSync(
     path.join(outDir, 'derby-config.json'),
-    JSON.stringify({ apiUrl, webUrl }, null, 2),
+    JSON.stringify({ version, apiUrl, webUrl }, null, 2),
   )
   console.log('Wrote apps/wall-app/www/derby-config.json (Wall TV enabled; no Supabase Realtime keys)')
 }

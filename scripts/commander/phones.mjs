@@ -47,7 +47,18 @@ export function phones(desk,port,host,library){
     if(room!==shared)return out({},404)
     if(Date.now()<room.retryAt)return out({},429)
     if(room.pin!==pin){room.retryAt=Date.now()+2000;return out({},403)}
+    shared.paired=true
     return out({watch:desk.watch})
+   }
+   // Only the paired wall can report availability. No controller or host URLs leave the LAN.
+   if(shared?.paired&&req.method==='GET'&&req.url===desk.watch+'/ready'&&req.headers.origin==='http://localhost'){
+    res.setHeader('Access-Control-Allow-Origin','http://localhost')
+    return out({open:lobby?.mode==='commander'&&!locked,request:shared.request||0})
+   }
+   if(shared?.paired&&req.method==='GET'&&req.url==='/commander'){
+    if(lobby?.mode!=='commander'||locked)return out('This table is closed. Return to your controller tab.',409,'text/plain')
+    res.writeHead(302,{Location:shared.path+'#table'})
+    return res.end()
    }
    if(shared&&req.method==='GET'&&req.url===desk.watch+'?cafe-wall'){
     res.removeHeader('X-Frame-Options')
@@ -63,7 +74,8 @@ export function phones(desk,port,host,library){
     const returning=slots.find(slot=>slot.claim&&req.headers.cookie?.split('; ').includes('returnSeat='+slot.claim))
     if(returning)return out({path:returning.path})
     if(!lobby||locked)return out({error:'The game has started. Ask the host for an invitation.'},409)
-    const seat=JSON.parse(body).seat
+    const {seat,startTable}=JSON.parse(body)
+    if(startTable===true&&shared.paired&&lobby.mode==='commander')shared.request=Date.now()
     if(seat===undefined)return out({seats:slots.map(s=>({name:s.name,taken:!!s.claim}))})
     const slot=slots[seat]
     if(!Number.isInteger(seat)||!slot||slot.claim)return out({error:'Seat unavailable. Choose another color.'},409)
