@@ -19,6 +19,7 @@ const howMany = ([min, max]: readonly [number, number]) => (min === max ? `${min
 export function TablePicker({ kind, list, arcadeBusy, wallTitle, say }: { kind: Kind; list: TableList | null; arcadeBusy: boolean; wallTitle: string | null; say: Say }) {
   const games = TABLE_GAMES.filter((g) => g.kind === kind)
   const [picked, setPicked] = useState<TableGameId>(games[0]!.id)
+  const [commander, setCommander] = useState(false)
   const [plays, setPlays] = useState(true)
   const [opening, setOpening] = useState(false)
   const game = games.find((g) => g.id === picked) ?? games[0]!
@@ -50,36 +51,52 @@ export function TablePicker({ kind, list, arcadeBusy, wallTitle, say }: { kind: 
       ) : null}
       <div className={`arcade-games${kind === 'party' ? '' : ' is-two'}`} role="group" aria-label="Choose a game">
         {games.map((g) => (
-          <button key={g.id} type="button" className="arcade-game" aria-pressed={game.id === g.id} onClick={() => setPicked(g.id)}>
+          <button key={g.id} type="button" className="arcade-game" aria-pressed={!commander && game.id === g.id} onClick={() => { setCommander(false); setPicked(g.id) }}>
             <span aria-hidden="true">{g.icon}</span>
             {g.title}
           </button>
         ))}
+        {kind === 'board' && (
+          <button type="button" className="arcade-game" aria-pressed={commander} onClick={() => setCommander(true)}>
+            <span aria-hidden="true">♛</span>
+            Commander
+          </button>
+        )}
       </div>
-      <p className="arcade-how" role="status">
-        {game.how} <span className="table-size">{howMany(game.players)}, {game.time}.</span>
-      </p>
-      {kind === 'party' ? (
+      {commander ? (
+        <div className="arcade-how" role="status">
+          <strong>{wallTitle === 'Commander' ? 'Commander is on the wall' : 'Commander · Up to 6 players'}</strong>
+          <p>Join café Wi-Fi and scan the lobby QR on the wall with your phone camera. Pick a deck and keep your hand private.</p>
+          <p>{wallTitle === 'Commander' ? 'If play has started, return to your original controller tab.' : 'Ask staff to open a Commander room on the café Mac.'}</p>
+        </div>
+      ) : (
         <>
-          <div className="arcade-modes is-two" role="group" aria-label="What the host does">
-            <button type="button" className="arcade-mode" aria-pressed={plays} onClick={() => setPlays(true)}>Host and play</button>
-            <button type="button" className="arcade-mode" aria-pressed={!plays} onClick={() => setPlays(false)}>Host only</button>
-          </div>
-          <p className="table-note">
-            {plays ? 'You run the game and play too, so you never see the secrets.' : 'You run the game, see every secret, and do not play or earn points.'}
+          <p className="arcade-how" role="status">
+            {game.how} <span className="table-size">{howMany(game.players)}, {game.time}.</span>
           </p>
+          {kind === 'party' ? (
+            <>
+              <div className="arcade-modes is-two" role="group" aria-label="What the host does">
+                <button type="button" className="arcade-mode" aria-pressed={plays} onClick={() => setPlays(true)}>Host and play</button>
+                <button type="button" className="arcade-mode" aria-pressed={!plays} onClick={() => setPlays(false)}>Host only</button>
+              </div>
+              <p className="table-note">
+                {plays ? 'You run the game and play too, so you never see the secrets.' : 'You run the game, see every secret, and do not play or earn points.'}
+              </p>
+            </>
+          ) : null}
+          <div className="play-dock">
+            <button type="button" className="play-pad is-docked" disabled={!list || taken || opening} onClick={start}>
+              <span>
+                <span className="play-pad-title">{opening ? 'Opening…' : 'Open a table'}</span>
+                <span className="play-pad-sub">
+                  {!list ? 'Waiting for the Kennko Wall…' : taken ? 'The wall is busy with another game' : kind === 'party' ? (wallTitle ? `${wallTitle} has the wall, so this plays on your phones` : `${game.title} on the big wall`) : `${game.title} on your phones`}
+                </span>
+              </span>
+            </button>
+          </div>
         </>
-      ) : null}
-      <div className="play-dock">
-        <button type="button" className="play-pad is-docked" disabled={!list || taken || opening} onClick={start}>
-          <span>
-            <span className="play-pad-title">{opening ? 'Opening…' : 'Open a table'}</span>
-            <span className="play-pad-sub">
-              {!list ? 'Waiting for the Kennko Wall…' : taken ? 'The wall is busy with another game' : kind === 'party' ? (wallTitle ? `${wallTitle} has the wall, so this plays on your phones` : `${game.title} on the big wall`) : `${game.title} on your phones`}
-            </span>
-          </span>
-        </button>
-      </div>
+      )}
     </div>
   )
 }

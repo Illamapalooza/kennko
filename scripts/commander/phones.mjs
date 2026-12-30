@@ -1,7 +1,7 @@
 import {quietPass} from './guidance.mjs'
 import {profileKey} from './results.mjs'
 import http from 'node:http'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,randomInt} from 'node:crypto'
 import {networkInterfaces} from 'node:os'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -38,6 +38,21 @@ export function phones(desk,port,host,library){
   try{
    const path=req.url.split('?')[0],i=slots.findIndex(s=>s.path===path),s=slots[i]
    if(req.headers.host!==origin.slice(7))return out({},404)
+   if(shared&&req.url==='/pair-wall'){
+    if(req.method!=='POST'||req.headers.origin!=='http://localhost')return out({},403)
+    res.setHeader('Access-Control-Allow-Origin','http://localhost')
+    const room=shared
+    let pin=''
+    for await(const part of req){pin+=part;if(pin.length>6)return out({},413)}
+    if(room!==shared)return out({},404)
+    if(Date.now()<room.retryAt)return out({},429)
+    if(room.pin!==pin){room.retryAt=Date.now()+2000;return out({},403)}
+    return out({watch:desk.watch})
+   }
+   if(shared&&req.method==='GET'&&req.url===desk.watch+'?cafe-wall'){
+    res.removeHeader('X-Frame-Options')
+    res.setHeader('Content-Security-Policy','frame-ancestors http://localhost')
+   }
    if(shared&&req.method==='GET'&&projectorPath(desk.watch,path)&&desk.get(path,res))return
    if(shared&&path===shared.path){
     if(req.method==='GET')return out(joinPage,200,'text/html; charset=utf-8')
@@ -139,8 +154,8 @@ export function phones(desk,port,host,library){
   }catch{return out({error:'Controller unavailable'},400)}
  }
  const publicLobby=()=>lobby&&shared?lobbyView(shared.qr,slots):null
- return {close,info,connections:()=>slots.map(s=>presence(s)),publicLobby,preparing:()=>!!lobby,
-  status:()=>lobby?{shared:shared?{qr:shared.qr,projector:origin+desk.watch}:null,mode:lobby.mode,picks:lobby.picks,slots:info(),local:origin.startsWith('http://127.0.0.1:')}:null,
+ return {close,info,wallPair:()=>shared?{host:origin.slice(7),pin:shared.pin}:null,connections:()=>slots.map(s=>presence(s)),publicLobby,preparing:()=>!!lobby,
+  status:()=>lobby?{shared:shared?{qr:shared.qr,pin:shared.pin,projector:origin+desk.watch}:null,mode:lobby.mode,picks:lobby.picks,slots:info(),local:origin.startsWith('http://127.0.0.1:')}:null,
   lock(mode,picks,labels){
    if(!lobby)return
    if(locked||mode!==lobby.mode||picks.length!==slots.length)throw Error('Check the current phone lobby.')
@@ -176,7 +191,7 @@ export function phones(desk,port,host,library){
     const qr=await QR.toDataURL(origin+path,{margin:3,width:380})
     if(server!==active)throw Error('Room closed')
     desk.rotateWatch()
-    shared={path,qr}
+    shared={path,qr,pin:String(randomInt(100000,1000000)),retryAt:0}
    }
    if(server!==active)throw Error('Room closed')
    slots=next

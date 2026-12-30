@@ -1,3 +1,5 @@
+import { pairingForm } from "./commander.mjs";
+
 export const TILL_KEY = "kennko-wall-till";
 export const SFX_KEY = "kennko-wall-sfx";
 
@@ -25,10 +27,10 @@ export function openSettings({ version = "0.0.1", onRetry = () => {}, onSfxChang
 
   const overlay = document.createElement("div");
   overlay.id = "kennko-wall-settings";
-  overlay.style.cssText = "position:fixed;inset:0;background:rgba(13,27,61,0.85);display:grid;place-items:center;z-index:9999;font-family:system-ui,sans-serif;color:#121212;";
+  overlay.style.cssText = "position:fixed;inset:0;background:rgba(13,27,61,0.85);display:grid;place-items:center;z-index:100000;font-family:system-ui,sans-serif;color:#121212;";
 
   const card = document.createElement("div");
-  card.style.cssText = "background:#fff;border-radius:18px;padding:24px;width:min(460px,90vw);display:flex;flex-direction:column;gap:14px;border:3px solid #121212;";
+  card.style.cssText = "max-height:85vh;overflow-y:auto;background:#fff;border-radius:18px;padding:24px;width:min(460px,90vw);display:flex;flex-direction:column;gap:14px;border:3px solid #121212;";
 
   const title = document.createElement("h2");
   title.textContent = "Kennko Wall Settings";
@@ -70,6 +72,7 @@ export function openSettings({ version = "0.0.1", onRetry = () => {}, onSfxChang
     overlay.remove();
   };
   card.appendChild(retryBtn);
+  if (location.origin === "http://localhost") card.appendChild(pairingForm(overlay, retryBtn.style.cssText));
 
   if (onCheckUpdate) {
     const updBtn = document.createElement("button");
@@ -106,6 +109,7 @@ export function openSettings({ version = "0.0.1", onRetry = () => {}, onSfxChang
 }
 
 export function wireSettingsShortcut(opts) {
+  addEventListener("kennko-settings", () => openSettings(opts));
   let enterStart = 0;
   addEventListener("keydown", (e) => {
     if (e.key === "ContextMenu") {

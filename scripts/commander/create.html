@@ -18,7 +18,7 @@ textarea{font:inherit;resize:vertical;border:1px solid var(--line);border-radius
 <h2 id=inviteTitle></h2><p>Keep this invitation private. Replacing it disconnects the previous player.</p>
 <img id=code style="display:block;max-width:100%;margin:auto" alt="Private seat QR">
 <div class=row><a id=inviteLink target="_blank" rel="noreferrer">Open controller ↗</a><button id=replace>Replace invitation</button><form method=dialog><button>Close</button></form></div></dialog><div class=row><button id=hostNetwork class=cta>Host Network Room</button><a id=projector target="_blank" rel="noreferrer" hidden>Open projector ↗</a></div>
-<div id=networkInfo hidden><a id=cafe hidden target="_blank" rel="noreferrer">Open in Mac café wall ↗</a><p>Display the projector tab for players to scan. Keep this host page private. The QR closes to new players when the game starts.</p><a id=wifiProjector target="_blank" rel="noreferrer">Wi-Fi projector ↗</a></div><div id=picks></div><div class=row><p>Only custom faces and café placeholders appear in this rehearsal.<br>Use trusted Wi-Fi. Forge opens a token-protected HTTP port on the local network.</p><button id=start class=cta>Start six-player match →</button></div><p id=launchState role=status></p></section>
+<div id=networkInfo hidden><p>On the projector open Settings → Commander. Enter <strong id=wallPair></strong>. Keep the code private.</p><a id=cafe hidden target="_blank" rel="noreferrer">Open in Mac café wall ↗</a><p>Display the projector tab for players to scan. Keep this host page private. The QR closes to new players when the game starts.</p><a id=wifiProjector target="_blank" rel="noreferrer">Wi-Fi projector ↗</a></div><div id=picks></div><div class=row><p>Only custom faces and café placeholders appear in this rehearsal.<br>Use trusted Wi-Fi. Forge opens a token-protected HTTP port on the local network.</p><button id=start class=cta>Start six-player match →</button></div><p id=launchState role=status></p></section>
 <dialog id=big><img alt="Card preview" id=large><button id=done>Close</button></dialog><script type=module>
 import {defaults,face,palettes,borders,colors,tips,widescreen} from './create/design.mjs'
 const $=id=>document.getElementById(id),base=location.pathname,root=base.slice(0,-7)
@@ -139,7 +139,10 @@ function updateRoom(next){
  for(const id of ['size','easy','advanced','reset','inviteMac','inviteWiFi','hostNetwork'])$(id).disabled=!!room
  $('cancelInvites').hidden=!room
  $('networkInfo').hidden=!room?.shared
- if(room?.shared)$('wifiProjector').href=room.shared.projector
+ if(room?.shared){
+  $('wifiProjector').href=room.shared.projector
+  $('wallPair').textContent=new URL(room.shared.projector).host+' and code '+room.shared.pin
+ }
  $('inviteDialog').close()
  lobby()
 }

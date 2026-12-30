@@ -66,7 +66,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   const rooms = createRooms({
     send: (event, payload) => channel.send(event, payload),
     openLine: (id, { onBroadcast, onOpen }) => channelFor(`${TOPIC}:${id}`, onBroadcast, onOpen),
-    otherOnWall: () => stage?.onWall() ?? null,
+    otherOnWall: () => document.getElementById("commander-screen") ? "Commander" : stage?.onWall() ?? null,
     onResult: (result) => void submitRace(result),
     onEvent(room, ev) {
       if (room !== rooms.screen()) return; // a game that is only on phones makes no noise in the shop
@@ -84,7 +84,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   const stage = createTableStage({
     el: tableEl,
     send: (event, payload) => channel.send(event, payload),
-    wallFree: () => rooms.free(),
+    wallFree: () => rooms.free() && !document.getElementById("commander-screen"),
     sfx,
     // Without its own login the wall hands the result to the players, whose phones save it.
     keepResult: !(config?.apiUrl && config?.deviceToken),
@@ -491,6 +491,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
   }, 60_000);
 
   return {
+    wallBusy: () => !rooms.free() || Boolean(stage?.onWall()),
     setTheme(next) {
       themeId = typeof next === "string" && next ? next : "classic";
     },
@@ -511,6 +512,7 @@ export function createDerbyHost({ canvas, uiEl, boardEl, tableEl, getCafeCats, o
     startRaceFromPos() { rooms.startFromTill(); },
     cancelFromPos() {
       stage?.clear();
+      document.querySelector("#commander-screen button")?.click();
       rooms.stopDemo();
       rooms.clearFromTill();
     },

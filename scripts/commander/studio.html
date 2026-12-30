@@ -140,8 +140,9 @@ function returnLive(){
  render()
 }
 function receive(next){
- if(!admin&&parent!==window&&location.port==='8792'&&location.search==='?wall'){
-  parent.postMessage(next.roomOpen?'kennko-table-live':'kennko-table-ended','http://localhost:4455')
+ const cafe=location.search==='?cafe-wall'
+ if(!admin&&parent!==window&&typeof next.roomOpen==='boolean'&&(cafe||(location.port==='8792'&&location.search==='?wall'))){
+  parent.postMessage(next.roomOpen?'kennko-table-live':'kennko-table-ended',cafe?'http://localhost':'http://localhost:4455')
  }
  if(!admin){
   live=next
@@ -195,7 +196,7 @@ function inspectBoard(b){
 async function phonePanel(action,local,seat){
  try{
   const slots=await post('phones',{action,local,seat})
-  showPanel('Private controllers',slots.length?'<p>Share one invitation with each player privately. Replacing it disconnects the previous phone.</p><button id="disconnect">Disconnect all</button> <button id="refresh">Refresh seats</button>'+slots.map(({name,url,connection},i)=>'<div class="ticket"><b>'+esc(name)+'</b><span>'+esc(connection)+'</span><button data-show="'+i+'">Show invitation</button><button data-release="'+i+'">Replace</button><div hidden><img alt="Private QR"><a href="'+esc(url)+'" target="_blank" rel="noreferrer">Open seat ↗</a></div></div>').join(''):'<p>Mac simulation stays on this computer. Wi-Fi opens the controller server for invited players on your trusted network. Keep this screen private.</p><button id="testPhones">Mac simulation</button> <button id="lanPhones">Enable Wi-Fi phones</button>')
+  showPanel('Private controllers',slots.length?(data?.wallPair?'<p>Wall settings · '+esc(data.wallPair.host)+' · code '+esc(data.wallPair.pin)+'</p>':'')+'<p>Share one invitation with each player privately. Replacing it disconnects the previous phone.</p><button id="disconnect">Disconnect all</button> <button id="refresh">Refresh seats</button>'+slots.map(({name,url,connection},i)=>'<div class="ticket"><b>'+esc(name)+'</b><span>'+esc(connection)+'</span><button data-show="'+i+'">Show invitation</button><button data-release="'+i+'">Replace</button><div hidden><img alt="Private QR"><a href="'+esc(url)+'" target="_blank" rel="noreferrer">Open seat ↗</a></div></div>').join(''):'<p>Mac simulation stays on this computer. Wi-Fi opens the controller server for invited players on your trusted network. Keep this screen private.</p><button id="testPhones">Mac simulation</button> <button id="lanPhones">Enable Wi-Fi phones</button>')
   if(slots.length){
    $('refresh').onclick=()=>phonePanel()
    $('disconnect').onclick=()=>phonePanel('close')

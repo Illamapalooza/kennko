@@ -27,7 +27,7 @@ export async function serve({port=8792,lanPort=8793,ip,store,history=fileURLToPa
  const base='http://127.0.0.1:'+port
  const hostKey=process.env.KENNKO_ROOM_KEY||randomUUID(),root='/'+hostKey
  const book=journal(history)
- const desk=studio(root,{roomOpen:()=>launching||remote.preparing()||desk.active(),launching:()=>launching,connections:()=>remote.connections(),publicLobby:()=>remote.publicLobby(),stats:i=>book.stats(i),complete:result=>book.complete(result,names),observe:b=>book.observe(b),end:keep=>{if(!keep)remote.close();book.finish()}}),designer=atelier(root)
+ const desk=studio(root,{wallPair:()=>remote.wallPair(),roomOpen:()=>launching||remote.preparing()||desk.active(),launching:()=>launching,connections:()=>remote.connections(),publicLobby:()=>remote.publicLobby(),stats:i=>book.stats(i),complete:result=>book.complete(result,names),observe:b=>book.observe(b),end:keep=>{if(!keep)remote.close();book.finish()}}),designer=atelier(root)
  const ids=new Map(catalog.cards.map((c,i)=>[c.name,i]))
  const titles=[...catalog.decks,...catalog.intro].map(d=>d.title)
  const remote=phones(desk,lanPort,base,{

@@ -160,7 +160,7 @@ export function studio(root,hooks={}){
    else if(privateView||path===watch)data=page.replace('/*PRIVATE*/false',String(privateView))
    else if(path===desk+'/state'||path===watch+'/state'){
     type='application/json'
-    data=JSON.stringify({board,status,failed,roomOpen:hooks.roomOpen?.(),...(hooks.publicLobby?.()?{lobby:hooks.publicLobby()}:{}),...(path===desk+'/state'?{serial,prompts,watch,labels,active:!!proc,connections:hooks.connections?.()}:{})})
+    data=JSON.stringify({board,status,failed,roomOpen:hooks.roomOpen?.(),...(hooks.publicLobby?.()?{lobby:hooks.publicLobby()}:{}),...(path===desk+'/state'?{serial,prompts,watch,labels,wallPair:hooks.wallPair?.(),active:!!proc,connections:hooks.connections?.()}:{})})
    }else if(path.startsWith(desk+'/frame/')){
     const i=path.slice((desk+'/frame/').length)
     if(!/^[0-5]$/.test(i)||!frames[i])return false
