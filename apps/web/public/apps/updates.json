@@ -6,9 +6,9 @@
     "notes": "chore(release): pos 0.1.29, voided sales give vouchers back and cats can get messy"
   },
   "wall": {
-    "versionCode": 17,
-    "versionName": "0.0.17",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261227-171252/kennko-wall-connected.apk",
-    "notes": "Dream Cards adds 82 Dreamy watercolors and 84 memes to Kennko Wall 0.0.17"
+    "versionCode": 19,
+    "versionName": "0.0.19",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261230-144545/kennko-wall.apk",
+    "notes": "feat: pair Commander network rooms with Kennko Wall 0.0.19 and add phone join instructions"
   }
 }
