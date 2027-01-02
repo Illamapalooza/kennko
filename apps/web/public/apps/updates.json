@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 129,
-    "versionName": "0.1.29",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20261229-041157/kennko-pos.apk",
-    "notes": "chore(release): pos 0.1.29, voided sales give vouchers back and cats can get messy"
+    "versionCode": 130,
+    "versionName": "0.1.30",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20270102-105326/kennko-pos.apk",
+    "notes": "pos 0.1.30: post-sale & keep-price vouchers in Orders/History, 4th/9th stamp thresholds, and board stamping"
   },
   "wall": {
     "versionCode": 22,
