@@ -1,9 +1,9 @@
 {
   "pos": {
-    "versionCode": 130,
-    "versionName": "0.1.30",
-    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20270102-105326/kennko-pos.apk",
-    "notes": "pos 0.1.30: post-sale & keep-price vouchers in Orders/History, 4th/9th stamp thresholds, and board stamping"
+    "versionCode": 131,
+    "versionName": "0.1.31",
+    "url": "https://github.com/Illamapalooza/kennko/releases/download/apk-20270102-113911/kennko-pos.apk",
+    "notes": "pos 0.1.31: high-contrast drink count badges in Orders and History, plus voucher & stamp updates"
   },
   "wall": {
     "versionCode": 22,
