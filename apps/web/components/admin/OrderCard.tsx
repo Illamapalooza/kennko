@@ -9,16 +9,17 @@ import { nextStatus, prepLabel, statusLabel, type Fulfilment } from '@/app/admin
 
 export type AdminOrder = {
   id: string
-  orderCode: string
+  channel: 'online' | 'counter'
+  orderCode: string | null
   ticket: string
   createdAt: string
   prepStatus: PrepStatus
   paymentStatus: PaymentStatus
   stage: OrderStage
-  fulfilment: Fulfilment
+  fulfilment: Fulfilment | 'dine_in' | 'takeout'
   customerName: string
-  customerPhone: string
-  customerEmail: string
+  customerPhone: string | null
+  customerEmail: string | null
   deliveryAddress: string | null
   deliveryBarangay: string | null
   deliveryLat: number | null
@@ -26,17 +27,28 @@ export type AdminOrder = {
   deliveryDistanceKm: number | null
   fulfilAt: string
   subtotalCentavos: number
+  discountCentavos: number
+  discountLabel: string | null
   deliveryFeeCentavos: number
   totalCentavos: number
   paymentId: string | null
+  paymentMethod: string | null
   gcashReference: string | null
   proofPath: string | null
   customerNote: string | null
+  staffNote: string | null
   cancelReason: string | null
   items: {
     name: string; variantLabel: string; quantity: number
     modifiers: string[]; ice: string | null; note: string | null
   }[]
+}
+
+const FULFILMENT_LABELS: Record<AdminOrder['fulfilment'], string> = {
+  delivery: 'DELIVERY',
+  pickup: 'PICKUP',
+  dine_in: 'DINE IN',
+  takeout: 'TAKEOUT',
 }
 
 export function OrderCard({
@@ -67,19 +79,25 @@ export function OrderCard({
       }
     })
 
-  const advance = nextStatus(order)
+  const advance =
+    order.channel === 'online' && (order.fulfilment === 'pickup' || order.fulfilment === 'delivery')
+      ? nextStatus({ prepStatus: order.prepStatus, paymentStatus: order.paymentStatus, fulfilment: order.fulfilment })
+      : null
   const unverified = order.stage === 'awaiting_verification'
   const canCancel = isOwner && order.prepStatus !== 'cancelled'
 
   return (
     <article className="section-card" style={{ display: 'grid', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <strong>{order.ticket} · {order.orderCode}</strong>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <strong>{order.ticket}{order.orderCode ? ` · ${order.orderCode}` : ''}</strong>
+          <span className="report-pill">{order.channel === 'counter' ? 'Counter' : 'Online'}</span>
+        </div>
         <span>{statusLabel(order.stage)}</span>
       </div>
 
       <div>
-        <strong>{order.fulfilment === 'delivery' ? 'DELIVERY' : 'PICKUP'}</strong>
+        <strong>{FULFILMENT_LABELS[order.fulfilment]}</strong>
         {order.fulfilment === 'delivery' ? (
           <>
             <p style={{ margin: '4px 0' }}>
@@ -123,10 +141,14 @@ export function OrderCard({
       </div>
 
       {order.customerNote ? <p><em>Note: {order.customerNote}</em></p> : null}
+      {order.staffNote ? <p><em>Staff note: {order.staffNote}</em></p> : null}
       {order.cancelReason ? <p><strong>Cancelled:</strong> {order.cancelReason}</p> : null}
 
       <div>
         <div>Subtotal {formatPesos(order.subtotalCentavos)}</div>
+        {order.discountCentavos > 0 ? (
+          <div>{order.discountLabel ?? 'Discount'} −{formatPesos(order.discountCentavos)}</div>
+        ) : null}
         {order.deliveryFeeCentavos > 0 ? (
           <div>Delivery {formatPesos(order.deliveryFeeCentavos)}</div>
         ) : null}
@@ -134,12 +156,22 @@ export function OrderCard({
       </div>
 
       <div>
-        <div>{order.customerName} · {order.customerPhone}</div>
-        <div>{order.customerEmail}</div>
+        <div>
+          {order.customerName || 'Walk-in'}
+          {order.customerPhone ? ` · ${order.customerPhone}` : ''}
+        </div>
+        {order.customerEmail ? <div>{order.customerEmail}</div> : null}
       </div>
 
       <div>
-        <strong>GCash ref: {order.gcashReference ?? 'none'}</strong>
+        {order.channel === 'counter' ? (
+          <strong>
+            Payment: {(order.paymentMethod ?? 'cash').toUpperCase()}
+            {order.gcashReference ? ` · Ref: ${order.gcashReference}` : ''}
+          </strong>
+        ) : (
+          <strong>GCash ref: {order.gcashReference ?? 'none'}</strong>
+        )}
         {isDuplicateReference ? (
           <p className="admin-error" role="alert">
             This reference is already used by another live order. Check both
@@ -221,7 +253,7 @@ export function OrderCard({
       ) : voidStep === 'confirm' ? (
         <div style={{ display: 'grid', gap: 8 }}>
           <p className="admin-error" role="alert">
-            Void order {order.ticket} ({order.orderCode})? Reason: “{voidReason.trim()}”. This cannot be undone.
+            Void order {order.ticket}{order.orderCode ? ` (${order.orderCode})` : ''}? Reason: “{voidReason.trim()}”. This cannot be undone.
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-secondary" onClick={() => { setVoidStep('closed'); setVoidReason('') }}>Keep order</button>

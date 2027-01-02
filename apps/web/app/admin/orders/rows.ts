@@ -4,19 +4,20 @@ import { iceSummary, type IceLevel, type IceServe } from '@/lib/cart/ice'
 import type { Fulfilment } from './status'
 
 type PaymentRow = {
-  id: string; reference: string | null; proof_path: string | null
+  id: string; method?: string | null; reference: string | null; proof_path: string | null
   status: string; recorded_at: string
 }
 
 export type OrderRow = {
-  id: string; order_code: string; prep_status: PrepStatus; payment_status: PaymentStatus
-  ticket_series: 'C' | 'W'; ticket_number: number; fulfilment: Fulfilment
-  customer_name: string; customer_phone: string; customer_email: string
+  id: string; channel?: 'online' | 'counter'; order_code: string | null; prep_status: PrepStatus; payment_status: PaymentStatus
+  ticket_series: 'C' | 'W'; ticket_number: number; fulfilment: Fulfilment | 'dine_in' | 'takeout'
+  customer_name: string; customer_phone: string | null; customer_email: string | null
   delivery_address: string | null; delivery_barangay: string | null
   delivery_lat: string | null; delivery_lng: string | null
   delivery_distance_km: string | null
-  fulfil_at: string; subtotal_centavos: number; delivery_fee_centavos: number
-  total_centavos: number; customer_note: string | null
+  fulfil_at: string | null; subtotal_centavos: number; discount_centavos?: number; discount_label?: string | null
+  delivery_fee_centavos: number; total_centavos: number
+  customer_note: string | null; staff_note?: string | null
   created_at: string
   cancelled_at: string | null; cancel_reason: string | null
   payments: PaymentRow[]
@@ -27,13 +28,13 @@ export type OrderRow = {
   }[]
 }
 
-export const ORDER_SELECT = `id, order_code, prep_status, payment_status, ticket_series, ticket_number,
+export const ORDER_SELECT = `id, channel, order_code, prep_status, payment_status, ticket_series, ticket_number,
        fulfilment, customer_name, customer_phone,
        customer_email, delivery_address, delivery_barangay,
        delivery_lat, delivery_lng, delivery_distance_km, fulfil_at,
-       subtotal_centavos, delivery_fee_centavos, total_centavos,
-       customer_note, created_at, cancelled_at, cancel_reason,
-       payments ( id, reference, proof_path, status, recorded_at ),
+       subtotal_centavos, discount_centavos, discount_label, delivery_fee_centavos, total_centavos,
+       customer_note, staff_note, created_at, cancelled_at, cancel_reason,
+       payments ( id, method, reference, proof_path, status, recorded_at ),
        order_lines ( item_name, variant_label, quantity, ice_level, ice_serve, note,
                      order_line_options ( option_name ) )`
 
@@ -47,6 +48,7 @@ export function toAdminOrder(r: OrderRow): AdminOrder {
   const payment = livePayment(r.payments ?? [])
   return {
     id: r.id,
+    channel: r.channel ?? (r.ticket_series === 'C' ? 'counter' : 'online'),
     orderCode: r.order_code,
     ticket: ticketLabel(r.ticket_series, r.ticket_number),
     prepStatus: r.prep_status,
@@ -62,14 +64,18 @@ export function toAdminOrder(r: OrderRow): AdminOrder {
     deliveryLng: r.delivery_lng === null ? null : Number(r.delivery_lng),
     deliveryDistanceKm:
       r.delivery_distance_km === null ? null : Number(r.delivery_distance_km),
-    fulfilAt: r.fulfil_at,
+    fulfilAt: r.fulfil_at ?? r.created_at,
     subtotalCentavos: r.subtotal_centavos,
+    discountCentavos: r.discount_centavos ?? 0,
+    discountLabel: r.discount_label ?? null,
     deliveryFeeCentavos: r.delivery_fee_centavos,
     totalCentavos: r.total_centavos,
     paymentId: payment?.id ?? null,
+    paymentMethod: payment?.method ?? null,
     gcashReference: payment?.reference ?? null,
     proofPath: payment?.proof_path ?? null,
     customerNote: r.customer_note,
+    staffNote: r.staff_note ?? null,
     cancelReason: r.cancel_reason,
     createdAt: r.created_at,
     items: (r.order_lines ?? []).map((i) => ({
