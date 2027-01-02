@@ -1,6 +1,6 @@
 import { CARD_SIZE, stampCircles } from '@/app/account/me'
 import { PerksCard } from '@/components/site/PerksCard'
-import { COMPLETED_CARDS_XL_MILESTONE, type MeView } from '@kennko/core'
+import { COMPLETED_CARDS_XL_MILESTONE, STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, type MeView } from '@kennko/core'
 
 type Customer = NonNullable<MeView['customer']>
 
@@ -16,25 +16,27 @@ export function StampCard({ customer }: { customer: Customer }) {
   }
   const { circles, freeDrinkReady } = stampCircles(customer.card)
   const stamped = freeDrinkReady ? CARD_SIZE : circles.filter((c) => c.date).length
+  const freeDrinkUnlocked = freeDrinkReady || stamped >= STAMP_VOUCHER_10TH
   const completedCards = customer.card.completedCards ?? 0
   const towardXl = completedCards % COMPLETED_CARDS_XL_MILESTONE
+  const toFreeDrink = Math.max(0, STAMP_VOUCHER_10TH - stamped)
   return (
     <section className="panel stamp-panel" aria-labelledby="stamps-h">
       <h2 className="panel-title" id="stamps-h">Stamp card</h2>
-      {freeDrinkReady ? <p className="free-drink">Free drink ready</p> : null}
+      {freeDrinkUnlocked ? <p className="free-drink">Free drink ready</p> : null}
       <PerksCard
-        label={freeDrinkReady ? `Perks card: ${CARD_SIZE} of ${CARD_SIZE} stamps, free drink ready` : `Perks card: ${stamped} of ${CARD_SIZE} stamps`}
+        label={freeDrinkUnlocked ? `Perks card: ${stamped} of ${CARD_SIZE} stamps, free drink ready` : `Perks card: ${stamped} of ${CARD_SIZE} stamps`}
         slots={circles.map((c) => ({ stamped: c.filled, date: c.date }))}
         freeDrinkReady={freeDrinkReady}
       />
       <p className="stamp-help">
-        {freeDrinkReady
-          ? 'Free drink voucher unlocked on your 10th! Use it in Vouchers at the counter or when ordering online.'
-          : stamped >= 5 && customer.card.upsizeUsed
-            ? `Free upsize used. Your stamps stay: ${CARD_SIZE - stamped} more for a free drink voucher on your 10th.`
-            : stamped >= 5
-              ? `Free upsize voucher unlocked on your 5th! Collect ${CARD_SIZE - stamped} more stamp${CARD_SIZE - stamped === 1 ? '' : 's'} for a free drink voucher on your 10th.`
-              : 'Free upsize voucher on your 5th · Free drink voucher on your 10th · Free XL drink voucher every 5 completed cards.'}
+        {freeDrinkUnlocked
+          ? 'Free drink voucher unlocked for your 10th drink! Use it in Vouchers at the counter or when ordering online.'
+          : stamped >= STAMP_VOUCHER_5TH && customer.card.upsizeUsed
+            ? `Free upsize used. Your stamps stay: ${toFreeDrink} more drink${toFreeDrink === 1 ? '' : 's'} to unlock your free 10th drink.`
+            : stamped >= STAMP_VOUCHER_5TH
+              ? `Free upsize voucher unlocked for your 5th drink! Collect ${toFreeDrink} more stamp${toFreeDrink === 1 ? '' : 's'} to unlock your free 10th drink.`
+              : 'Free upsize on your 5th drink (unlocks after 4) · Free drink on your 10th (unlocks after 9) · Free XL drink every 5 completed cards.'}
       </p>
       <p className="stamp-help" style={{ marginTop: 4, opacity: 0.85 }}>
         {completedCards > 0 && towardXl === 0

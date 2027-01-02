@@ -257,5 +257,73 @@ describe('points separation (arcade vs order) and vouchers system', () => {
     const again = await call('POST', `/v1/vouchers/redeemed/${xlVouchers[0]!.id}/use`, ownerJwt, {})
     expect(again.status).toBe(409)
     expect(again.body.code).toBe('ALREADY_USED')
+
+    // Admin /v1/vouchers/all includes customerId, customerName, customerCode, usedNote, and /v1/customers/:id includes vouchers
+    const all = await call('GET', '/v1/vouchers/all', ownerJwt)
+    expect(all.status).toBe(200)
+    const row = all.body.redeemed.find((v: { id: string }) => v.id === xlVouchers[0]!.id)
+    expect(row).toMatchObject({
+      id: xlVouchers[0]!.id,
+      customerId: m.id,
+      customerName: 'Mina',
+      usedNote: 'XL Latte',
+      status: 'used',
+    })
+
+    const detail = await call('GET', `/v1/customers/${m.id}`, ownerJwt)
+    expect(detail.status).toBe(200)
+    expect(detail.body.vouchers).toContainEqual(expect.objectContaining({ id: xlVouchers[0]!.id, usedNote: 'XL Latte', status: 'used' }))
+  })
+
+  it('lets managers/owners disable and restore customer vouchers, prevents auto-reissue of disabled stamp vouchers, and lets owners delete them', async () => {
+    const m = await member()
+    const { deviceId } = await seedDevice(db.sql, 'Voucher test till')
+    const cardId = randomUUID()
+    await db.sql`insert into stamp_cards (id, customer_id, started_at) values (${cardId}, ${m.id}, ${NOW})`
+    for (let i = 0; i < 4; i++) {
+      const [ord] = await db.sql<{ id: string }[]>`
+        insert into orders (channel, fulfilment, prep_status, payment_status, business_day, ticket_series, ticket_number,
+          customer_name, subtotal_centavos, total_centavos, device_id, customer_id)
+        values ('counter', 'dine_in', 'completed', 'paid', '2026-12-02', 'C', ${900 + i}, 'Mina', 14000, 14000, ${deviceId}, ${m.id})
+        returning id`
+      await db.sql`
+        insert into stamps (id, customer_id, card_id, order_id, stamped_at, received_at)
+        values (${randomUUID()}, ${m.id}, ${cardId}, ${ord!.id}, ${NOW}, ${NOW})`
+    }
+
+    // 4 stamps auto-grants Free Upsize on /v1/me
+    const me1 = await call('GET', '/v1/me', m.jwt)
+    const upsize = me1.body.customer.vouchers.find((v: { stampMilestone?: number }) => v.stampMilestone === 5)
+    expect(upsize).toMatchObject({ status: 'active', stampMilestone: 5 })
+
+    // Owner disables it -> status becomes 'voided', and reading /v1/me again does NOT re-issue a new one
+    const disabled = await call('POST', `/v1/vouchers/redeemed/${upsize.id}/void`, ownerJwt, { note: 'Already given manually' })
+    expect(disabled.status).toBe(200)
+    expect(disabled.body.voucher).toMatchObject({ id: upsize.id, status: 'voided', usedNote: 'Already given manually' })
+
+    const me2 = await call('GET', '/v1/me', m.jwt)
+    expect(me2.body.customer.vouchers.filter((v: { stampMilestone?: number }) => v.stampMilestone === 5)).toHaveLength(1)
+    expect(me2.body.customer.vouchers.find((v: { id: string }) => v.id === upsize.id).status).toBe('voided')
+
+    // Restore brings it back to active
+    const restored = await call('POST', `/v1/vouchers/redeemed/${upsize.id}/restore`, ownerJwt, {})
+    expect(restored.status).toBe(200)
+    expect(restored.body.voucher).toMatchObject({ id: upsize.id, status: 'active', usedAt: null, usedNote: null })
+
+    // Owner can delete a points-redeemed voucher while keeping its points_ledger history (FK ON DELETE SET NULL)
+    await db.sql`insert into points_ledger (customer_id, delta, reason, note, created_by_staff, created_at)
+      values (${m.id}, 50, 'adjustment', 'seed', ${OWNER}, ${NOW})`
+    const made = await call('POST', '/v1/vouchers', ownerJwt, {
+      name: 'Deletable ₱10', description: '', discountKind: 'amount', discountValue: 1000, pointsCost: 5, minOrderCentavos: 0,
+    })
+    const red = await call('POST', `/v1/me/vouchers/${made.body.voucher.id}/redeem`, m.jwt)
+    const cvId = red.body.redeemed.id as string
+    const del = await call('DELETE', `/v1/vouchers/redeemed/${cvId}`, ownerJwt)
+    expect(del.status).toBe(200)
+    const [gone] = await db.sql`select id from customer_vouchers where id = ${cvId}`
+    expect(gone).toBeUndefined()
+    const [ledger] = await db.sql<{ customer_voucher_id: string | null }[]>`
+      select customer_voucher_id from points_ledger where customer_id = ${m.id} and reason = 'voucher' order by created_at desc limit 1`
+    expect(ledger?.customer_voucher_id).toBeNull()
   })
 })

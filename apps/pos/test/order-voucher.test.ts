@@ -163,6 +163,47 @@ describe('a voucher on a sale already rung up', () => {
     expect((await t.ask('GET', `/api/orders/${order.id}/vouchers`)).body).toEqual({ vouchers: [], note: 'Vouchers need the internet. Try again when online.' })
     t.close()
   })
+
+  it('recordOnly marks a voucher used without changing the price, even on already-discounted and closed-shift orders', async () => {
+    const t = setup()
+    const discounted = await t.sell({
+      discount: { label: 'Manual free upsize', kind: 'amount', value: L - M },
+      lines: [line('L')],
+      payment: { method: 'cash', tenderedCentavos: M },
+    })
+    expect(discounted).toMatchObject({ subtotalCentavos: L, discountCentavos: L - M, totalCentavos: M })
+
+    // Normal voucher apply is refused because it already has a manual discount.
+    expect((await t.ask('POST', `/api/orders/${discounted.id}/voucher`, { voucher: upsize })).status).toBe(400)
+
+    // recordOnly consumes the voucher while keeping lines, discount, total, and change intact.
+    const recorded = await t.ask('POST', `/api/orders/${discounted.id}/voucher`, { voucher: upsize, recordOnly: true })
+    expect(recorded.status).toBe(200)
+    expect(recorded.body).toMatchObject({
+      subtotalCentavos: L,
+      discountCentavos: L - M,
+      discountLabel: 'Manual free upsize',
+      totalCentavos: M,
+      changeCentavos: 0,
+    })
+    expect(recorded.body.lines[0]).toMatchObject({ size: 'L', basePriceCentavos: L })
+    const event = t.till.store.outboxEvents().find((e) => e.kind === 'order.voucher')!
+    expect(event.payload).toMatchObject({ voucherId: upsize.id, upsize: null, totalCentavos: M, discountCentavos: L - M, recordOnly: true })
+
+    // Advance to done and close the shift: recordOnly still works on past orders in History (can also record a second voucher).
+    for (let i = 0; i < 3; i++) await t.ask('POST', `/api/orders/${discounted.id}/advance`)
+    t.till.store.endShift(M, '', T, null)
+    const closedRecord = await t.ask('POST', `/api/orders/${discounted.id}/voucher`, { voucher: off, recordOnly: true })
+    expect(closedRecord.status).toBe(200)
+    expect(closedRecord.body.totalCentavos).toBe(M)
+
+    // Voided orders still cannot take a recordOnly voucher.
+    t.till.store.startShift(0, T, null)
+    const voided = await t.sell()
+    t.till.store.voidOrder(voided.id, 'Mistake', T, null)
+    expect((await t.ask('POST', `/api/orders/${voided.id}/voucher`, { voucher: upsize, recordOnly: true })).status).toBe(400)
+    t.close()
+  })
 })
 
 describe('a voucher on an unpaid standby order', () => {

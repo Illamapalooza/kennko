@@ -23,8 +23,7 @@ export default async function AdminVouchersPage() {
     <>
       <h1>Vouchers</h1>
       <p className="report-note">
-        Customers redeem <strong>Order Points</strong> (earned from orders, separate from Arcade Points for cat cosmetics) into single-use voucher codes.
-        Staff verify and apply voucher codes here in Admin.
+        View all stamp-card and Order Points vouchers per customer, look up a code to apply it, or manage the voucher catalogue.
       </p>
       {data === null ? (
         <p className="admin-error" role="alert">Couldn&apos;t load vouchers. Refresh to try again.</p>
@@ -33,6 +32,7 @@ export default async function AdminVouchersPage() {
           vouchers={data.vouchers}
           redeemed={data.redeemed}
           isOwner={staff.role === 'owner'}
+          canManage={staff.role === 'owner' || staff.role === 'manager'}
         />
       )}
     </>

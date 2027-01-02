@@ -432,6 +432,15 @@ export async function applyOrderVoucher(
     select customer_id, subtotal_centavos, discount_centavos from orders where id = ${p.orderId}`
   // Noted first: whatever happens to the totals, voiding this sale has to give the voucher back.
   await recordVoucherSale(tx, p.voucherId, p.orderId, now)
+  if (p.recordOnly) {
+    const [spent] = await tx`select 1 from customer_vouchers where id = ${p.voucherId} and used_order_id = ${p.orderId}`
+    if (!spent) return flagged('voucher_unknown')
+    await tx`
+      insert into order_events (id, device_id, order_id, kind, to_value, staff_id, occurred_at, received_at, result, reason)
+      values (${event.id}, ${deviceId}, ${p.orderId}, 'voucher', ${p.discount.label}, ${staffId}, ${event.occurredAt}, ${now},
+        'applied', null)`
+    return applied()
+  }
   if (was!.discount_centavos > 0) return flagged('already_discounted')
   const [spent] = await tx`select 1 from customer_vouchers where id = ${p.voucherId} and used_order_id = ${p.orderId}`
   if (!spent) return flagged('voucher_unknown')

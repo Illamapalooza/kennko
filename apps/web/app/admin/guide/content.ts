@@ -376,37 +376,38 @@ export const TOPICS: GuideTopic[] = [
         ],
       },
       {
-        heading: 'The free upsize (5 stamps)',
+        heading: 'The free upsize (5th drink)',
         steps: [
-          'The 5th stamp gives the customer a free upsize voucher. They can use it on that same drink.',
-          'Ring the 5th drink up as Medium, charge it, then tap Stamp card.',
-          'Tap Voucher, pick the free upsize, then Apply voucher. The drink becomes Large and the total stays the same.',
+          'After 4 stamps, the free upsize voucher unlocks on the customer’s card so it is ready for their 5th drink.',
+          'Ring the 5th drink up as Large and tap the Free Upsize voucher right in the cart — or ring it up as Medium, charge it, then tap Voucher to make it Large.',
           'If they want it another day, do nothing. The voucher stays on their card.',
-          'Using it does not reset the card. Their stamps stay and keep counting to 10.',
+          'Using it does not reset the card. Their stamps stay and keep counting toward their 10th drink.',
         ],
       },
       {
         heading: 'Use a voucher after the sale',
         steps: [
-          'Open the order: its ticket in Orders, or the sale in History while the till is still open.',
+          'Open the order: its ticket in Orders, or the sale in History.',
           'Tap Voucher (Apply voucher inside the ticket). Pick one from their card, or type the code and tap Find.',
-          'Read what it does to the total. If it says to give money back, give that amount back.',
-          'Tap Apply voucher.',
+          'While the shift is open and the order has no discount, choose Apply to total (changes the price / upsizes the drink) or Keep price (marks the voucher used without changing the total).',
+          'If a manual discount was already applied, or the shift is closed, Keep price marks the voucher used on that order without changing the total.',
+          'Tap Apply voucher or Mark voucher used.',
         ],
-        tips: ['One discount per order.', 'A Standby order takes a voucher too. It is used up when the order is paid.'],
+        tips: [
+          'Use Keep price when a free upsize or free drink was already given via manual discount.',
+          'A Standby order takes a voucher too. It is used up when the order is paid.',
+        ],
         problems: [
           { problem: '"No answer about the voucher."', fix: 'Apply it again on the same order. It is only used once.' },
           { problem: '"Vouchers need the internet."', fix: 'Wait for the connection, then try again.' },
         ],
       },
       {
-        heading: 'The free drink (10 stamps)',
+        heading: 'The free drink (10th drink)',
         steps: [
-          'The 10th stamp gives a free drink voucher. Using it closes the card, and the next stamp starts a new one.',
-          'Without the voucher, use Make one drink free instead. Either way the customer gets one free drink per full card.',
-          'With a full card on the sale, the cart offers Make one drink free.',
-          'Pick which drink is free. Its base price becomes ₱0; add-ons are still charged.',
-          'Charging asks for a manager PIN. It needs the internet.',
+          'After 9 stamps, the free drink voucher unlocks on the customer’s card so it is ready to use on their 10th drink.',
+          'Tap the Free Drink voucher in the cart (or after the sale) to apply it. Using it closes the card, and the next stamp starts a new one.',
+          'With a full card on the sale, the cart also offers Make one drink free (manager PIN, needs the internet).',
         ],
         problems: [
           {

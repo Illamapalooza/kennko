@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { planOrderVoucher, sizeTag, upsizableLines, type Menu, type Order, type PaymentMethod, type TillVoucher } from '@kennko/core'
 import { api } from '../api.ts'
-import { voucherLabel, voucherOutcome } from '../loyaltyText.ts'
+import { canTakeVoucher, voucherLabel, voucherOutcome, voucherRecordOutcome } from '../loyaltyText.ts'
 import { Modal } from './Modal.tsx'
 
 type Props = {
@@ -10,19 +10,37 @@ type Props = {
   order: Pick<Order, 'lines' | 'discountCentavos' | 'totalCentavos' | 'customerCode'>
   /** How the order was paid, or null when it is not paid yet. */
   paid: PaymentMethod | null
+  /** Whether staff can mark a voucher used on this order without changing its total or drinks. */
+  allowRecordOnly?: boolean
+  /** Whether applying a voucher is allowed to change the order's total/lines (open shift & no existing discount). */
+  canDiscount?: boolean
+  /** Shown when `canDiscount` is false and the modal is locked to record-only mode. */
+  recordOnlyReason?: string
   /** The vouchers of the customer on the order, with a note when they could not be read. */
   load: () => Promise<{ vouchers: TillVoucher[]; note: string | null }>
   /** Throw to show a message and stay open. */
-  onApply: (voucher: TillVoucher, lineIndex: number | null) => Promise<void>
+  onApply: (voucher: TillVoucher, lineIndex: number | null, recordOnly: boolean) => Promise<void>
   onClose: () => void
 }
 
 /** Puts a voucher on an order that is already rung up: the customer's own, or one typed by its code. */
-export function VoucherModal({ menu, title, order, paid, load, onApply, onClose }: Props) {
+export function VoucherModal({
+  menu,
+  title,
+  order,
+  paid,
+  allowRecordOnly = false,
+  canDiscount = true,
+  recordOnlyReason,
+  load,
+  onApply,
+  onClose,
+}: Props) {
   const [vouchers, setVouchers] = useState<TillVoucher[] | null>(null)
   const [note, setNote] = useState('')
   const [picked, setPicked] = useState<TillVoucher | null>(null)
   const [line, setLine] = useState<number | null>(null)
+  const [mode, setMode] = useState<'discount' | 'record'>(canDiscount ? 'discount' : 'record')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -50,24 +68,55 @@ export function VoucherModal({ menu, title, order, paid, load, onApply, onClose 
     } finally { setBusy(false) }
   }
 
-  const choices = picked?.discountKind === 'free_upsize' ? upsizableLines(menu, order.lines) : []
-  const result = picked ? planOrderVoucher(menu, order, picked, line) : null
+  const recordOnly = allowRecordOnly && (!canDiscount || mode === 'record')
+  const choices = !recordOnly && picked?.discountKind === 'free_upsize' ? upsizableLines(menu, order.lines) : []
+  const result = !recordOnly && picked ? planOrderVoucher(menu, order, picked, line) : null
   const choosing = choices.length > 1
+  const canSubmit = recordOnly ? Boolean(picked) : Boolean(picked && result?.ok)
 
   const apply = async () => {
-    if (!picked || !result?.ok || busy) return
+    if (!picked || !canSubmit || busy) return
     setBusy(true)
     setError('')
-    try { await onApply(picked, line) } catch (err) { setError(err instanceof Error ? err.message : 'The voucher was not applied.'); setBusy(false) }
+    try {
+      await onApply(picked, recordOnly ? null : line, recordOnly)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The voucher was not applied.')
+      setBusy(false)
+    }
   }
 
   return (
     <Modal title={title} onClose={() => { if (!busy) onClose() }}>
       <div className="stack">
+        {allowRecordOnly && canDiscount ? (
+          <div className="segmented" role="group" aria-label="How to apply voucher">
+            <button
+              type="button"
+              className={mode === 'discount' ? 'on' : ''}
+              aria-pressed={mode === 'discount'}
+              disabled={busy}
+              onClick={() => { setMode('discount'); setError('') }}
+            >
+              Apply to total
+            </button>
+            <button
+              type="button"
+              className={mode === 'record' ? 'on' : ''}
+              aria-pressed={mode === 'record'}
+              disabled={busy}
+              onClick={() => { setMode('record'); setError('') }}
+            >
+              Keep price (mark used)
+            </button>
+          </div>
+        ) : allowRecordOnly && recordOnlyReason ? (
+          <p className="muted" role="status">{recordOnlyReason}</p>
+        ) : null}
         {vouchers === null ? <p className="muted" role="status">Looking for vouchers…</p> : null}
         {vouchers?.length === 0 ? (
           <p className="muted" role="status">
-            {note || (order.customerCode ? 'This card has no voucher to use. The 5th stamp gives a free upsize.' : 'No Kennko card on this order. Type the code on the voucher.')}
+            {note || (order.customerCode ? 'This card has no voucher to use. Free upsize unlocks after 4 stamps; free drink after 9.' : 'No Kennko card on this order. Type the code on the voucher.')}
           </p>
         ) : note ? <p className="muted" role="status">{note}</p> : null}
         {(vouchers ?? []).map((v) => (
@@ -87,8 +136,13 @@ export function VoucherModal({ menu, title, order, paid, load, onApply, onClose 
             </div>
           </div>
         ) : null}
-        {result?.ok ? <p className="voucher-outcome" role="status"><b>{voucherOutcome(result.plan, paid)}</b></p>
-          : result && !(choosing && line === null) ? <p className="error" role="alert">{result.message}</p> : null}
+        {recordOnly && picked ? (
+          <p className="voucher-outcome" role="status"><b>{voucherRecordOutcome(order.totalCentavos)}</b></p>
+        ) : result?.ok ? (
+          <p className="voucher-outcome" role="status"><b>{voucherOutcome(result.plan, paid)}</b></p>
+        ) : result && !(choosing && line === null) ? (
+          <p className="error" role="alert">{result.message}</p>
+        ) : null}
         <div className="voucher-code">
           <input
             className="input"
@@ -103,7 +157,9 @@ export function VoucherModal({ menu, title, order, paid, load, onApply, onClose 
         {error ? <p className="error" role="alert">{error}</p> : null}
         <div className="foot-row">
           <button type="button" className="btn btn-quiet" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn btn-primary grow" disabled={busy || !result?.ok} onClick={apply}>{busy ? 'One moment…' : 'Apply voucher'}</button>
+          <button type="button" className="btn btn-primary grow" disabled={busy || !canSubmit} onClick={apply}>
+            {busy ? 'One moment…' : recordOnly ? 'Mark voucher used' : 'Apply voucher'}
+          </button>
         </div>
       </div>
     </Modal>
@@ -111,15 +167,40 @@ export function VoucherModal({ menu, title, order, paid, load, onApply, onClose 
 }
 
 /** The voucher window for a sale that is already paid, wherever it is opened from. */
-export function OrderVoucherModal({ menu, order, onDone, onClose }: { menu: Menu; order: Order; onDone: (saved: Order) => void; onClose: () => void }) {
+export function OrderVoucherModal({
+  menu,
+  order,
+  openShift = true,
+  onDone,
+  onClose,
+}: {
+  menu: Menu
+  order: Order
+  openShift?: boolean
+  onDone: (saved: Order, recordOnly: boolean) => void
+  onClose: () => void
+}) {
+  const canDiscount = openShift && canTakeVoucher(order)
+  const recordOnlyReason = !openShift
+    ? 'This shift is closed. The voucher will be marked used without changing the order total.'
+    : order.discountCentavos > 0
+      ? 'This order already has a discount. The voucher will be marked used without changing the total.'
+      : order.totalCentavos <= 0
+        ? 'This order is ₱0. The voucher will be marked used without changing the total.'
+        : undefined
   return (
     <VoucherModal
       menu={menu}
       title={`Voucher for #${order.number}`}
       order={order}
       paid={order.paymentMethod}
+      allowRecordOnly
+      canDiscount={canDiscount}
+      recordOnlyReason={recordOnlyReason}
       load={() => api.orderVouchers(order.id)}
-      onApply={async (voucher, lineIndex) => onDone(await api.applyOrderVoucher(order.id, voucher, lineIndex))}
+      onApply={async (voucher, lineIndex, recordOnly) =>
+        onDone(await api.applyOrderVoucher(order.id, voucher, lineIndex, recordOnly), recordOnly)
+      }
       onClose={onClose}
     />
   )

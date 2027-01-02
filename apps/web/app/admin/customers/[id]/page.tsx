@@ -8,6 +8,7 @@ import { CardModeSwitch } from '@/components/admin/CardModeSwitch'
 import { PaperStampRow } from '@/components/admin/PaperStampRow'
 import { PointsForm } from '@/components/admin/PointsForm'
 import { HideCatButton } from '@/components/admin/HideCatButton'
+import { CustomerVouchersList } from '@/components/admin/CustomerVouchersList'
 import { CatCanvas } from '@/components/account/CatCanvas'
 import { catLabel } from '@/app/account/cat'
 import { manilaStamp } from '../../reports/dates'
@@ -116,6 +117,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           </div>
         </section>
       ) : null}
+
+      <section aria-labelledby="vouchers">
+        <h2 id="vouchers">Vouchers ({customer.vouchers?.length ?? 0})</h2>
+        <CustomerVouchersList vouchers={customer.vouchers ?? []} canManage isOwner={staff.role === 'owner'} />
+      </section>
 
       <section aria-labelledby="cards">
         <h2 id="cards">Stamp cards</h2>

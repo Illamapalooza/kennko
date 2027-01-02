@@ -1182,8 +1182,13 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
       })
     },
 
-    /** Checks that a voucher fits a sale of the open till, without writing: the voucher is used up online only after this. */
-    prepareOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null): { uid: string } {
+    /** Checks that a voucher fits a sale, without writing: the voucher is used up online only after this. */
+    prepareOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null, recordOnly = false): { uid: string } {
+      if (recordOnly) {
+        const order = getOrder(id)
+        if (order.status === 'voided') throw new OrderError('A voided order cannot take a voucher.')
+        return { uid: (orderUids.get(id) as any).uid }
+      }
       const order = changeableOrder(id)
       voucherPlan(menu, order, voucher, lineIndex)
       return { uid: (orderUids.get(id) as any).uid }
@@ -1191,11 +1196,29 @@ export function createStore(file: string | SqlDb, open: SqlOpen) {
 
     /**
      * Puts a used-up voucher on a sale that is already paid. A free upsize makes one drink Large for the same total; any
-     * other voucher lowers the total, and for cash the change grows by what is given back.
+     * other voucher lowers the total, and for cash the change grows by what is given back. With `recordOnly`, the voucher
+     * is linked to the sale without changing its lines, discount, total, or payment (works even on discounted or closed-shift orders).
      */
-    applyOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null, now: number, by: By): Order {
+    applyOrderVoucher(menu: Menu, id: number, voucher: TillVoucher, lineIndex: number | null, now: number, by: By, recordOnly = false): Order {
       by = checkBy(by)
       return tx(() => {
+        if (recordOnly) {
+          const order = getOrder(id)
+          if (order.status === 'voided') throw new OrderError('A voided order cannot take a voucher.')
+          db.prepare('update orders set updated_at = ? where id = ?').run(now, id)
+          record('order.voucher', id, by, now, {
+            voucherId: voucher.id,
+            upsize: null,
+            discount: { label: clean(`${voucher.name} (${voucher.code})`, 80), kind: 'amount', value: 0 },
+            subtotalCentavos: order.subtotalCentavos,
+            discountCentavos: order.discountCentavos,
+            totalCentavos: order.totalCentavos,
+            tenderedCentavos: order.tenderedCentavos,
+            changeCentavos: order.changeCentavos,
+            recordOnly: true,
+          })
+          return getOrder(id)
+        }
         const order = changeableOrder(id)
         const plan = voucherPlan(menu, order, voucher, lineIndex)
         const change = order.tenderedCentavos === null ? null : order.tenderedCentavos - plan.totalCentavos

@@ -114,9 +114,9 @@ export function Orders({
     try { await work() } catch (err) { notify(err instanceof Error ? err.message : 'That did not work.') } finally { setBusy(null) }
   }
 
-  /** Tells staff when the card they just stamped has something to use, the 5th stamp's upsize above all. */
+  /** Tells staff when the card they just stamped has something to use, the 4th/9th stamp's voucher above all. */
   const afterStamp = (order: Order) => {
-    if (!canTakeVoucher(order)) return
+    if (order.status === 'voided') return
     api.orderVouchers(order.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
   }
 
@@ -495,7 +495,7 @@ export function Orders({
                     {boardStampLabel(order) === 'Stamp card' ? (
                       <button type="button" className="btn btn-amber" disabled={busy === key} onClick={() => stamp(order)}>Stamp card</button>
                     ) : boardStampLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
-                    {order.customerCode && canTakeVoucher(order) ? (
+                    {order.customerCode && order.status !== 'voided' ? (
                       <button type="button" className="btn btn-quiet" disabled={busy === key} onClick={() => setVouchering(order.id)}>Voucher</button>
                     ) : null}
                     {column.status !== 'queued' ? (
@@ -613,7 +613,11 @@ export function Orders({
           key={voucheringOrder.id}
           menu={menu}
           order={voucheringOrder}
-          onDone={(saved) => { setVouchering(null); notify(`Voucher applied to #${saved.number}.`) }}
+          openShift={live.shift?.id === voucheringOrder.shiftId}
+          onDone={(saved, recordOnly) => {
+            setVouchering(null)
+            notify(recordOnly ? `Voucher marked used on #${saved.number} (total unchanged).` : `Voucher applied to #${saved.number}.`)
+          }}
           onClose={() => setVouchering(null)}
         />
       ) : null}
@@ -726,12 +730,16 @@ function CounterOrderModal({
             ) : null}
           </p>
         ) : null}
-        {voidStep === 'none' && (boardStampLabel(order) || canTakeVoucher(order)) ? (
+        {voidStep === 'none' && (boardStampLabel(order) || order.status !== 'voided') ? (
           <div className="row-actions">
             {boardStampLabel(order) === 'Stamp card' ? (
               <button type="button" className="btn btn-amber" disabled={busy} onClick={onStamp}>Stamp card</button>
             ) : boardStampLabel(order) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
-            {canTakeVoucher(order) ? <button type="button" className="btn btn-quiet" disabled={busy} onClick={onVoucher}>Apply voucher</button> : null}
+            {order.status !== 'voided' ? (
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={onVoucher}>
+                {canTakeVoucher(order) ? 'Apply voucher' : 'Voucher'}
+              </button>
+            ) : null}
           </div>
         ) : null}
         {order.discountCentavos > 0 ? <p className="muted">{order.discountLabel ?? 'Discount'}: −{formatPesos(order.discountCentavos)}</p> : null}

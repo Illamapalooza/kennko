@@ -339,19 +339,24 @@ export function createTill(host: TillHost) {
   async function applyOrderVoucher(id: number, body: any, t: number, by: string | null): Promise<Order> {
     const current = menu()
     const lineIndex = Number.isInteger(body.lineIndex) ? (body.lineIndex as number) : null
+    const recordOnly = body.recordOnly === true
     const unsure = unsureVoucher(id)
     if (unsure && unsure.id !== body.voucher?.id) throw new OrderError(`Finish ${unsure.name} (${unsure.code}) on this order first.`)
     const voucher = unsure ?? (await kennkoVoucher(body.voucher))
-    const { uid } = store.prepareOrderVoucher(current, id, voucher, lineIndex)
+    const { uid } = store.prepareOrderVoucher(current, id, voucher, lineIndex, recordOnly)
     const key = `order_voucher:${id}`
+    const orderNumber = store.getOrder(id).number
+    const note = recordOnly
+      ? `Recorded on POS (order #${orderNumber}, price unchanged)`
+      : `Applied on POS (order #${orderNumber})`
     try {
-      await useVoucher(files, config.apiUrl, voucher.id, by, `Applied on POS (order #${store.getOrder(id).number})`, fetchFn, uid)
+      await useVoucher(files, config.apiUrl, voucher.id, by, note, fetchFn, uid)
     } catch (err) {
       if (err instanceof VoucherUnsureError) store.kvSet(key, JSON.stringify(voucher))
       else store.kvDelete(key)
       throw err
     }
-    const saved = store.applyOrderVoucher(current, id, voucher, lineIndex, t, by)
+    const saved = store.applyOrderVoucher(current, id, voucher, lineIndex, t, by, recordOnly)
     store.kvDelete(key)
     store.removeCachedVoucher(voucher.id)
     return saved

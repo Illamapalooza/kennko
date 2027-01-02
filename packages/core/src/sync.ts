@@ -84,6 +84,8 @@ export type OrderVoucherPayload = {
   totalCentavos: number
   tenderedCentavos: number | null
   changeCentavos: number | null
+  /** True when the voucher is only marked used on this order without changing its lines, discount, total, or payment. */
+  recordOnly?: boolean
 }
 
 export type SyncEvent = { id: string; seq: number; occurredAt: string; staffId: string | null } & (
@@ -490,7 +492,12 @@ export function eventSummary(kind: string, payload: unknown): EventSummary {
     case 'order.payment_method':
       return say(isStr(p.method) ? `Payment changed to ${p.method}` : null)
     case 'order.voucher':
-      return say(isObj(p.discount) && isStr(p.discount.label) ? `Voucher added: ${p.discount.label}` : null, p.discountCentavos)
+      return say(
+        isObj(p.discount) && isStr(p.discount.label)
+          ? `${p.recordOnly === true ? 'Voucher recorded' : 'Voucher added'}: ${p.discount.label}`
+          : null,
+        p.recordOnly === true ? null : p.discountCentavos,
+      )
     case 'shift.opened':
       return say('Shift opened', p.openingFloatCentavos)
     case 'shift.closed':

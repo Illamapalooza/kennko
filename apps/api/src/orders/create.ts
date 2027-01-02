@@ -22,6 +22,7 @@ import {
 } from '@kennko/core'
 import type postgres from 'postgres'
 import type { AppDeps } from '../create-app.js'
+import { syncCompletedCardsXlVouchers } from '../loyalty/vouchers.js'
 import { readLatestMenu } from '../menu/read.js'
 import { readShopStatus } from '../shop/status.js'
 import { validateImage } from './image.js'
@@ -396,14 +397,15 @@ export async function createOnlineOrder(deps: CreateOrderDeps, input: CreateOrde
 
         if (appliedVoucher) {
           if (lockedVoucher?.stamp_milestone === 10 && lockedVoucher.stamp_card_id) {
-            const [claimedCard] = await tx<{ id: string }[]>`
+            const [claimedCard] = await tx<{ id: string; customer_id: string }[]>`
               update stamp_cards
-              set claimed_at = ${now}, claim_id = ${appliedVoucher.id}, claimed_order_id = ${orderId}
+              set filled_at = coalesce(filled_at, ${now}), claimed_at = ${now}, claim_id = ${appliedVoucher.id}, claimed_order_id = ${orderId}
               where id = ${lockedVoucher.stamp_card_id} and claimed_at is null
-              returning id`
+              returning id, customer_id`
             if (!claimedCard) {
               throw Object.assign(new Error('This voucher has already been used.'), { code: 'VOUCHER_USED' })
             }
+            await syncCompletedCardsXlVouchers(tx, claimedCard.customer_id, now)
           }
           const updatedVoucher = await tx<{ id: string }[]>`
             update customer_vouchers

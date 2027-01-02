@@ -15,8 +15,8 @@ import {
   setStampMode,
   type Failure,
 } from '../loyalty/admin.js'
-import { claimFreeDrink, sweepStrandedClaims, sweepStrandedClaimsQuietly, unclaim } from '../loyalty/cards.js'
-import { customerByCode, lockCustomer, tillCustomer } from '../loyalty/customers.js'
+import { claimFreeDrink, sweepStrandedClaims, sweepStrandedClaimsQuietly, syncOpenCardMilestones, unclaim } from '../loyalty/cards.js'
+import { customerByCode, lockCustomer, syncUsedFreeDrinkCards, tillCustomer } from '../loyalty/customers.js'
 import { balance, creditDailyBonus } from '../loyalty/points.js'
 import { hit } from '../rate-limit.js'
 
@@ -77,6 +77,8 @@ export function customerRoutes(deps: AppDeps): Hono<AppEnv> {
     const found = await deps.sql.begin(async (tx) => {
       const customer = await customerByCode(tx, bare)
       if (!customer) return null
+      await syncUsedFreeDrinkCards(tx, customer.id)
+      await syncOpenCardMilestones(tx, customer.id, now)
       return await tillCustomer(tx, customer.id)
     })
     if (!found) throw unknownCustomer()

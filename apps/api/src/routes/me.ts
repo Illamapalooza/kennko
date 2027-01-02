@@ -7,7 +7,7 @@ import type { AuthUser } from '../auth-admin.js'
 import { requireUser, type AppEnv } from '../auth.js'
 import type { AppDeps } from '../create-app.js'
 import { apiError, invalid } from '../http.js'
-import { sweepStrandedClaimsQuietly, syncCompletedCardsXlVouchers } from '../loyalty/cards.js'
+import { sweepStrandedClaimsQuietly, syncCompletedCardsXlVouchers, syncOpenCardMilestones } from '../loyalty/cards.js'
 import { buyCosmetic, ensureCat, ownedKeys, readCat, saveCat, type Failure } from '../loyalty/cats.js'
 import { cardSummary, lockCustomer, syncUsedFreeDrinkCards } from '../loyalty/customers.js'
 import { arcadeBalance, balance } from '../loyalty/points.js'
@@ -51,6 +51,7 @@ async function readMe(sql: postgres.Sql, id: string, now: Date): Promise<MeView>
     if (!c) return { customer: null }
     await ensureCat(tx, id, now)
     await syncUsedFreeDrinkCards(tx, id)
+    await syncOpenCardMilestones(tx, id, now)
     await syncCompletedCardsXlVouchers(tx, id, now)
     return {
       customer: {

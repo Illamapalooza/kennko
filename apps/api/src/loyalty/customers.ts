@@ -22,19 +22,19 @@ export async function customerByCode(tx: Tx, bare: string): Promise<LockedCustom
 }
 
 /**
- * Heals any full stamp card whose 10th-stamp Free Drink voucher was already used (e.g. before
+ * Heals any stamp card whose 10th-drink Free Drink voucher was already used (whether at 9 or 10 stamps, or before
  * voucher redemption started setting `claimed_at`), so the stamp card resets to 0/10 immediately.
  */
 export async function syncUsedFreeDrinkCards(tx: Tx, customerId: string): Promise<void> {
   await tx`
     update stamp_cards sc
-    set claimed_at = coalesce(cv.used_at, now()),
+    set filled_at = coalesce(sc.filled_at, cv.used_at, now()),
+        claimed_at = coalesce(cv.used_at, now()),
         claim_id = cv.id,
         claimed_order_id = cv.used_order_id,
         claimed_by_staff = cv.used_by_staff
     from customer_vouchers cv
     where sc.customer_id = ${customerId}
-      and sc.filled_at is not null
       and sc.claimed_at is null
       and cv.stamp_card_id = sc.id
       and cv.stamp_milestone = 10

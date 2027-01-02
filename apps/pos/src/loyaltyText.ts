@@ -45,9 +45,9 @@ export function canTakeVoucher(order: Pick<Order, 'status' | 'discountCentavos' 
   return order.status !== 'voided' && order.discountCentavos === 0 && order.totalCentavos > 0
 }
 
-/** True when the drink being rung up is the one that earns this card its free upsize. */
+/** True when the customer has reached the 4th stamp and their 5th drink has a free upsize ready. */
 export function isFifthDrink(c: TillCustomer | null | undefined): boolean {
-  return Boolean(c) && c!.stampMode !== 'paper' && c!.stamps === STAMP_VOUCHER_5TH - 1
+  return Boolean(c) && c!.stampMode !== 'paper' && c!.stamps === STAMP_VOUCHER_5TH
 }
 
 /** A voucher's name, with what it gives when the name does not already say so. */
@@ -71,6 +71,11 @@ export function voucherOutcome(plan: OrderVoucherPlan, paid: PaymentMethod | nul
   if (plan.giveBackCentavos === 0) return `${large}The total stays ${total}.`
   if (paid === null) return `${large}The new total is ${total}.`
   return `${large}The new total is ${total}. Give back ${formatPesos(plan.giveBackCentavos)} ${GIVE_BACK[paid]}.`
+}
+
+/** What recording a voucher without changing the price does, in words. */
+export function voucherRecordOutcome(totalCentavos: number): string {
+  return `Marks this voucher used without changing the ${formatPesos(totalCentavos)} total.`
 }
 
 /** The online ticket's card button, from the `card` the pull carries. */

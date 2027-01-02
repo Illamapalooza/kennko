@@ -15,6 +15,7 @@ import { repackCards } from './cards.js'
 import { careColumns, careOf, type CareRow } from './care.js'
 import { lockCustomer } from './customers.js'
 import { adjustPoints, balance } from './points.js'
+import { listAllCustomerVouchers } from './vouchers.js'
 
 type Sql = postgres.Sql | postgres.TransactionSql
 
@@ -246,6 +247,7 @@ export async function customerDetail(sql: postgres.Sql, id: string): Promise<Cus
         createdAt: p.created_at.toISOString(),
       })),
       paperStamps: await paperStamps(tx, id),
+      vouchers: await listAllCustomerVouchers(tx, id),
     }
   })) as CustomerDetail | null
 }

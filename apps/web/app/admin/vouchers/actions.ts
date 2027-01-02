@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import type { CustomerVoucherView } from '@kennko/core'
-import { requireOwner, requireStaff } from '@/lib/auth/session'
+import { requireManager, requireOwner, requireStaff } from '@/lib/auth/session'
 import { callApiWithCode } from '@/lib/api/call'
 import { staffFetch } from '@/lib/api/client'
 
@@ -69,6 +69,7 @@ export async function createVoucherAction(form: VoucherForm): Promise<Result> {
   const out = await callApiWithCode('/v1/vouchers', 'POST', parsed.body, { forbidden: 'Only the owner can create vouchers.' })
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
   revalidatePath('/account')
   revalidatePath('/order')
   return { ok: true }
@@ -86,6 +87,7 @@ export async function saveVoucherAction(id: string, form: VoucherForm): Promise<
   )
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
   revalidatePath('/account')
   revalidatePath('/order')
   return { ok: true }
@@ -119,6 +121,7 @@ export async function applyVoucherAction(id: string, note?: string): Promise<Res
   )
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
   revalidatePath('/account')
   revalidatePath('/order')
   return { ok: true }
@@ -134,6 +137,55 @@ export async function deleteVoucherAction(id: string): Promise<Result> {
   )
   if (!out.ok) return { ok: false, message: out.message }
   revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
+  revalidatePath('/account')
+  revalidatePath('/order')
+  return { ok: true }
+}
+
+export async function disableCustomerVoucherAction(id: string, note?: string): Promise<Result> {
+  await requireManager()
+  const out = await callApiWithCode(
+    `/v1/vouchers/redeemed/${encodeURIComponent(id)}/void`,
+    'POST',
+    note?.trim() ? { note: note.trim() } : {},
+    { forbidden: 'Only managers or owners can disable customer vouchers.' },
+  )
+  if (!out.ok) return { ok: false, message: out.message }
+  revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
+  revalidatePath('/account')
+  revalidatePath('/order')
+  return { ok: true }
+}
+
+export async function restoreCustomerVoucherAction(id: string): Promise<Result> {
+  await requireManager()
+  const out = await callApiWithCode(
+    `/v1/vouchers/redeemed/${encodeURIComponent(id)}/restore`,
+    'POST',
+    {},
+    { forbidden: 'Only managers or owners can restore customer vouchers.' },
+  )
+  if (!out.ok) return { ok: false, message: out.message }
+  revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
+  revalidatePath('/account')
+  revalidatePath('/order')
+  return { ok: true }
+}
+
+export async function deleteCustomerVoucherAction(id: string): Promise<Result> {
+  await requireOwner()
+  const out = await callApiWithCode(
+    `/v1/vouchers/redeemed/${encodeURIComponent(id)}`,
+    'DELETE',
+    undefined,
+    { forbidden: 'Only the owner can delete customer vouchers.' },
+  )
+  if (!out.ok) return { ok: false, message: out.message }
+  revalidatePath('/admin/vouchers')
+  revalidatePath('/admin/customers', 'layout')
   revalidatePath('/account')
   revalidatePath('/order')
   return { ok: true }

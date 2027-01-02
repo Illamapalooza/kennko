@@ -1,8 +1,10 @@
 /** 31 symbols: no 0, 1, I, L or O, so a code read aloud or off a receipt is hard to get wrong. */
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const STAMPS_PER_CARD = 10
-export const STAMP_VOUCHER_5TH = 5
-export const STAMP_VOUCHER_10TH = 10
+/** Stamps needed to unlock the 5th-drink Free Upsize voucher (after 4 drinks, ready to apply on the 5th). */
+export const STAMP_VOUCHER_5TH = 4
+/** Stamps needed to unlock the 10th-drink Free Drink voucher (after 9 drinks, ready to apply on the 10th). */
+export const STAMP_VOUCHER_10TH = 9
 /** Every N completed (10-stamp) loyalty cards unlocks a bonus Free XL Drink voucher. */
 export const COMPLETED_CARDS_XL_MILESTONE = 5
 /** One point per ₱50 spent. */

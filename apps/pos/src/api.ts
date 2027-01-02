@@ -168,7 +168,8 @@ export const api = {
   stampOrder: (id: number) => call<Order>('POST', `/api/orders/${id}/stamp`, {}),
   /** What the customer on a sale can use now, a stamp given a moment ago included. */
   orderVouchers: (id: number) => call<{ vouchers: TillVoucher[]; note: string | null }>('GET', `/api/orders/${id}/vouchers`),
-  applyOrderVoucher: (id: number, voucher: TillVoucher, lineIndex: number | null) => call<Order>('POST', `/api/orders/${id}/voucher`, { voucher, lineIndex }),
+  applyOrderVoucher: (id: number, voucher: TillVoucher, lineIndex: number | null, recordOnly = false) =>
+    call<Order>('POST', `/api/orders/${id}/voucher`, { voucher, lineIndex, ...(recordOnly ? { recordOnly: true } : {}) }),
   stampOnline: (id: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/stamp`, {}),
   voidOrder: (id: number, reason: string, managerPin: string) => call<Order>('POST', `/api/orders/${id}/void`, { reason, managerPin }),
   voidOnline: (id: string, reason: string, managerPin: string) => call<OnlineQueueOrder>('POST', `/api/online/${id}/void`, { reason, managerPin }),

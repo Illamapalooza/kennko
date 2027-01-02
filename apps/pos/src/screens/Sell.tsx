@@ -328,9 +328,9 @@ export function Sell({ boot, menu, live, cart, setCart, notify, goTill, addingTo
           Make one drink free
         </button>
       ) : null}
-      {isFifthDrink(customer?.info) && !cart.discount && drinkLines.length > 0 ? (
+      {isFifthDrink(customer?.info) && !cart.discount && drinkLines.length > 0 && customer?.info?.vouchers?.some((v) => v.discountKind === 'free_upsize') ? (
         <p className="voucher-outcome">
-          <b>5th drink: free upsize.</b> Ring it up as Medium and charge it. Then tap Stamp card, and Voucher to make it Large.
+          <b>5th drink: free upsize ready.</b> Ring it up as Large and tap the Free Upsize voucher below.
         </p>
       ) : null}
       {customer?.info?.vouchers && customer.info.vouchers.length > 0 ? (

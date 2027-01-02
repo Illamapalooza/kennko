@@ -166,31 +166,39 @@ describe('stamps', () => {
     expect(row!.stamp_mode).toBe('digital')
   })
 
-  it('an 11th stamp rolling onto a fresh card and auto-granting 5th & 10th milestone vouchers', async () => {
+  it('an 11th stamp rolling onto a fresh card and auto-granting 4th (5th-drink) & 9th (10th-drink) milestone vouchers', async () => {
     const c = await customer()
-    for (let i = 0; i < 4; i++) await stamp(c.id)
-    // On 4th stamp: no 5th-stamp voucher yet!
+    for (let i = 0; i < 3; i++) await stamp(c.id)
+    // On 3rd stamp: no Free Upsize voucher yet!
     expect(await db.sql`select * from customer_vouchers where customer_id = ${c.id}`).toHaveLength(0)
 
-    // 5th stamp grants Free Upsize voucher
+    // 4th stamp grants Free Upsize voucher (ready to apply on the 5th drink)
     await stamp(c.id)
     const v5 = await db.sql<{ discount_kind: string; stamp_milestone: number; status: string }[]>`
       select discount_kind, stamp_milestone, status from customer_vouchers where customer_id = ${c.id}`
     expect(v5).toEqual([{ discount_kind: 'free_upsize', stamp_milestone: 5, status: 'active' }])
 
-    // Complete 10th stamp: card fills and grants Free Drink voucher
-    for (let i = 0; i < 5; i++) await stamp(c.id)
-    let cs = await cards(c.id)
-    expect(cs).toHaveLength(1)
-    expect(cs[0]!.n).toBe(10)
-    expect(cs[0]!.filled_at).not.toBeNull()
-    const cardA = cs[0]!.id
+    // 8th stamp: still only Free Upsize, no Free Drink yet
+    for (let i = 0; i < 4; i++) await stamp(c.id)
+    expect(await db.sql`select * from customer_vouchers where customer_id = ${c.id}`).toHaveLength(1)
+
+    // 9th stamp grants Free Drink voucher (ready to apply on the 10th drink)
+    await stamp(c.id)
     const v10 = await db.sql<{ discount_kind: string; stamp_milestone: number; status: string }[]>`
       select discount_kind, stamp_milestone, status from customer_vouchers where customer_id = ${c.id} order by stamp_milestone`
     expect(v10).toEqual([
       { discount_kind: 'free_upsize', stamp_milestone: 5, status: 'active' },
       { discount_kind: 'free_drink', stamp_milestone: 10, status: 'active' },
     ])
+
+    // 10th stamp fills the card (without duplicating milestone vouchers)
+    await stamp(c.id)
+    let cs = await cards(c.id)
+    expect(cs).toHaveLength(1)
+    expect(cs[0]!.n).toBe(10)
+    expect(cs[0]!.filled_at).not.toBeNull()
+    const cardA = cs[0]!.id
+    expect(await db.sql`select * from customer_vouchers where customer_id = ${c.id}`).toHaveLength(2)
 
     await stamp(c.id)
     cs = await cards(c.id)

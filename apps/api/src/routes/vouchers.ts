@@ -8,11 +8,16 @@ import {
   allVouchers,
   applyCustomerVoucher,
   createVoucher,
+  deleteCustomerVoucher,
   deleteVoucher,
+  disableCustomerVoucher,
   lookupVoucherByCode,
   patchVoucher,
   recentRedeemedVouchers,
+  restoreCustomerVoucher,
 } from '../loyalty/vouchers.js'
+import { repackCards } from '../loyalty/cards.js'
+import { lockCustomer } from '../loyalty/customers.js'
 import { hit } from '../rate-limit.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -111,6 +116,43 @@ export function voucherRoutes(deps: AppDeps): Hono<AppEnv> {
     if ('ok' in out) throw apiError(out.status, out.code, out.message)
     c.header('cache-control', 'no-store')
     return c.json({ voucher: out })
+  })
+
+  app.post('/redeemed/:id/void', requireStaff(deps, 'manager'), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const parsed = useSchema.safeParse(await c.req.json().catch(() => ({})))
+    const note = parsed.success ? (parsed.data.note ?? null) : null
+    const out = await disableCustomerVoucher(deps.sql, id, c.get('staff').id, note, deps.now())
+    if ('ok' in out) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: out })
+  })
+
+  app.post('/redeemed/:id/restore', requireStaff(deps, 'manager'), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const now = deps.now()
+    const out = await restoreCustomerVoucher(deps.sql, id)
+    if (!out.ok) throw apiError(out.status, out.code, out.message)
+    if (out.unclaimedCardCustomerId) {
+      await deps.sql.begin(async (tx) => {
+        if (await lockCustomer(tx, out.unclaimedCardCustomerId!)) {
+          await repackCards(tx, out.unclaimedCardCustomerId!, now)
+        }
+      })
+    }
+    c.header('cache-control', 'no-store')
+    return c.json({ voucher: out.voucher })
+  })
+
+  app.delete('/redeemed/:id', requireStaff(deps, 'owner'), async (c) => {
+    const id = c.req.param('id')
+    if (!UUID.test(id)) throw apiError(404, 'NOT_FOUND', 'Voucher not found.')
+    const out = await deleteCustomerVoucher(deps.sql, id)
+    if (!out.ok) throw apiError(out.status, out.code, out.message)
+    c.header('cache-control', 'no-store')
+    return c.json({ ok: true })
   })
 
   // Public / checkout voucher code check (returns minimal TillVoucher fields, rate-limited).

@@ -742,8 +742,8 @@ describe('stamp vouchers used at the till', () => {
       tenderedCentavos: subtotal - 2000, changeCentavos: 0,
     })
 
-    test('the 5th drink itself becomes Large for the same total, and a void takes the stamp and the upsize back', async () => {
-      const c = await stampedCustomer(4)
+    test('the 4th stamp earns Free Upsize for the 5th drink, and voiding the 4th stamp takes the upsize back', async () => {
+      const c = await stampedCustomer(3)
       const { orderId, events } = saleFor(c)
       await api.push(token, [...events, stampAdded({ orderId })])
       const id = voucherOf(await meOf(c), 5).id
@@ -756,9 +756,9 @@ describe('stamp vouchers used at the till', () => {
 
       await api.push(token, [orderCancelled({ orderId })])
       const back = await meOf(c)
-      expect(back.card.stamps).toHaveLength(4)
+      expect(back.card.stamps).toHaveLength(3)
       expect(back.vouchers.filter((v: any) => v.status === 'active')).toEqual([])
-      // The next drink is the 5th again and earns it again.
+      // The next drink is the 4th again and earns Free Upsize again.
       const next = saleFor(c)
       await api.push(token, [...next.events, stampAdded({ orderId: next.orderId })])
       expect((await meOf(c)).vouchers.filter((v: any) => v.status === 'active' && v.stampMilestone === 5)).toHaveLength(1)
@@ -828,6 +828,51 @@ describe('stamp vouchers used at the till', () => {
       await use(id)
       expect(answers(await api.push(token, [upsized(orderId, id, latte(), large(), 20000)]))).toEqual([['applied', 'already_cancelled']])
       expect(voucherOf(await meOf(c), 5)).toMatchObject({ id, status: 'active' })
+    })
+
+    test('recordOnly links a voucher on an already-discounted order without changing totals, and voiding gives it back', async () => {
+      const c = await stampedCustomer(9)
+      const freeDrink = voucherOf(await meOf(c), 10)
+      expect(freeDrink).toMatchObject({ status: 'active', stampMilestone: 10 })
+
+      const discounted = orderCreated({
+        shiftId,
+        lines: [latte()],
+        discount: { label: 'Manual free drink', kind: 'amount', value: 18000 },
+        subtotalCentavos: 18000,
+        discountCentavos: 18000,
+        totalCentavos: 0,
+        payment: { id: randomUUID(), method: 'cash', tenderedCentavos: 0, changeCentavos: 0, reference: null },
+      })
+      const orderId = discounted.payload.orderId
+      await api.push(token, [discounted, customerLinked({ orderId, publicCode: c.code })])
+      const before = await row(orderId)
+
+      expect((await use(freeDrink.id)).status).toBe(200)
+      // Using the 10th-drink voucher at 9 stamps closes and resets the stamp card cleanly to 0/10.
+      expect((await meOf(c)).card).toMatchObject({ stamps: [], fullCards: 0, completedCards: 1 })
+
+      const recordEvent = orderVoucher({
+        orderId,
+        voucherId: freeDrink.id,
+        upsize: null,
+        discount: { label: `${freeDrink.name} (${freeDrink.code})`, kind: 'amount', value: 0 },
+        subtotalCentavos: 18000,
+        discountCentavos: 18000,
+        totalCentavos: 0,
+        tenderedCentavos: 0,
+        changeCentavos: 0,
+        recordOnly: true,
+      })
+      expect(answers(await api.push(token, [recordEvent]))).toEqual([['applied', null]])
+      expect(await row(orderId)).toEqual(before)
+
+      // Voiding that order returns both the Free Drink voucher and the 9 stamps on the open card.
+      expect(answers(await api.push(token, [orderCancelled({ orderId })]))).toEqual([['applied', null]])
+      const afterVoid = await meOf(c)
+      expect(afterVoid.card.stamps).toHaveLength(9)
+      expect(afterVoid.card.fullCards).toBe(0)
+      expect(voucherOf(afterVoid, 10)).toMatchObject({ id: freeDrink.id, status: 'active' })
     })
   })
 })

@@ -148,8 +148,11 @@ export type CustomerVoucherView = {
   redeemedAt: string
   usedAt: string | null
   stampMilestone?: 5 | 10 | null
+  customerId?: string
   customerName?: string
   customerCode?: string
+  usedNote?: string | null
+  usedTicket?: string | null
 }
 
 /**
@@ -257,4 +260,6 @@ export type CustomerDetail = CustomerListItem & {
     createdAt: string
   }[]
   paperStamps: PaperStamp[]
+  /** All vouchers held by this customer (active first, newest first). Absent = older API. */
+  vouchers?: CustomerVoucherView[]
 }

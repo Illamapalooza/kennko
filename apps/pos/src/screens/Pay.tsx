@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PAYMENT_LABELS, formatPesos, quickCash, type Menu, type Order, type PaymentMethod } from '@kennko/core'
-import { canTakeVoucher, customerLine, maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
+import { customerLine, maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { api, driftedTotal, type Bootstrap } from '../api.ts'
 import { playCatSound } from '../chime.ts'
@@ -111,7 +111,7 @@ export function Pay({ boot, menu, cart, totalCentavos: liveTotal, onPaid, onClos
     try {
       const stamped = await api.stampOrder(order.id)
       setOrder(stamped)
-      if (canTakeVoucher(stamped)) {
+      if (stamped.status !== 'voided') {
         api.orderVouchers(stamped.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
       }
     } catch (err) { notify(err instanceof Error ? err.message : 'The stamp was not saved.') } finally { setStamping(false) }
@@ -148,7 +148,7 @@ export function Pay({ boot, menu, cart, totalCentavos: liveTotal, onPaid, onClos
                 {card?.info?.stampMode === 'paper' ? <b>{customerLine(card.info)}</b> : stampButtonLabel(order) === 'Stamp card' ? (
                   <button type="button" className="btn btn-amber" disabled={stamping} onClick={stamp}>{stamping ? 'Stamping…' : 'Stamp card'}</button>
                 ) : stampButtonLabel(order) === 'Stamped' ? <b className="stamped">Stamped</b> : order.freeDrink ? <b>Free drink used</b> : null}
-                {canTakeVoucher(order) ? <button type="button" className="btn btn-quiet" disabled={stamping} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
+                {order.status !== 'voided' ? <button type="button" className="btn btn-quiet" disabled={stamping} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
               </div>
             ) : null}
             {order.discountCentavos > 0 && order.discountLabel ? <p className="muted">{order.discountLabel}: −{formatPesos(order.discountCentavos)}</p> : null}
@@ -162,7 +162,11 @@ export function Pay({ boot, menu, cart, totalCentavos: liveTotal, onPaid, onClos
           <OrderVoucherModal
             menu={menu}
             order={order}
-            onDone={(saved) => { setOrder(saved); setAddingVoucher(false); notify('Voucher applied.') }}
+            onDone={(saved, recordOnly) => {
+              setOrder(saved)
+              setAddingVoucher(false)
+              notify(recordOnly ? 'Voucher marked used (total unchanged).' : 'Voucher applied.')
+            }}
             onClose={() => setAddingVoucher(false)}
           />
         ) : null}

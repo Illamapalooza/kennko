@@ -142,6 +142,7 @@ export const orderVoucherPayload = z.object({
   totalCentavos: orderCentavos,
   tenderedCentavos: orderCentavos.nullable(),
   changeCentavos: orderCentavos.nullable(),
+  recordOnly: z.boolean().optional(),
 }) satisfies z.ZodType<PayloadOf<'order.voucher'>>
 
 export const shiftOpenedPayload = z.object({

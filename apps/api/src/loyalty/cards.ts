@@ -1,12 +1,14 @@
-import { COMPLETED_CARDS_XL_MILESTONE, STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, STAMPS_PER_CARD } from '@kennko/core'
+import { STAMP_VOUCHER_10TH, STAMP_VOUCHER_5TH, STAMPS_PER_CARD } from '@kennko/core'
 import type postgres from 'postgres'
 import { lockCustomer, syncUsedFreeDrinkCards } from './customers.js'
 import {
-  issueCompletedCardsXlVoucher,
   issueStampMilestoneVoucher,
+  syncCompletedCardsXlVouchers,
   voidUnusedCompletedCardsXlVoucher,
   voidUnusedStampMilestoneVoucher,
 } from './vouchers.js'
+
+export { syncCompletedCardsXlVouchers }
 
 type Tx = postgres.TransactionSql
 
@@ -62,7 +64,7 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
     used.push(cardId)
     if (!full && cards[i]) partialCard = cardId
 
-    // Auto-grant milestone vouchers on the 5th (Free Upsize) and 10th (Free Drink) stamps.
+    // Auto-grant milestone vouchers after the 4th stamp (Free Upsize for the 5th drink) and 9th stamp (Free Drink for the 10th drink).
     // Void unused milestone vouchers if a voided/unlinked order dropped the card below the threshold.
     if (chunk.length >= STAMP_VOUCHER_5TH) {
       await issueStampMilestoneVoucher(tx, customerId, cardId, 5, now)
@@ -73,6 +75,8 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
       await issueStampMilestoneVoucher(tx, customerId, cardId, 10, now)
     } else {
       await voidUnusedStampMilestoneVoucher(tx, cardId, 10)
+    }
+    if (!full) {
       await voidUnusedCompletedCardsXlVoucher(tx, cardId)
     }
   }
@@ -92,17 +96,19 @@ export async function repackCards(tx: Tx, customerId: string, now: Date): Promis
 }
 
 /**
- * Ensures every 5th completed (10-stamp) loyalty card (5, 10, 15, ...) has a single-use Free XL Drink voucher.
- * Safe and idempotent to call from `repackCards` or `readMe`.
+ * Ensures an open (unclaimed) card that already reached 4 stamps (Free Upsize for 5th drink) or 9 stamps
+ * (Free Drink for 10th drink) has its milestone voucher issued. Safe and idempotent to call on read.
  */
-export async function syncCompletedCardsXlVouchers(tx: Tx, customerId: string, now: Date): Promise<void> {
-  const completed = await tx<{ id: string }[]>`
-    select id from stamp_cards
-    where customer_id = ${customerId} and filled_at is not null
-    order by filled_at, started_at, id`
-  for (let i = COMPLETED_CARDS_XL_MILESTONE - 1; i < completed.length; i += COMPLETED_CARDS_XL_MILESTONE) {
-    await issueCompletedCardsXlVoucher(tx, customerId, completed[i]!.id, now)
-  }
+export async function syncOpenCardMilestones(tx: Tx, customerId: string, now: Date): Promise<void> {
+  const [open] = await tx<{ id: string; n: number }[]>`
+    select sc.id, count(s.id)::int as n
+    from stamp_cards sc
+    join stamps s on s.card_id = sc.id and not ('forgiven' = any(s.flags))
+    where sc.customer_id = ${customerId} and sc.filled_at is null and sc.claimed_at is null
+    group by sc.id`
+  if (!open) return
+  if (open.n >= STAMP_VOUCHER_5TH) await issueStampMilestoneVoucher(tx, customerId, open.id, 5, now)
+  if (open.n >= STAMP_VOUCHER_10TH) await issueStampMilestoneVoucher(tx, customerId, open.id, 10, now)
 }
 
 export type AddStampInput = {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PAYMENT_LABELS, STATUS_LABELS, formatPesos, iceSummary, type Menu, type OnlineQueueOrder, type Order, type PaymentMethod, type PrepStatus } from '@kennko/core'
 import { api, type Bootstrap, type Live } from '../api.ts'
 import { AddCustomer } from '../components/AddCustomer.tsx'
-import { canTakeVoucher, maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
+import { maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
@@ -353,12 +353,12 @@ export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: M
               {editable(open) && open.customerCode && !open.freeDrink ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => change(() => api.unlinkCustomer(open.id))}>Remove customer</button> : null}
               {editable(open) && stampButtonLabel(open) === 'Stamp card' ? <button type="button" className="btn btn-amber" disabled={working} onClick={() => change(async () => {
                 const stamped = await api.stampOrder(open.id)
-                if (canTakeVoucher(stamped)) {
+                if (stamped.status !== 'voided') {
                   api.orderVouchers(stamped.id).then(({ vouchers }) => { const news = voucherNews(vouchers); if (news) notify(news) }).catch(() => { /* the Voucher button still works */ })
                 }
                 return stamped
               })}>Stamp card</button> : null}
-              {editable(open) && canTakeVoucher(open) ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
+              {open.status !== 'voided' ? <button type="button" className="btn btn-quiet" disabled={working} onClick={() => setAddingVoucher(true)}>Voucher</button> : null}
               {stampButtonLabel(open) === 'Stamped' ? <span className="pill pill-done">Stamped</span> : null}
               {open.status === 'done' && open.type === 'dine_in' ? (
                 <button
@@ -391,7 +391,13 @@ export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: M
         <OrderVoucherModal
           menu={menu}
           order={open}
-          onDone={(saved) => { setOpen(saved); setAddingVoucher(false); notify(`Voucher applied to #${saved.number}.`); load() }}
+          openShift={editable(open)}
+          onDone={(saved, recordOnly) => {
+            setOpen(saved)
+            setAddingVoucher(false)
+            notify(recordOnly ? `Voucher marked used on #${saved.number} (total unchanged).` : `Voucher applied to #${saved.number}.`)
+            load()
+          }}
           onClose={() => setAddingVoucher(false)}
         />
       ) : null}

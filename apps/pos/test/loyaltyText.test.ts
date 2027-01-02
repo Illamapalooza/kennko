@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Order, TillCustomer } from '@kennko/core'
-import { boardStampLabel, canTakeVoucher, customerLine, isFifthDrink, maskCode, onlineCardLabel, splitReward, stampButtonLabel, typedCode, voucherLabel, voucherNews, voucherOutcome } from '../src/loyaltyText.ts'
+import { boardStampLabel, canTakeVoucher, customerLine, isFifthDrink, maskCode, onlineCardLabel, splitReward, stampButtonLabel, typedCode, voucherLabel, voucherNews, voucherOutcome, voucherRecordOutcome } from '../src/loyaltyText.ts'
 
 const cust = (over: Partial<TillCustomer> = {}): TillCustomer => ({ code: 'KC-7F3-K9Q-XAM', catName: null, stampMode: 'digital', stamps: 5, fullCards: 0, ...over })
 
@@ -129,6 +129,7 @@ describe('stamps and vouchers on the board', () => {
     expect(voucherOutcome(plan({ upsize: { from: { name: 'Latte' } } }), 'cash')).toBe('One Latte becomes Large. The total stays ₱120.')
     expect(voucherOutcome(plan({ giveBackCentavos: 2000 }), 'gcash')).toBe('The new total is ₱120. Give back ₱20 by GCash.')
     expect(voucherOutcome(plan({ giveBackCentavos: 2000 }), null)).toBe('The new total is ₱120.')
+    expect(voucherRecordOutcome(12000)).toBe('Marks this voucher used without changing the ₱120 total.')
   })
   it('does not say the same thing twice in a voucher label', () => {
     expect(voucherLabel({ name: '5th Stamp — Free Upsize', discountKind: 'free_upsize', discountValue: 1 })).toBe('5th Stamp — Free Upsize')
