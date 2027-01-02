@@ -6,6 +6,7 @@ import { maskCode, stampButtonLabel, voucherNews } from '../loyaltyText.ts'
 import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
+import { QtyBadge } from '../components/QtyBadge.tsx'
 import { Receipt } from '../components/Receipt.tsx'
 import { OrderVoucherModal } from '../components/VoucherModal.tsx'
 
@@ -112,7 +113,14 @@ export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: M
                 <button type="button" className={`row${entry.order.status === 'voided' ? ' row-void' : ''}`} onClick={() => setOpen(entry.order)}>
                   <b className="row-number">#{entry.order.number}</b>
                   <span className="row-main">
-                    <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
+                    <span className="row-items">
+                      {entry.order.lines.map((l, i) => (
+                        <span className="row-item" key={i}>
+                          <QtyBadge quantity={l.quantity} compact />
+                          <span>{l.name}</span>
+                        </span>
+                      ))}
+                    </span>
                     <small>{time(entry.order.createdAt)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · {PAYMENT_LABELS[entry.order.paymentMethod]}{entry.order.note ? ` · “${entry.order.note}”` : ''}{entry.order.status === 'voided' && entry.order.voidedByName ? ` · Voided by ${firstName(entry.order.voidedByName)}` : ''}</small>
                   </span>
                   <span className={`pill pill-${entry.order.status}`}>{STATUS_LABELS[entry.order.status]}</span>
@@ -124,7 +132,14 @@ export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: M
                 <button type="button" className={`row${entry.order.prepStatus === 'cancelled' ? ' row-void' : ''}`} onClick={() => setOpenOnline(entry.order)}>
                   <b className="row-number">W{entry.order.ticketNumber}</b>
                   <span className="row-main">
-                    <span>{entry.order.lines.map((l) => `${l.quantity}× ${l.name}`).join(', ')}</span>
+                    <span className="row-items">
+                      {entry.order.lines.map((l, i) => (
+                        <span className="row-item" key={i}>
+                          <QtyBadge quantity={l.quantity} compact />
+                          <span>{l.name}</span>
+                        </span>
+                      ))}
+                    </span>
                     <small>{time(entry.at)}{entry.order.customerName ? ` · ${entry.order.customerName}` : ''} · Online ({entry.order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}) · {PAYMENT_LABELS[entry.order.paymentMethod ?? 'gcash']}{entry.order.paymentStatus === 'unpaid' ? ' (Unpaid)' : ''}{entry.order.staffNote ? ` · “${entry.order.staffNote}”` : ''}</small>
                   </span>
                   <span className={`pill ${ONLINE_PILL_CLASS[entry.order.prepStatus]}`}>{ONLINE_STATUS_LABELS[entry.order.prepStatus]}</span>
@@ -150,7 +165,7 @@ export function History({ boot, menu, live, notify }: { boot: Bootstrap; menu: M
                 return (
                   <li key={`${l.name}-${i}`} className="row" style={{ cursor: 'default' }}>
                     <span className="row-main">
-                      <span><b>{l.quantity}× {l.name}</b> ({l.size})</span>
+                      <span><QtyBadge quantity={l.quantity} /><b>{l.name}</b> ({l.size})</span>
                       {l.options.length > 0 ? <small>{l.options.join(', ')}</small> : null}
                       {ice ? <small>{ice}</small> : null}
                       {l.note ? <small>“{l.note}”</small> : null}

@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal.tsx'
 import { OrderNoteEditor, PaymentMethodEditor } from '../components/OrderExtras.tsx'
 import { PinPrompt } from '../components/PinPrompt.tsx'
 import { PriceChanged } from '../components/PriceChanged.tsx'
+import { QtyBadge } from '../components/QtyBadge.tsx'
 import { OrderVoucherModal, VoucherModal } from '../components/VoucherModal.tsx'
 import { boardStampLabel, canTakeVoucher, maskCode, onlineCardLabel, voucherNews } from '../loyaltyText.ts'
 import { deliveryText, onlineAction, onlineColumn, onlineStage, onlineWhen } from '../onlineText.ts'
@@ -162,9 +163,6 @@ export function Orders({
             {standby.map((item) => {
               const key = `sb:${item.id}`
               const label = item.customerName || ORDER_TYPE_LABELS[item.type]
-              const summary = item.lines
-                .map((l) => `${l.quantity}× ${l.name}${sizeTag(l.size) ? ` (${sizeTag(l.size)})` : ''}`)
-                .join(', ')
               return (
                 <div className="seated-chip" key={key} style={{ flexWrap: 'wrap', gap: 8, padding: '8px 10px' }}>
                   <span className={`pill ${item.served ? 'pill-open' : 'pill-amber'}`}>
@@ -172,7 +170,14 @@ export function Orders({
                   </span>
                   {item.tableNumber ? <span className="pill">{tableLabel(item.tableNumber)}</span> : null}
                   <b>{label}</b>
-                  <span className="muted" style={{ fontSize: '0.85rem' }}>{summary}</span>
+                  <span className="row-items" style={{ fontSize: '0.88rem', fontWeight: 700 }}>
+                    {item.lines.map((l, i) => (
+                      <span className="row-item" key={i}>
+                        <QtyBadge quantity={l.quantity} compact />
+                        <span>{l.name}{sizeTag(l.size) ? ` (${sizeTag(l.size)})` : ''}</span>
+                      </span>
+                    ))}
+                  </span>
                   <b>{formatPesos(item.totalCentavos)}</b>
                   <small className="muted">{waited(item.createdAt, now)}</small>
                   {onAddStandbyItems ? (
@@ -480,7 +485,7 @@ export function Orders({
                       const extras = [...line.modifiers.map((m) => m.name), iceLabel(line.iceLevel, line.iceServe), line.note].filter(Boolean).join(', ')
                       return (
                         <li key={i}>
-                          <b>{line.quantity}×</b> {line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
+                          <QtyBadge quantity={line.quantity} />{line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
                           {extras ? <small>{extras}</small> : null}
                         </li>
                       )
@@ -748,7 +753,7 @@ function CounterOrderModal({
             const extras = [...line.modifiers.map((m) => m.name), iceLabel(line.iceLevel, line.iceServe), line.note].filter(Boolean).join(', ')
             return (
               <li key={i}>
-                <b>{line.quantity}×</b> {line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
+                <QtyBadge quantity={line.quantity} />{line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
                 {extras ? <small> · {extras}</small> : null}
               </li>
             )
@@ -907,7 +912,7 @@ function OnlineOrderModal({
             const extras = onlineLineExtras(line)
             return (
               <li key={i}>
-                <b>{line.quantity}×</b> {line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
+                <QtyBadge quantity={line.quantity} />{line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
                 {extras ? <small> · {extras}</small> : null}
               </li>
             )
@@ -1009,7 +1014,7 @@ function OnlineTicket({
           const extras = onlineLineExtras(line)
           return (
             <li key={i}>
-              <b>{line.quantity}×</b> {line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
+              <QtyBadge quantity={line.quantity} />{line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
               {extras ? <small>{extras}</small> : null}
             </li>
           )
@@ -1063,7 +1068,7 @@ function PendingPaymentTicket({
           const extras = onlineLineExtras(line)
           return (
             <li key={i}>
-              <b>{line.quantity}×</b> {line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
+              <QtyBadge quantity={line.quantity} />{line.name}{sizeTag(line.size) ? <> <i>{sizeTag(line.size)}</i></> : null}
               {extras ? <small>{extras}</small> : null}
             </li>
           )
